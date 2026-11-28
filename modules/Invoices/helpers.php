@@ -207,7 +207,7 @@ function getInvoiceList(PDO $pdo): array
 function getClientBookingsForInvoicing(PDO $pdo, int $contactId): array
 {
     $stmt = $pdo->prepare("
-        SELECT b.id, b.trip_date, b.start_time, b.status, b.cost, b.payment_received,
+        SELECT b.id, b.trip_date, b.start_time, b.status, b.cost, b.payment_received, b.payment_method,
                b.original_pickup, b.original_destination, b.was_swapped, b.flight_number,
                b.invoice_id, i.invoice_number
         FROM bookings b

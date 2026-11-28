@@ -149,6 +149,7 @@ $currentWeekSunday->setTime(23, 59, 59);
                 '<td>' + escapeHtml(b.destination) + '</td>' +
                 '<td>R' + parseFloat(b.cost).toFixed(2) + '</td>' +
                 '<td>' + driverCell + '</td>' +
+                '<td>' + escapeHtml(b.payment_badge) + (b.payment_received ? ' ✅' : ' ❌') + '</td>' +
                 '<td>' + feeCell + '</td>' +
                 '</tr>';
         }).join('');
@@ -161,6 +162,7 @@ $currentWeekSunday->setTime(23, 59, 59);
             '<th style="text-align:left; padding:4px 8px;">Destination</th>' +
             '<th style="text-align:right; padding:4px 8px;">Cost</th>' +
             '<th style="text-align:left; padding:4px 8px;">Driver</th>' +
+            '<th style="text-align:left; padding:4px 8px;">Payment</th>' +
             '<th style="text-align:right; padding:4px 8px;">Booking Fee</th>' +
             '</tr></thead>' +
             '<tbody>' + rows + '</tbody>' +

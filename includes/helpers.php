@@ -228,6 +228,18 @@ function paymentMethodLabel(?string $method): string
 }
 
 /**
+ * Payment method with its icon, e.g. '🏦 EFT', for the bookings lists. Anything that is not a known
+ * method shows as Cash.
+ * Used by: modules/Bookings/api/index.php, modules/Clients/bookings.php, modules/Invoices/create.php
+ */
+function paymentMethodBadge(?string $method): string
+{
+    $icons = ['cash' => '💵', 'eft' => '🏦', 'card' => '💳'];
+    $method = normalizePaymentMethod($method);
+    return $icons[$method] . ' ' . PAYMENT_METHODS[$method];
+}
+
+/**
  * True when the client's money lands in Apex's bank account (EFT and card, which go to the
  * same account) rather than being handed to the driver as cash.
  * Used by: calculateDriverSettlement()

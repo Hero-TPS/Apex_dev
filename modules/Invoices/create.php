@@ -204,7 +204,7 @@ include ROOT_DIR . '/includes/header.php';
                             </td>
                             <td data-label="Route"><?= htmlspecialchars($pickup) ?> → <?= htmlspecialchars($destination) ?></td>
                             <td data-label="Cost"><?= htmlspecialchars(formatInvoiceMoney((float) $b['cost'])) ?></td>
-                            <td data-label="Payment"><?= !empty($b['payment_received']) ? '✅ Received' : '—' ?></td>
+                            <td data-label="Payment"><?= e(paymentMethodBadge($b['payment_method'] ?? '')) ?> <?= !empty($b['payment_received']) ? '✅ Received' : '—' ?></td>
                             <td data-label="Invoice">
                                 <?php if ($isInvoiced): ?>
                                     <a href="<?= BASE_URL ?>/modules/Invoices/view.php?id=<?= (int) $b['invoice_id'] ?>">

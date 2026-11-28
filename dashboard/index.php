@@ -191,6 +191,7 @@ include ROOT_DIR . '/includes/header.php';
                         ' &mdash; ' + escapeHtml(time) +
                         ' &mdash; ' + escapeHtml(b.pickup_location) + ' → ' + escapeHtml(b.destination) +
                         ' &mdash; ' + escapeHtml(cost) +
+                        ' &mdash; ' + escapeHtml(b.payment_badge) + (b.payment_received == 1 ? ' ✅' : ' ❌') +
                         confirmedBadge +
                         '<br>' +
                         '<a href="#" class="page-action-btn whatsapp confirm-send-btn">' +

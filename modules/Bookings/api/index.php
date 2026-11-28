@@ -39,6 +39,9 @@ try {
         case 'update_status':
             handleUpdateBooking();
             break;
+        case 'update_paid':
+            handleUpdatePaid();
+            break;
         case 'delete':
             handleDeleteBooking();
             break;
@@ -206,6 +209,7 @@ function handleGetBookings()
                     : '',
                 'cost' => 'R' . number_format((float) $row['cost'], 2),
                 'payment_received' => (bool) $row['payment_received'],
+                'payment_badge' => paymentMethodBadge($row['payment_method'] ?? ''),
                 'distance' => $distanceKm !== null
                     ? number_format($distanceKm, 1) . ' km' . (!empty($row['is_round_trip']) ? ' (RT)' : '')
                     : null,
@@ -503,6 +507,49 @@ function handleCheckOverlap()
     }
 
     jsonResponse($response);
+}
+
+/**
+ * Marks a booking as paid or not paid (bookings.payment_received) without touching anything else.
+ * Used by: the Paid checkbox on modules/Bookings/index.php
+ * POST/GET: id, payment_received (1 or 0)
+ */
+function handleUpdatePaid()
+{
+    global $pdo;
+
+    try {
+        $booking_id = intval($_REQUEST['id'] ?? 0);
+        $paid = (isset($_REQUEST['payment_received']) && $_REQUEST['payment_received'] == '1') ? 1 : 0;
+
+        if ($booking_id <= 0) {
+            jsonResponse(['success' => false, 'message' => 'Invalid booking ID.'], 400);
+            return;
+        }
+
+        $exists = $pdo->prepare("SELECT id FROM bookings WHERE id = ?");
+        $exists->execute([$booking_id]);
+        if (!$exists->fetchColumn()) {
+            jsonResponse(['success' => false, 'message' => 'Booking not found.'], 404);
+            return;
+        }
+
+        $stmt = $pdo->prepare("UPDATE bookings SET payment_received = ?, updated_at = NOW() WHERE id = ?");
+        $stmt->execute([$paid, $booking_id]);
+
+        logInfo('BOOKING_API', 'Payment received flag changed from the bookings list', [
+            'booking_id' => $booking_id,
+            'payment_received' => $paid,
+        ]);
+        jsonResponse([
+            'success' => true,
+            'message' => $paid ? 'Marked as paid.' : 'Marked as not paid.',
+            'payment_received' => (bool) $paid,
+        ]);
+    } catch (PDOException $e) {
+        logError('BOOKING_API', 'Failed to update payment received', ['error' => $e->getMessage()]);
+        jsonResponse(['success' => false, 'message' => 'Database error occurred.'], 500);
+    }
 }
 
 function handleUpdateBooking()
@@ -1099,6 +1146,7 @@ function handleTomorrowsBookings()
             $message = createEveningConfirmationMessage($pdo, $row);
             $row['whatsapp_url'] = buildWhatsAppUrl($row['client_phone'], $message);
             $row['message_content'] = $message;
+            $row['payment_badge'] = paymentMethodBadge($row['payment_method'] ?? '');
             $row['already_confirmed'] = (
                 !empty($row['last_confirmed_at']) &&
                 substr($row['last_confirmed_at'], 0, 10) === $today
@@ -1349,7 +1397,7 @@ function handleMonthlyBookingsList()
 
         $stmt = $pdo->prepare("
             SELECT b.id, b.trip_date, b.start_time, b.original_pickup, b.original_destination,
-                   b.was_swapped, b.cost, b.booking_fee, b.payment_method,
+                   b.was_swapped, b.cost, b.booking_fee, b.payment_method, b.payment_received,
                    c.name AS client_name,
                    d.name AS driver_name
             FROM bookings b
@@ -1377,6 +1425,8 @@ function handleMonthlyBookingsList()
                 'destination' => $destination,
                 'cost'        => (float) $row['cost'],
                 'booking_fee' => $row['booking_fee'] !== null ? (float) $row['booking_fee'] : null,
+                'payment_badge'    => paymentMethodBadge($row['payment_method'] ?? ''),
+                'payment_received' => (bool) $row['payment_received'],
                 'driver_name' => $row['driver_name'] ?? null,
                 'overlaps'    => $overlapMap[(int) $row['id']] ?? [],
             ];

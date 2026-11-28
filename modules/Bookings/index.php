@@ -176,7 +176,12 @@ include ROOT_DIR . '/includes/header.php';
                                 '<td data-label="Client">' + escapeHtml(booking.client_name) + renderPassenger(booking) + '</td>' +
                                 '<td data-label="Pickup">' + escapeHtml(booking.pickup_location) + renderFlight(booking) + '</td>' +
                                 '<td data-label="Destination">' + escapeHtml(booking.destination) + '</td>' +
-                                '<td data-label="Cost">' + escapeHtml(booking.cost) + (booking.payment_received ? ' <span title="Payment received">✅</span>' : '') + '</td>' +
+                                '<td data-label="Cost">' +
+                                '<label class="at-paid-toggle" title="Tick when the payment has been received">' +
+                                '<input type="checkbox" class="at-paid-check" data-id="' + booking.id + '"' + (booking.payment_received ? ' checked' : '') + '> ' +
+                                '<span>' + escapeHtml(booking.cost) + '</span></label>' +
+                                '<span class="at-payment-method">' + escapeHtml(booking.payment_badge) + '</span>' +
+                                '</td>' +
                                 '<td data-label="Distance">' + (booking.distance ? escapeHtml(booking.distance) : '<span style="color:#aaa;">—</span>') + '</td>' +
                                 '<td data-label="Calc. Cost">' + (booking.calculated_cost ? escapeHtml(booking.calculated_cost) : '<span style="color:#aaa;">—</span>') + '</td>' +
                                 '<td data-label="Driver">' + (booking.driver_name ? escapeHtml(booking.driver_name) : '<span style="color:#aaa;">—</span>') + '</td>' +
@@ -394,6 +399,35 @@ include ROOT_DIR . '/includes/header.php';
                 },
                 error: function () {
                     showNotification('❌ Failed to update booking status', 'error');
+                }
+            });
+        });
+
+        // Paid checkbox beside the cost: saves straight away, and goes back if saving fails
+        tableBody.on('change', '.at-paid-check', function () {
+            var box = $(this);
+            var wanted = box.is(':checked');
+            box.prop('disabled', true);
+
+            $.ajax({
+                type: 'POST',
+                url: '<?= BASE_URL ?>/modules/Bookings/api/index.php',
+                data: { action: 'update_paid', id: box.data('id'), payment_received: wanted ? 1 : 0 },
+                dataType: 'json',
+                success: function (res) {
+                    if (res.success) {
+                        showNotification(wanted ? '✓ Marked as paid' : '✓ Marked as not paid', 'success');
+                    } else {
+                        box.prop('checked', !wanted);
+                        showNotification('✗ ' + (res.message || 'Failed to update payment'), 'error');
+                    }
+                },
+                error: function () {
+                    box.prop('checked', !wanted);
+                    showNotification('❌ Failed to update payment', 'error');
+                },
+                complete: function () {
+                    box.prop('disabled', false);
                 }
             });
         });

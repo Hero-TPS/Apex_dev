@@ -338,3 +338,27 @@
     flex: 1 1 220px;
     max-width: 360px;
 }
+
+/* ========================
+   Bookings index: paid checkbox beside the cost (modules/Bookings/index.php)
+======================== */
+.at-paid-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.at-paid-check {
+    width: 18px;
+    height: 18px;
+    cursor: pointer;
+}
+
+.at-payment-method {
+    display: block;
+    margin-top: 2px;
+    font-size: 0.85em;
+    color: #666;
+}
