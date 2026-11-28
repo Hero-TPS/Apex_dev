@@ -33,7 +33,7 @@ try {
 include ROOT_DIR . '/includes/header.php';
 ?>
 
-<div class="form-container">
+<div>
     <h2>📍 GPS Log</h2>
 
     <?php if ($state === null): ?>
@@ -84,8 +84,12 @@ include ROOT_DIR . '/includes/header.php';
                 <li>Everything outside a job counts as between jobs. Time stopped and driving after a drop off are worked out later
                     from the GPS points.</li>
                 <li>The phone position is saved with each press when the browser allows it. If it does not, the press is still saved.</li>
+                <li>End logging while a job is running asks first. A passenger on board gets a drop off at that moment,
+                    a job that only reached "go to pickup" is counted as cancelled.</li>
                 <li>Undo last removes the last button together with the steps filled in for it. After End logging it opens the session again.</li>
                 <li>Use the pencil to correct a time. It has to stay between the buttons before and after it.</li>
+                <li>"Last upload from the phone" is the check that GPSLogger works. The latest GPS point stays old while
+                    the car is parked, because no points are recorded then.</li>
             </ul>
         </details>
 
@@ -95,6 +99,8 @@ include ROOT_DIR . '/includes/header.php';
                 var apiUrl = '<?= BASE_URL ?>/services/api/gps_sessions.php';
                 var state = <?= json_encode($state, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
                 var busy = false;
+                // Two missed uploads at GPSLogger's 10 minute interval, with a little slack
+                var UPLOAD_LATE_SECONDS = 25 * 60;
                 var editingId = null;
 
                 function pad(n) { return (n < 10 ? '0' : '') + n; }
@@ -127,22 +133,34 @@ include ROOT_DIR . '/includes/header.php';
                         stateBox.append($('<strong>').text(state.stage.text));
                         stateBox.append($('<span>').text(' since ' + timeOf(state.stage.since)));
                         stateBox.append($('<div>').addClass('at-gps-sub').text(
-                            'Logging since ' + session.started_at.substring(0, 16) + ' (' + minutesText(session.minutes) + ')'));
+                            'Logging since ' + session.started_at.substring(0, 16) + ' (' + minutesText(session.minutes) + ')'
+                            + ' · ' + session.points + ' GPS points'));
                     } else {
                         stateBox.append($('<strong>').text('Not logging'));
                     }
 
-                    // Age of the newest GPS point
-                    var fresh = $('#gpsFresh').empty().removeClass('at-gps-fresh-old');
-                    if (state.last_point_at === null) {
-                        fresh.text('No GPS points imported yet.');
+                    // Last upload from the phone, and the newest GPS point. The point stops moving while the car
+                    // is parked (GPSLogger records nothing then), so only a late upload is a warning.
+                    var fresh = $('#gpsFresh').empty();
+                    var upload = $('<div>');
+                    if (state.last_upload_at === null) {
+                        upload.text('Last upload from the phone: none in the inbox.');
                     } else {
-                        var age = Math.max(0, state.now - state.last_point_at);
-                        fresh.text('Latest GPS point: ' + ageText(age));
-                        if (logging && age > 1800) {
-                            fresh.addClass('at-gps-fresh-old').append(' ⚠️ Check that GPSLogger is running and uploading.');
+                        var uploadAge = Math.max(0, state.now - state.last_upload_at);
+                        upload.text('Last upload from the phone: ' + ageText(uploadAge));
+                        if (logging && uploadAge > UPLOAD_LATE_SECONDS) {
+                            upload.addClass('at-gps-fresh-old').append(' ⚠️ Check that GPSLogger is running and uploading.');
                         }
                     }
+                    fresh.append(upload);
+                    var point = $('<div>');
+                    if (state.last_point_at === null) {
+                        point.text('Latest GPS point: none imported yet.');
+                    } else {
+                        point.text('Latest GPS point: ' + ageText(Math.max(0, state.now - state.last_point_at))
+                            + ' (none are recorded while parked)');
+                    }
+                    fresh.append(point);
 
                     // Buttons
                     $('[data-press]').each(function () {
@@ -156,6 +174,7 @@ include ROOT_DIR . '/includes/header.php';
                     renderRecent();
                 }
 
+                /** Compact list of notices, newest first, the same on every screen size */
                 function renderEvents() {
                     var box = $('#gpsEvents').empty();
                     if (!state.session || !state.events.length) {
@@ -165,41 +184,36 @@ include ROOT_DIR . '/includes/header.php';
                     }
                     $('#gpsEventsTitle').text(state.session.open ? 'Events of this session' : 'Events of the last session');
 
-                    var table = $('<table>').addClass('at-update-table');
-                    table.append($('<thead>').append($('<tr>')
-                        .append($('<th>').text('Time'))
-                        .append($('<th>').text('Event'))
-                        .append($('<th>').text(''))));
-                    var body = $('<tbody>').appendTo(table);
+                    var list = $('<div>').addClass('at-gps-events');
                     var firstDate = state.events[0].time.substring(0, 10);
 
                     // Newest first, so the latest press is at the top while driving
                     var events = state.events.slice().reverse();
                     $.each(events, function (index, ev) {
-                        var row = $('<tr>').toggleClass('at-gps-auto', ev.auto);
+                        var row = $('<div>').addClass('at-gps-event').toggleClass('at-gps-auto', ev.auto);
                         var date = ev.time.substring(0, 10);
-                        var timeCell = $('<td>');
 
                         if (editingId === ev.id) {
                             var input = $('<input type="datetime-local" step="1" class="at-gps-time-input">')
                                 .val(ev.time.replace(' ', 'T'));
-                            timeCell.append(input);
-                            var actions = $('<td>')
-                                .append($('<button type="button" class="page-action-btn save at-gps-small">').text('Save').on('click', function () {
-                                    send('edit_time', { event_id: ev.id, time: input.val() }, function () { editingId = null; });
-                                }))
-                                .append(' ')
-                                .append($('<button type="button" class="page-action-btn back at-gps-small">').text('Cancel').on('click', function () {
-                                    editingId = null;
-                                    render();
-                                }));
-                            row.append(timeCell).append($('<td>').text(ev.label)).append(actions);
+                            row.addClass('at-gps-event-editing')
+                                .append($('<span>').addClass('at-gps-event-label').text(ev.label))
+                                .append(input)
+                                .append($('<span>').addClass('at-gps-event-tools')
+                                    .append($('<button type="button" class="page-action-btn save at-gps-small">').text('Save').on('click', function () {
+                                        send('edit_time', { event_id: ev.id, time: input.val() }, function () { editingId = null; });
+                                    }))
+                                    .append($('<button type="button" class="page-action-btn back at-gps-small">').text('Cancel').on('click', function () {
+                                        editingId = null;
+                                        render();
+                                    })));
                         } else {
-                            timeCell.text((date !== firstDate ? date.substring(5) + ' ' : '') + timeOf(ev.time)).attr('title', date);
-                            var label = $('<td>').text(ev.label);
+                            row.append($('<span>').addClass('at-gps-event-time').attr('title', date)
+                                .text((date !== firstDate ? date.substring(5) + ' ' : '') + timeOf(ev.time)));
+                            var label = $('<span>').addClass('at-gps-event-label').text(ev.label);
                             if (ev.auto) label.append($('<span>').addClass('at-gps-tag').text('filled in'));
                             if (ev.has_location) label.append($('<span>').addClass('at-gps-tag at-gps-tag-pos').text('📍'));
-                            var tools = $('<td>');
+                            var tools = $('<span>').addClass('at-gps-event-tools');
                             if (ev.editable) {
                                 tools.append($('<button type="button" class="at-gps-icon" title="Change time">✏️</button>').on('click', function () {
                                     editingId = ev.id;
@@ -213,11 +227,11 @@ include ROOT_DIR . '/includes/header.php';
                                     }
                                 }));
                             }
-                            row.append(timeCell).append(label).append(tools);
+                            row.append(label).append(tools);
                         }
-                        body.append(row);
+                        list.append(row);
                     });
-                    box.append(table);
+                    box.append(list);
                 }
 
                 function renderRecent() {
@@ -226,21 +240,26 @@ include ROOT_DIR . '/includes/header.php';
                         box.append($('<p>').addClass('at-update-empty').text('No sessions yet.'));
                         return;
                     }
-                    var table = $('<table>').addClass('at-update-table');
-                    table.append($('<thead>').append($('<tr>')
-                        .append($('<th>').text('Started'))
-                        .append($('<th>').text('Ended'))
-                        .append($('<th>').text('Length'))
-                        .append($('<th>').text('Uber jobs'))
-                        .append($('<th>').text('Apex jobs'))));
+                    var columns = ['Started', 'Ended', 'Length', 'GPS points', 'Uber jobs', 'Apex jobs'];
+                    var table = $('<table>').addClass('bookings-table');
+                    var head = $('<tr>');
+                    $.each(columns, function (index, name) { head.append($('<th>').text(name)); });
+                    table.append($('<thead>').append(head));
                     var body = $('<tbody>').appendTo(table);
                     $.each(state.recent, function (index, s) {
-                        body.append($('<tr>')
-                            .append($('<td>').text(s.started_at.substring(0, 16)))
-                            .append($('<td>').text(s.ended_at ? s.ended_at.substring(0, 16) : 'running'))
-                            .append($('<td>').text(minutesText(s.minutes)))
-                            .append($('<td>').text(s.uber_jobs))
-                            .append($('<td>').text(s.apex_jobs)));
+                        var values = [
+                            s.started_at.substring(0, 16),
+                            s.ended_at ? s.ended_at.substring(0, 16) : 'running',
+                            minutesText(s.minutes),
+                            s.points,
+                            s.uber_jobs,
+                            s.apex_jobs
+                        ];
+                        var row = $('<tr>');
+                        $.each(values, function (i, value) {
+                            row.append($('<td>').attr('data-label', columns[i]).text(value));
+                        });
+                        body.append(row);
                     });
                     box.append(table);
                 }
@@ -306,8 +325,23 @@ include ROOT_DIR . '/includes/header.php';
                 $('[data-press]').on('click', function () {
                     var type = $(this).data('press');
                     if (type === 'start' && !confirm('Is GPSLogger running?')) return;
+                    if (type === 'end' && !confirmEnd()) return;
                     send('press', { type: type });
                 });
+
+                /** Ask before End logging closes a job that is still running. Cancel leaves everything as it is. */
+                function confirmEnd() {
+                    var stage = state.stage;
+                    if (stage.code === 'loaded') {
+                        return confirm(stage.job + ' passenger on board. End logging will mark the ' + stage.job
+                            + ' drop off now.\n\nOK = drop off and end. Cancel = keep logging.');
+                    }
+                    if (stage.code === 'to_pickup') {
+                        return confirm('Going to ' + stage.job + ' pickup. End logging will count this job as cancelled.'
+                            + '\n\nOK = cancel the job and end. Cancel = keep logging.');
+                    }
+                    return true;
+                }
 
                 $('#gpsUndo').on('click', function () {
                     if (state.session && !state.session.open && !confirm('Reopen the session that was ended?')) return;

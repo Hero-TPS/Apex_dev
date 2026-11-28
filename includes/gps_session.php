@@ -7,6 +7,7 @@
 // moment as the press that caused them, so every job in the report has a start, a pickup and a drop off.
 // Nothing here reads or changes other modules. The GPS points stay in gps_log and are matched by time later.
 // Used by: services/gps_sessions.php, services/api/gps_sessions.php, includes/header.php (banner)
+// gpsSessionState() also needs includes/gps_import.php for the time of the last upload.
 
 /** Seconds within which the same button pressed again is taken as an accidental double tap */
 const GPS_SESSION_DUPLICATE_SECONDS = 5;
@@ -148,14 +149,20 @@ function gpsSessionPress(PDO $pdo, string $type, ?int $now = null): array
         $running = gpsSessionRunningJob($events);
 
         if ($type === 'end') {
+            // A job still running is closed: with a drop off when the passenger is on board, as cancelled when
+            // it only reached "go to pickup". The page asks before it sends End logging in either case.
             $autos = [];
+            $message = 'Logging ended.';
             if ($running !== null && $running['step'] === 2) {
                 $autos[] = 'drop_' . $running['job'];
+                $message .= ' Also filled in: ' . gpsSessionLabel('drop_' . $running['job']) . '.';
+            } elseif ($running !== null) {
+                $message .= ' ' . gpsSessionLabel('go_' . $running['job']) . ' is counted as cancelled.';
             }
             $eventId = gpsSessionInsertGroup($pdo, $sessionId, $autos, 'end', $when);
             $pdo->prepare("UPDATE gps_sessions SET ended_at = ? WHERE id = ?")->execute([$when, $sessionId]);
             $pdo->commit();
-            return ['ok' => true, 'message' => 'Logging ended.', 'event_id' => $eventId];
+            return ['ok' => true, 'message' => $message, 'event_id' => $eventId];
         }
 
         // A job button. Ignore the same button pressed twice within a few seconds.
@@ -370,7 +377,7 @@ function gpsSessionState(PDO $pdo, ?int $now = null): array
 
     $events = [];
     $shown = null;
-    $stage = ['code' => 'none', 'text' => 'Not logging', 'since' => null];
+    $stage = ['code' => 'none', 'text' => 'Not logging', 'since' => null, 'job' => null];
     $canUndo = false;
     if ($session !== null) {
         $isOpen = ($session['ended_at'] === null);
@@ -406,13 +413,15 @@ function gpsSessionState(PDO $pdo, ?int $now = null): array
             $running = gpsSessionRunningJob($rows);
             $since = $rows ? end($rows)['occurred_at'] : $session['started_at'];
             if ($running === null) {
-                $stage = ['code' => 'between', 'text' => 'Between jobs', 'since' => $since];
-            } elseif ($running['step'] === 1) {
-                $stage = ['code' => 'to_pickup', 'text' => 'Going to ' . GPS_SESSION_JOBS[$running['job']] . ' pickup', 'since' => $since];
+                $stage = ['code' => 'between', 'text' => 'Between jobs', 'since' => $since, 'job' => null];
             } else {
-                $stage = ['code' => 'loaded', 'text' => 'Carrying ' . GPS_SESSION_JOBS[$running['job']] . ' passenger', 'since' => $since];
+                $jobName = GPS_SESSION_JOBS[$running['job']];
+                $stage = $running['step'] === 1
+                    ? ['code' => 'to_pickup', 'text' => "Going to $jobName pickup", 'since' => $since, 'job' => $jobName]
+                    : ['code' => 'loaded', 'text' => "Carrying $jobName passenger", 'since' => $since, 'job' => $jobName];
             }
         }
+        $shown['points'] = gpsSessionPointCount($pdo, strtotime($session['started_at']), $end);
     }
 
     $recent = [];
@@ -433,6 +442,7 @@ function gpsSessionState(PDO $pdo, ?int $now = null): array
             'started_at' => $row['started_at'],
             'ended_at'   => $row['ended_at'],
             'minutes'    => (int) floor(max(0, $end - strtotime($row['started_at'])) / 60),
+            'points'     => gpsSessionPointCount($pdo, strtotime($row['started_at']), $end),
             'uber_jobs'  => (int) $row['uber_jobs'],
             'apex_jobs'  => (int) $row['apex_jobs'],
         ];
@@ -447,14 +457,50 @@ function gpsSessionState(PDO $pdo, ?int $now = null): array
     }
 
     return [
-        'now'           => $now,
-        'session'       => $shown,
-        'stage'         => $stage,
-        'events'        => $events,
-        'can_undo'      => $canUndo,
-        'recent'        => $recent,
-        'last_point_at' => $lastPoint,
+        'now'            => $now,
+        'session'        => $shown,
+        'stage'          => $stage,
+        'events'         => $events,
+        'can_undo'       => $canUndo,
+        'recent'         => $recent,
+        'last_point_at'  => $lastPoint,
+        'last_upload_at' => gpsSessionLastUpload(),
     ];
+}
+
+/**
+ * How many GPS points were recorded between two unix times. 0 when gps_log cannot be read.
+ * A session with a lot of driving and few points shows that GPSLogger was not recording or not uploading.
+ */
+function gpsSessionPointCount(PDO $pdo, int $from, int $to): int
+{
+    try {
+        $stmt = $pdo->prepare("SELECT COUNT(*) FROM gps_log WHERE recorded_at BETWEEN ? AND ?");
+        $stmt->execute([$from, $to]);
+        return (int) $stmt->fetchColumn();
+    } catch (PDOException $e) {
+        return 0;
+    }
+}
+
+/**
+ * When GPSLogger last uploaded: the modified time of the newest CSV file in the inbox, or null when there is none.
+ * Unlike the newest GPS point, this should keep moving while the car is parked, as long as GPSLogger uploads
+ * on its interval even when it recorded nothing new (still to be confirmed on the phone).
+ * Needs includes/gps_import.php.
+ */
+function gpsSessionLastUpload(): ?int
+{
+    if (!function_exists('gpsImportScan')) {
+        return null;
+    }
+    $latest = null;
+    foreach (gpsImportScan()['csv'] as $file) {
+        if ($latest === null || $file['modified'] > $latest) {
+            $latest = $file['modified'];
+        }
+    }
+    return $latest;
 }
 
 /**

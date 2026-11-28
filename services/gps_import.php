@@ -57,7 +57,7 @@ $keepDays = max(0, (int) getSystemVariable($pdo, 'gps_inbox_keep_days'));
 include ROOT_DIR . '/includes/header.php';
 ?>
 
-<div class="form-container">
+<div>
     <h2>📍 GPS Import</h2>
 
     <p>GPSLogger on the phone uploads its CSV files to the <code>gps_inbox</code> folder by FTP.
@@ -92,7 +92,7 @@ include ROOT_DIR . '/includes/header.php';
         <p class="at-update-empty">No CSV files in the inbox. Imported files are deleted after
             <?= $keepDays > 0 ? $keepDays . ' day(s)' : 'never (kept forever)' ?>.</p>
     <?php else: ?>
-        <table class="at-update-table">
+        <table class="bookings-table">
             <thead>
                 <tr>
                     <th>File</th>
@@ -113,10 +113,10 @@ include ROOT_DIR . '/includes/header.php';
                     }
                 ?>
                     <tr>
-                        <td><?= e($file['name']) ?></td>
-                        <td><?= e(number_format($file['size'] / 1024, 1)) ?> KB</td>
-                        <td><?= e(date('Y-m-d H:i', $file['modified'])) ?></td>
-                        <td><?= e($status) ?></td>
+                        <td data-label="File"><?= e($file['name']) ?></td>
+                        <td data-label="Size"><?= e(number_format($file['size'] / 1024, 1)) ?> KB</td>
+                        <td data-label="Uploaded"><?= e(date('Y-m-d H:i', $file['modified'])) ?></td>
+                        <td data-label="Status"><?= e($status) ?></td>
                     </tr>
                 <?php endforeach; ?>
             </tbody>
