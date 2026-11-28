@@ -153,6 +153,17 @@ include ROOT_DIR . '/includes/header.php';
                 '<div class="at-wa-menu-list" hidden>' + items + '</div></div>';
         }
 
+        // Payment methods for the dropdown under the cost, from PAYMENT_METHODS
+        var paymentMethods = <?= json_encode(array_map('paymentMethodBadge', array_combine(array_keys(PAYMENT_METHODS), array_keys(PAYMENT_METHODS)))) ?>;
+
+        function paymentOptions(selected) {
+            var html = '';
+            $.each(paymentMethods, function (value, label) {
+                html += '<option value="' + escapeHtml(value) + '"' + (value === selected ? ' selected' : '') + '>' + escapeHtml(label) + '</option>';
+            });
+            return html;
+        }
+
         function loadBookings() {
             tableBody.html('<tr><td colspan="10" style="text-align:center;">Loading bookings...</td></tr>');
             $.ajax({
@@ -180,7 +191,7 @@ include ROOT_DIR . '/includes/header.php';
                                 '<label class="at-paid-toggle" title="Tick when the payment has been received">' +
                                 '<input type="checkbox" class="at-paid-check" data-id="' + booking.id + '"' + (booking.payment_received ? ' checked' : '') + '> ' +
                                 '<span>' + escapeHtml(booking.cost) + '</span></label>' +
-                                '<span class="at-payment-method">' + escapeHtml(booking.payment_badge) + '</span>' +
+                                '<select class="at-payment-method-select" data-id="' + booking.id + '" data-previous="' + escapeHtml(booking.payment_method) + '" title="Payment method" aria-label="Payment method">' + paymentOptions(booking.payment_method) + '</select>' +
                                 '</td>' +
                                 '<td data-label="Distance">' + (booking.distance ? escapeHtml(booking.distance) : '<span style="color:#aaa;">—</span>') + '</td>' +
                                 '<td data-label="Calc. Cost">' + (booking.calculated_cost ? escapeHtml(booking.calculated_cost) : '<span style="color:#aaa;">—</span>') + '</td>' +
@@ -428,6 +439,37 @@ include ROOT_DIR . '/includes/header.php';
                 },
                 complete: function () {
                     box.prop('disabled', false);
+                }
+            });
+        });
+
+        // Payment method dropdown under the cost: saves straight away, and goes back if saving fails
+        tableBody.on('change', '.at-payment-method-select', function () {
+            var select = $(this);
+            var wanted = select.val();
+            var previous = select.data('previous');
+            select.prop('disabled', true);
+
+            $.ajax({
+                type: 'POST',
+                url: '<?= BASE_URL ?>/modules/Bookings/api/index.php',
+                data: { action: 'update_payment', id: select.data('id'), payment_method: wanted },
+                dataType: 'json',
+                success: function (res) {
+                    if (res.success) {
+                        select.data('previous', wanted);
+                        showNotification('✓ Payment method updated', 'success');
+                    } else {
+                        select.val(previous);
+                        showNotification('✗ ' + (res.message || 'Failed to update payment method'), 'error');
+                    }
+                },
+                error: function () {
+                    select.val(previous);
+                    showNotification('❌ Failed to update payment method', 'error');
+                },
+                complete: function () {
+                    select.prop('disabled', false);
                 }
             });
         });

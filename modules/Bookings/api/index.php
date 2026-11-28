@@ -210,6 +210,7 @@ function handleGetBookings()
                 'cost' => 'R' . number_format((float) $row['cost'], 2),
                 'payment_received' => (bool) $row['payment_received'],
                 'payment_badge' => paymentMethodBadge($row['payment_method'] ?? ''),
+                'payment_method' => normalizePaymentMethod($row['payment_method'] ?? ''),
                 'distance' => $distanceKm !== null
                     ? number_format($distanceKm, 1) . ' km' . (!empty($row['is_round_trip']) ? ' (RT)' : '')
                     : null,
