@@ -51,8 +51,7 @@ $repair_options = getUberRepairOptions($pdo);
 $car_rental_price = (float) getSystemVariable($pdo, 'car_rental_price');
 ?>
 
-<div class="form-container">
-    <h2>🚗 Log Uber Income</h2>
+<div class="at-section">
     <form id="uberForm">
         <div class="form-group">
             <label>Week Start (Monday)</label>

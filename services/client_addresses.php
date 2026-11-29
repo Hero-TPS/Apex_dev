@@ -54,20 +54,12 @@ $highlight = intval($_GET['highlight'] ?? 0);
 ?>
 
 <?php if (!$columnsReady): ?>
-<div class="form-container">
-    <h2>🏠 Client Addresses</h2>
+<div class="at-section">
     <div class="error-message">Address checking is not set up yet. Run the pending updates in Services &rarr; <a href="<?= BASE_URL ?>/services/updates.php">Database Updates</a>, then reload this page.</div>
 </div>
 <?php else: ?>
 
-<div class="form-container">
-    <h2>🏠 Client Addresses</h2>
-    <p><small>
-        Search Google and pick the right place to save its exact location (the address text stays as typed), or press Check to see whether Google can find the address as it is saved.
-        Clients with a GPS pin, or with a <?= e($villageMatch ?: 'estate') ?> address (measured from the estate gate), need no check.
-        To change an address, use Edit: you come back here after saving.
-    </small></p>
-
+<div class="at-section">
     <div class="at-loc-bar">
         <a href="<?= BASE_URL ?>/modules/Clients/add.php?return=client_addresses" class="page-action-btn save">➕ Add client</a>
         <button type="button" class="page-action-btn edit" id="checkAllBtn">▶ Check all unchecked</button>
@@ -147,13 +139,13 @@ $(document).ready(function () {
             '<td data-label="Address" class="at-loc-address"></td>' +
             '<td data-label="Status" class="at-loc-status"></td>' +
             '<td data-label="Google location" class="at-loc-google"></td>' +
-            '<td data-label="Actions" class="at-loc-actions"></td>'
+            '<td data-label="Actions"><div class="actions-container"></div></td>'
         );
         $tr.find('.at-loc-name').text(c.name);
         $tr.find('.at-loc-address').text(c.address || '—');
 
         var $google = $tr.find('.at-loc-google');
-        var $actions = $tr.find('.at-loc-actions');
+        var $actions = $tr.find('.actions-container');
         var $note = $('<div class="at-addr-note"></div>');
 
         if (needsGoogle(c)) {
@@ -191,7 +183,7 @@ $(document).ready(function () {
                 });
             };
             $check.on('click', function () { c.check(); });
-            $actions.append($check, ' ');
+            $actions.append($check);
         } else {
             $google.append($note);
             AtAddress.showNote($note, 'info',

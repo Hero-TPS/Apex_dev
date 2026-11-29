@@ -80,7 +80,7 @@ if (!isset(PAYMENT_METHODS[$prefill_payment_method])) {
 $pickupPersonOpen = ($prefill_passenger_name !== '' || $prefill_passenger_phone !== '');
 ?>
 
-<div class="form-container">
+<div class="at-section">
     <form id="bookingForm">
         <?php if ($from_prebooking > 0): ?>
             <input type="hidden" name="from_prebooking" value="<?= $from_prebooking ?>">

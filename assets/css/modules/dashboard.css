@@ -65,6 +65,8 @@
 .db-fuel-reports { background: linear-gradient(135deg, #a1887f, #795548); }
 .db-uber, .db-uber-reports { background: linear-gradient(135deg, #6a82fb, #5d73f5); }
 .db-distcalc { background: linear-gradient(135deg, #ff6a88, #ff9966); }
+.db-destinations { background: linear-gradient(135deg, #0ba360, #3cba92); }
+.db-client-addresses { background: linear-gradient(135deg, #8e2de2, #4a00e0); }
 .db-balance-sheet { background: linear-gradient(135deg, #2c3e50, #34495e); }
 
 .menu-content .dashboard-button {

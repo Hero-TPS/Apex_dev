@@ -32,7 +32,7 @@ $passengerOpen = false;
 $hasDriver = false;
 ?>
 
-<div class="form-container">
+<div class="at-section">
     <p class="form-intro">Use this form to record a tentative booking when the client knows their date but not all details yet. Time, destination, and cost are optional.</p>
 
     <form id="prebookingForm">

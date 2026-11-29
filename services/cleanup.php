@@ -25,9 +25,7 @@ $overdueCount = (int) $overdueStmt->fetchColumn();
 ?>
 
 <!-- Cleanup Tools -->
-<div class="form-container">
-    <h2>🧹 Cleanup Tools</h2>
-
+<div class="at-section">
     <div class="form-group">
         <label>Mark Past Overdue Bookings as Completed</label>
         <p class="cleanup-info">

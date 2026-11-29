@@ -16,8 +16,7 @@ include ROOT_DIR . '/includes/header.php';
 ?>
 
 <!-- System Variables -->
-<div class="form-container">
-    <h2>⚙️ System Variables</h2>
+<div class="at-section">
     <form id="variablesForm">
         <?php foreach (SYSTEM_VARIABLES as $name => $def):
             $stmt = $pdo->prepare("SELECT value FROM system_variables WHERE name = ?");

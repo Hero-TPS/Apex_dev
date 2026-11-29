@@ -413,7 +413,19 @@
     min-width: 180px;
     margin-bottom: 6px;
 }
-.at-loc-actions { white-space: nowrap; }
+/* The address Google matched a destination to, above its search box */
+.at-loc-google {
+    font-size: 13px;
+    line-height: 1.4;
+    color: #333;
+    margin-bottom: 6px;
+}
+.at-loc-google-none {
+    color: #888;
+    font-style: italic;
+}
+.at-loc-cancel-btn { background-color: #95a5a6; }
+.at-loc-cancel-btn:hover { background-color: #7f8c8d; }
 .at-loc-status-ok   { color: #2e7d32; font-weight: 600; }
 .at-loc-status-todo { color: #8a6d0b; font-weight: 600; }
 .at-loc-highlight td { background: #fff8e1; }

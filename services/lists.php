@@ -26,8 +26,7 @@ $uber_reasons_text = implode("\n", $uber_reasons);
 ?>
 
 <!-- Dropdown Lists Form -->
-<div class="form-container">
-    <h2>🔧 Dropdown Lists</h2>
+<div class="at-section">
     <form id="listsForm">
         <p><small>Destinations are managed in Location Services &rarr; <a href="<?= BASE_URL ?>/services/destinations.php">Destinations</a>.</small></p>
 

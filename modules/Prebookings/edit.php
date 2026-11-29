@@ -71,7 +71,7 @@ $savedPassengerPhone = (string) ($prebooking['passenger_phone'] ?? '');
 $passengerOpen = trim($savedPassengerName) !== '' || trim($savedPassengerPhone) !== '';
 ?>
 
-<div class="form-container">
+<div class="at-section">
     <form id="editPrebookingForm">
         <input type="hidden" id="prebooking_id" name="id" value="<?= (int)$prebooking['id'] ?>">
 

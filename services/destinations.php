@@ -3,7 +3,8 @@
 // Location Services → Destinations: the saved destinations used in the booking pickup/destination dropdowns.
 // Add, rename, delete and merge them, and check each one against Google, row by row, on this page.
 // Distances use a destination's saved Google place when it has one (see resolveDestinationLocation()).
-// Actions go to services/api/locations.php. Needs migration 20261030_1600_address_checking_columns.sql.
+// Each row shows the address Google matched it to, because a name can sound right but be found as another place.
+// Actions go to services/api/locations.php. Needs migrations 20261030_1600 and 20261129_1930.
 
 $page_title = 'Destinations';
 $page_subtitle = 'Location Services';
@@ -21,7 +22,7 @@ include ROOT_DIR . '/includes/header.php';
 $columnsReady = true;
 $destinations = [];
 try {
-    $destinations = $pdo->query("SELECT id, name, place_id, latitude, longitude, verified_at FROM destinations ORDER BY name ASC")
+    $destinations = $pdo->query("SELECT id, name, place_id, latitude, longitude, google_address, verified_at FROM destinations ORDER BY name ASC")
         ->fetchAll(PDO::FETCH_ASSOC);
 } catch (PDOException $ex) {
     $columnsReady = false;
@@ -63,21 +64,21 @@ $rows = array_map(fn($d) => [
     'name'      => $d['name'],
     'has_place' => !empty($d['place_id']) || ($d['latitude'] !== null && $d['longitude'] !== null),
     'checked'   => !empty($d['verified_at']),
+    'google'    => (string) ($d['google_address'] ?? ''),
 ], $destinations);
 ?>
 
 <?php if (!$columnsReady): ?>
-<div class="form-container">
-    <h2>📍 Destinations</h2>
+<div class="at-section">
     <div class="error-message">Address checking is not set up yet. Run the pending updates in Services &rarr; <a href="<?= BASE_URL ?>/services/updates.php">Database Updates</a>, then reload this page.</div>
 </div>
 <?php else: ?>
 
 <?php if (!empty($duplicateGroups)): ?>
 <!-- Only shown when duplicates exist -->
-<div class="form-container">
-    <h2>🔀 Duplicate destinations</h2>
-    <p><small>Each group below looks like the same place saved more than once. Pick the one to keep and press Merge. The others are removed, and bookings still to come and prebookings that use them change to the kept name. Bookings from past days are left as they were.</small></p>
+<div class="at-section">
+    <h3>🔀 Duplicate destinations</h3>
+    <p class="at-help-text">Pick the one to keep. Bookings still to come and prebookings move to it; past bookings stay as they were.</p>
     <div id="mergeResult"></div>
     <?php foreach ($duplicateGroups as $gi => $group): ?>
         <div class="at-loc-dup-group">
@@ -94,10 +95,7 @@ $rows = array_map(fn($d) => [
 </div>
 <?php endif; ?>
 
-<div class="form-container">
-    <h2>📍 Destinations</h2>
-    <p><small>Used in the booking pickup and destination dropdowns. Search Google and pick the right place to save its exact location, or press Check to see whether Google can find the name as it is saved. A destination with an exact place saved is measured from that place when distances are worked out.</small></p>
-
+<div class="at-section">
     <div class="at-loc-add">
         <input type="text" id="newDestName" maxlength="255" autocomplete="off" placeholder="New destination name, e.g. Mediclinic Vergelegen">
         <input type="text" id="newDestFind" autocomplete="off" placeholder="🔍 Optional: search Google for its exact place">
@@ -162,13 +160,16 @@ $(document).ready(function () {
             '<td data-label="Destination" class="at-loc-name"></td>' +
             '<td data-label="Status" class="at-loc-status"></td>' +
             '<td data-label="Google location">' +
+                '<div class="at-loc-google"></div>' +
                 '<input type="text" class="at-loc-find" autocomplete="off" placeholder="🔍 Search Google for this place">' +
                 '<div class="at-addr-note"></div>' +
             '</td>' +
-            '<td data-label="Actions" class="at-loc-actions">' +
-                '<button type="button" class="action-btn edit-btn at-loc-check">📍 Check</button> ' +
-                '<button type="button" class="action-btn edit-btn at-loc-rename">✏️ Rename</button> ' +
-                '<button type="button" class="action-btn delete-btn at-loc-delete">🗑 Delete</button>' +
+            '<td data-label="Actions">' +
+                '<div class="actions-container">' +
+                    '<button type="button" class="action-btn edit-btn at-loc-check">📍 Check</button>' +
+                    '<button type="button" class="action-btn edit-btn at-loc-rename">✏️ Rename</button>' +
+                    '<button type="button" class="action-btn delete-btn at-loc-delete">🗑 Delete</button>' +
+                '</div>' +
             '</td>'
         );
         var $note = $tr.find('.at-addr-note');
@@ -177,16 +178,24 @@ $(document).ready(function () {
         function refresh() {
             $tr.find('.at-loc-name').text(d.name);
             $tr.find('.at-loc-status').html(statusHtml(d));
+            // The address Google matched this destination to: the thing to compare with the name
+            var $g = $tr.find('.at-loc-google');
+            if (d.google) {
+                $g.attr('class', 'at-loc-google').text('📍 ' + d.google);
+            } else {
+                $g.attr('class', 'at-loc-google at-loc-google-none')
+                  .text(d.checked || d.has_place ? 'Google address not saved yet: press Check to see it.' : 'Not checked yet.');
+            }
             updateSummary();
         }
 
         AtAddress.attachSearch($find[0], function (p) {
             AtAddress.showNote($note, 'info', 'Saving…');
-            post('save_destination_location', { name: d.name, place_id: p.placeId, lat: p.lat, lng: p.lng }, function (res) {
+            post('save_destination_location', { name: d.name, place_id: p.placeId, lat: p.lat, lng: p.lng, google_address: p.address }, function (res) {
                 if (res.success) {
-                    d.has_place = true; d.checked = true;
+                    d.has_place = true; d.checked = true; d.google = p.address;
                     $find.val('');
-                    AtAddress.showNote($note, 'ok', '✅ Saved: ' + p.address);
+                    AtAddress.showNote($note, '', '');
                     refresh();
                 } else {
                     AtAddress.showNote($note, 'fail', res.message || 'Could not save.');
@@ -202,7 +211,9 @@ $(document).ready(function () {
                 $btn.prop('disabled', false).text('📍 Check');
                 if (res.success && res.level === 'ok') {
                     d.checked = true;
-                    AtAddress.showNote($note, 'ok', '✅ ' + res.message);
+                    if (res.google_address) { d.google = res.google_address; }
+                    // The address now shows above the search box; only say more when an exact place is saved
+                    AtAddress.showNote($note, d.has_place ? 'info' : '', d.has_place ? 'Distances use the exact place saved, not this check.' : '');
                     refresh();
                 } else {
                     AtAddress.showNote($note, res.level === 'fail' ? 'fail' : 'warn', '⚠️ ' + (res.message || 'The check could not be completed.'));
@@ -217,7 +228,7 @@ $(document).ready(function () {
             if ($cell.find('input').length) { return; }
             var $input = $('<input type="text" maxlength="255" class="at-loc-rename-input">').val(d.name);
             var $save = $('<button type="button" class="action-btn edit-btn">💾 Save</button>');
-            var $cancel = $('<button type="button" class="action-btn">Cancel</button>');
+            var $cancel = $('<button type="button" class="action-btn at-loc-cancel-btn">Cancel</button>');
             $cell.empty().append($input, ' ', $save, ' ', $cancel);
             $input.trigger('focus');
 
@@ -276,7 +287,7 @@ $(document).ready(function () {
         var name = $.trim($('#newDestName').val());
         if (name === '') { $('#addResult').html('<div class="error-message">Enter the destination name.</div>'); return; }
         var data = { name: name };
-        if (picked) { data.place_id = picked.placeId; data.lat = picked.lat; data.lng = picked.lng; }
+        if (picked) { data.place_id = picked.placeId; data.lat = picked.lat; data.lng = picked.lng; data.google_address = picked.address; }
         var $btn = $('#addDestBtn').prop('disabled', true);
         post('add_destination', data, function (res) {
             $btn.prop('disabled', false);
@@ -284,7 +295,12 @@ $(document).ready(function () {
                 $('#addResult').html('<div class="error-message">' + esc(res.message) + '</div>');
                 return;
             }
-            var d = { name: res.destination.name, has_place: !!res.destination.place_id, checked: !!res.destination.verified_at };
+            var d = {
+                name: res.destination.name,
+                has_place: !!res.destination.place_id,
+                checked: !!res.destination.verified_at,
+                google: res.destination.google_address || ''
+            };
             rows.push(d);
             rows.sort(function (a, b) { return a.name.localeCompare(b.name); });
             var $tr = buildRow(d);

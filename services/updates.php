@@ -30,9 +30,7 @@ $acceptedRoles = dbBackupAcceptedRoles($siteRole);
 include ROOT_DIR . '/includes/header.php';
 ?>
 
-<div class="form-container">
-    <h2>🛠️ Database Updates</h2>
-
+<div class="at-section">
     <p class="at-update-env">
         Environment: <strong><?= e(defined('APP_ENV') ? APP_ENV : 'unknown') ?></strong>
         · Database: <strong><?= e(defined('DB_NAME') ? DB_NAME : 'unknown') ?></strong>

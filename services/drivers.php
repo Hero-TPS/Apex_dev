@@ -20,9 +20,7 @@ $allDrivers = $driversStmt->fetchAll(PDO::FETCH_ASSOC);
 ?>
 
 <!-- Drivers Management -->
-<div class="form-container">
-    <h2>🚗 Drivers</h2>
-
+<div class="at-section">
     <?php if (!empty($allDrivers)): ?>
     <table class="bookings-table drivers-table">
         <thead>

@@ -100,8 +100,8 @@ include ROOT_DIR . '/includes/header.php';
     <div class="menu-section">
         <h3 class="menu-toggle" data-target="location-section">📍 Location Services</h3>
         <div id="location-section" class="menu-content">
-            <a href="<?= BASE_URL ?>/services/destinations.php" class="dashboard-button db-distcalc">Destinations</a>
-            <a href="<?= BASE_URL ?>/services/client_addresses.php" class="dashboard-button db-distcalc">Client Addresses</a>
+            <a href="<?= BASE_URL ?>/services/destinations.php" class="dashboard-button db-destinations">Destinations</a>
+            <a href="<?= BASE_URL ?>/services/client_addresses.php" class="dashboard-button db-client-addresses">Client Addresses</a>
             <a href="<?= BASE_URL ?>/modules/DistanceCalculator/" class="dashboard-button db-distcalc">Trip Distance Calculator</a>
         </div>
     </div>

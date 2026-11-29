@@ -2,7 +2,7 @@
 // services/api/locations.php
 // Location Services API: saved destinations (add, rename, delete, merge, Google check) and
 // client address checks. Used by services/destinations.php and services/client_addresses.php.
-// Needs the address-checking migration (migrations/20261030_1600_address_checking_columns.sql).
+// Needs migrations 20261030_1600_address_checking_columns.sql and 20261129_1930_destination_google_address.sql.
 header('Content-Type: application/json');
 require_once __DIR__ . '/../../config.php';
 require_once ROOT_DIR . '/includes/auth_api.php';
@@ -23,6 +23,15 @@ function postedPoint(): array
         return [null, null];
     }
     return [$lat, $lng];
+}
+
+/**
+ * The address Google gave for a picked suggestion, as sent by the browser (trimmed to fit the column).
+ */
+function postedGoogleAddress(): ?string
+{
+    $address = trim((string) ($_POST['google_address'] ?? ''));
+    return $address === '' ? null : mb_substr($address, 0, 255);
 }
 
 /**
@@ -73,9 +82,10 @@ try {
 
         $placeId = cleanGooglePlaceId($_POST['place_id'] ?? '');
         [$lat, $lng] = $placeId !== null ? postedPoint() : [null, null];
+        $googleAddress = $placeId !== null ? postedGoogleAddress() : null;
 
-        $pdo->prepare("INSERT INTO destinations (name, place_id, latitude, longitude, verified_at) VALUES (?, ?, ?, ?, " . ($placeId !== null ? 'NOW()' : 'NULL') . ")")
-            ->execute([$name, $placeId, $lat, $lng]);
+        $pdo->prepare("INSERT INTO destinations (name, place_id, latitude, longitude, google_address, verified_at) VALUES (?, ?, ?, ?, ?, " . ($placeId !== null ? 'NOW()' : 'NULL') . ")")
+            ->execute([$name, $placeId, $lat, $lng, $googleAddress]);
 
         $response = ['success' => true, 'message' => '✅ Added "' . $name . '".', 'destination' => findDestination($pdo, $name)];
         logInfo('LOCATIONS', 'Destination added', ['name' => $name, 'place_id' => $placeId]);
@@ -178,8 +188,8 @@ try {
             // A checked duplicate passes its checked location on to the kept one if that is not checked yet
             $dup = findDestination($pdo, $name);
             if ($dup && empty($keepRow['verified_at']) && !empty($dup['verified_at'])) {
-                $pdo->prepare("UPDATE destinations SET place_id = ?, latitude = ?, longitude = ?, verified_at = ? WHERE id = ?")
-                    ->execute([$dup['place_id'], $dup['latitude'], $dup['longitude'], $dup['verified_at'], $keepRow['id']]);
+                $pdo->prepare("UPDATE destinations SET place_id = ?, latitude = ?, longitude = ?, google_address = ?, verified_at = ? WHERE id = ?")
+                    ->execute([$dup['place_id'], $dup['latitude'], $dup['longitude'], $dup['google_address'], $dup['verified_at'], $keepRow['id']]);
                 $keepRow['verified_at'] = $dup['verified_at'];
             }
             $pdo->prepare("DELETE FROM destinations WHERE name = ?")->execute([$name]);
@@ -193,15 +203,25 @@ try {
         logInfo('LOCATIONS', 'Destinations merged', ['keep' => $keep, 'removed' => $remove, 'references' => $changed]);
 
     } elseif ($action === 'check_destination' && $_SERVER['REQUEST_METHOD'] === 'POST') {
-        // Ask Google about the name exactly as saved; when found, record it as checked (any saved place is kept)
+        // Ask Google about the name exactly as saved; when found, record it as checked with the address Google
+        // matched it to. A saved exact place is kept, together with its own address.
         $name = trim($_POST['name'] ?? '');
-        if ($name === '' || !findDestination($pdo, $name)) {
+        $row = $name === '' ? null : findDestination($pdo, $name);
+        if (!$row) {
             throw new Exception('That destination is no longer in the list. Reload the page.');
         }
         $response = checkAddressWithGoogle($pdo, $name);
         if ($response['level'] === 'ok') {
-            $pdo->prepare("UPDATE destinations SET verified_at = NOW() WHERE name = ?")->execute([$name]);
-            logInfo('LOCATIONS', 'Destination checked', ['name' => $name]);
+            $hasPlace = !empty($row['place_id']) || ($row['latitude'] !== null && $row['longitude'] !== null);
+            if ($hasPlace) {
+                $pdo->prepare("UPDATE destinations SET verified_at = NOW() WHERE id = ?")->execute([$row['id']]);
+                $response['google_address'] = $row['google_address'];
+            } else {
+                $matched = mb_substr((string) $response['matched'], 0, 255);
+                $pdo->prepare("UPDATE destinations SET verified_at = NOW(), google_address = ? WHERE id = ?")->execute([$matched, $row['id']]);
+                $response['google_address'] = $matched;
+            }
+            logInfo('LOCATIONS', 'Destination checked', ['name' => $name, 'google_address' => $response['google_address']]);
         }
 
     } elseif ($action === 'save_destination_location' && $_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -215,8 +235,8 @@ try {
             throw new Exception('No Google place was picked.');
         }
         [$lat, $lng] = postedPoint();
-        $pdo->prepare("UPDATE destinations SET place_id = ?, latitude = ?, longitude = ?, verified_at = NOW() WHERE name = ?")
-            ->execute([$placeId, $lat, $lng, $name]);
+        $pdo->prepare("UPDATE destinations SET place_id = ?, latitude = ?, longitude = ?, google_address = ?, verified_at = NOW() WHERE name = ?")
+            ->execute([$placeId, $lat, $lng, postedGoogleAddress(), $name]);
 
         $response = ['success' => true, 'message' => '✅ Saved.'];
         logInfo('LOCATIONS', 'Destination place saved', ['name' => $name, 'place_id' => $placeId]);

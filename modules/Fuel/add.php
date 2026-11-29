@@ -40,8 +40,7 @@ if (count($recentTrips) >= 3) {
 }
 ?>
 
-<div class="form-container">
-    <h2>⛽ Log Fuel Fill-Up</h2>
+<div class="at-section">
     <form id="fuelLogForm">
         <div class="form-group">
             <label>Date & Time</label>

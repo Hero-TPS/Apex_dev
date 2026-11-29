@@ -62,7 +62,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <link rel="icon" href="<?= BASE_URL ?>/assets/favicon.ico" sizes="any">
 </head>
 <body>
-<div class="form-container">
+<div class="at-login-card">
     <h1><?= htmlspecialchars(BUSINESS_NAME) ?></h1>
     <h2>Staff Login</h2>
     <?php if ($error): ?>

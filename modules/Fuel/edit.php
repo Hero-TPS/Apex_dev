@@ -23,8 +23,7 @@ if ($log_id <= 0) {
 
 <div id="loading" class="loading" style="display: block;">Loading fuel log...</div>
 
-<div class="form-container" id="editForm" style="display: none;">
-    <h2>✏️ Edit Fuel Log</h2>
+<div class="at-section" id="editForm" style="display: none;">
     <form id="fuelEditForm">
         <input type="hidden" id="log_id" name="id" value="<?= $log_id ?>">
         
