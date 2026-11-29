@@ -84,6 +84,9 @@ try {
         case 'check_overlap':
             handleCheckOverlap();
             break;
+        case 'check_distance':
+            handleCheckDistance();
+            break;
         default:
             jsonResponse(['success' => false, 'message' => 'Unknown action: ' . ($action ?? 'none')], 400);
     }
@@ -1439,4 +1442,33 @@ function handleMonthlyBookingsList()
         logError('BOOKING_REPORT', 'Monthly bookings list failed', ['error' => $e->getMessage()]);
         jsonResponse(['success' => false, 'message' => 'Database error occurred.'], 500);
     }
+}
+
+/**
+ * Live distance check for the booking forms (assets/js/booking-distance.js): how far is it from pickup to
+ * destination, and did Google understand both addresses? Returns ready-made inline text plus the raw numbers.
+ * GET: origin, destination, round_trip (1 = also show the there-and-back total)
+ */
+function handleCheckDistance()
+{
+    global $pdo;
+
+    $origin    = trim($_GET['origin'] ?? '');
+    $dest      = trim($_GET['destination'] ?? '');
+    $roundTrip = ($_GET['round_trip'] ?? '') === '1';
+    if ($origin === '' || $dest === '') {
+        jsonResponse(['success' => true, 'level' => 'info', 'message' => '', 'km' => null]);
+    }
+
+    $limit  = getDistanceWarningKm($pdo);
+    $result = calculateLegDistance($origin, $dest);
+    $text   = distanceCheckMessage($result, $origin, $dest, $limit, 'one way', $roundTrip);
+
+    jsonResponse([
+        'success' => true,
+        'level'   => $text['level'],
+        'message' => $text['message'],
+        'km'      => $result['km'],
+        'limit'   => $limit,
+    ]);
 }

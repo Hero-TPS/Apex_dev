@@ -157,6 +157,7 @@ if (isset($_GET['id'])) {
                 <label for="otherDestination">Specify Other Destination</label>
                 <input type="text" id="otherDestination" name="other_destination">
             </div>
+            <div class="at-bk-distance-note" id="distanceNote"></div>
             <!-- Add to destinations list checkbox -->
             <div class="form-group hidden" id="addToDestinationGroup">
                 <label>
@@ -348,6 +349,7 @@ if (isset($_GET['id'])) {
     </div>
 </div>
 
+<script src="<?= BASE_URL ?>/assets/js/booking-distance.js"></script>
 <script>
 $(document).ready(function () {
     // After-hours surcharge check
@@ -814,6 +816,9 @@ $(document).ready(function () {
         div.appendChild(document.createTextNode(str || ''));
         return div.innerHTML;
     }
+
+    // Live distance check under the destination (assets/js/booking-distance.js)
+    AtBookingDistance.init({ url: '<?= BASE_URL ?>/modules/Bookings/api/index.php', note: '#distanceNote' });
 });
 
 $('#contact').on('change', function () {

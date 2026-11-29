@@ -168,6 +168,7 @@ $pickupPersonOpen = ($prefill_passenger_name !== '' || $prefill_passenger_phone 
             <input type="text" id="otherDestination" name="other_original_destination"
                 placeholder="Enter destination address">
         </div>
+        <div class="at-bk-distance-note" id="distanceNote"></div>
 
         <div class="form-group hidden" id="addToDestinationGroup">
             <label>
@@ -348,6 +349,7 @@ $pickupPersonOpen = ($prefill_passenger_name !== '' || $prefill_passenger_phone 
     </div>
 </div>
 
+<script src="<?= BASE_URL ?>/assets/js/booking-distance.js"></script>
 <script>
     $(document).ready(function () {
         document.getElementById('date').min = new Date().toISOString().split('T')[0];
@@ -921,6 +923,9 @@ $pickupPersonOpen = ($prefill_passenger_name !== '' || $prefill_passenger_phone 
             div.appendChild(document.createTextNode(str || ''));
             return div.innerHTML;
         }
+
+        // Live distance check under the destination (assets/js/booking-distance.js)
+        AtBookingDistance.init({ url: '<?= BASE_URL ?>/modules/Bookings/api/index.php', note: '#distanceNote' });
     });
 </script>
 
