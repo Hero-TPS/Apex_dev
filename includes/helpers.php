@@ -327,6 +327,20 @@ const SYSTEM_VARIABLES = [
         'default' => 200,
         'hint' => 'A single trip or leg longer than this shows a warning, because it usually means Google placed an address in the wrong town.',
     ],
+    'village_match_text' => [
+        'label' => 'Estate Name in Client Addresses',
+        'type' => 'text',
+        'default' => 'Helderberg Village',
+        'optional' => true,
+        'hint' => 'Client addresses containing this text (and with no GPS pin) are measured from the estate gate below, because Google cannot find individual house numbers. Leave empty to switch this off.',
+    ],
+    'village_gate_address' => [
+        'label' => 'Estate Main Gate Address',
+        'type' => 'text',
+        'default' => '59 Bakkerskloof Rd, Helderview, Somerset West',
+        'optional' => true,
+        'hint' => 'Used for distances only. The client\'s own address stays on bookings.',
+    ],
     'rent' => ['label' => 'Rent (R/week)', 'type' => 'number', 'default' => 0],
     'debt_payment' => ['label' => 'Debt Payment (R/week)', 'type' => 'number', 'default' => 0],
     'living_expenses_daily' => ['label' => 'Living Expenses (R/day)', 'type' => 'number', 'default' => 120],
@@ -787,7 +801,7 @@ function requestDistanceMatrix(string $origin, string $destination, int $timeout
 /**
  * Distance between two places, with enough detail to tell the user what went wrong.
  * Either side may carry a Google place id (exact); if Google rejects the id the plain text is tried instead.
- * Used by: calculateTripDistanceKm(), modules/DistanceCalculator, modules/Budgeting/helper.php
+ * Used by: calculateResolvedLegDistance(), modules/DistanceCalculator, modules/Budgeting/helper.php
  *
  * @return array  The requestDistanceMatrix() array, with status 'missing' when either side is blank.
  */
@@ -816,14 +830,134 @@ function calculateLegDistance(string $origin, string $destination, ?string $orig
 }
 
 /**
- * Driving distance in km between two addresses. Used by: Bookings add/update (distance_km column).
+ * Where to measure from for a client's home address. Checked in this order:
+ *  1. the client's GPS pin (pickup_lat / pickup_lng)
+ *  2. the estate main gate, when there is no pin and the address contains the estate name
+ *     (Services → System Variables: village_match_text, village_gate_address)
+ *  3. the client's saved Google place id (address_place_id, from migration 20261030_1600)
+ *  4. the address as typed
+ * Only ever used for the client's own home address: a pickup or drop-off entered as "Other" is never
+ * treated as the client's address (see resolveTripPoint()).
+ * Used by: resolveTripPoint()
  *
- * Returns null on any failure (address not found, API error, network issue) so callers can
- * store/display "unknown" rather than a wrong number — never guess or fall back to a default distance.
+ * @param array $client  Keys used: address, pickup_lat, pickup_lng, address_place_id (all optional)
+ * @return array{query: string, place_id: ?string, source: string}  source is pin, village, place_id, address or none
  */
-function calculateTripDistanceKm(string $origin, string $destination): ?float
+function resolveClientLocation(PDO $pdo, array $client): array
 {
-    return calculateLegDistance($origin, $destination)['km'];
+    $lat = $client['pickup_lat'] ?? null;
+    $lng = $client['pickup_lng'] ?? null;
+    if ($lat !== null && $lat !== '' && $lng !== null && $lng !== '' && ((float) $lat !== 0.0 || (float) $lng !== 0.0)) {
+        return ['query' => ((float) $lat) . ',' . ((float) $lng), 'place_id' => null, 'source' => 'pin'];
+    }
+
+    $address = trim((string) ($client['address'] ?? ''));
+
+    $match = trim((string) getSystemVariable($pdo, 'village_match_text'));
+    $gate  = trim((string) getSystemVariable($pdo, 'village_gate_address'));
+    if ($match !== '' && $gate !== '' && $address !== '' && stripos($address, $match) !== false) {
+        return ['query' => $gate, 'place_id' => null, 'source' => 'village'];
+    }
+
+    $placeId = trim((string) ($client['address_place_id'] ?? ''));
+    if ($address !== '' && $placeId !== '') {
+        return ['query' => $address, 'place_id' => $placeId, 'source' => 'place_id'];
+    }
+
+    if ($address !== '') {
+        return ['query' => $address, 'place_id' => null, 'source' => 'address'];
+    }
+    return ['query' => '', 'place_id' => null, 'source' => 'none'];
+}
+
+/**
+ * Where to measure to/from for a destination name. A preset destination with a stored point or place id
+ * uses it; anything else (an "Other" destination, or a preset not yet checked) is used as typed.
+ * Until migration 20261030_1600 has run, every destination is simply used as typed.
+ * Used by: resolveTripPoint()
+ *
+ * @return array{query: string, place_id: ?string, source: string}  source is point, place_id, address or none
+ */
+function resolveDestinationLocation(PDO $pdo, string $name): array
+{
+    $name = trim($name);
+    if ($name === '') {
+        return ['query' => '', 'place_id' => null, 'source' => 'none'];
+    }
+
+    try {
+        $stmt = $pdo->prepare("SELECT place_id, latitude, longitude FROM destinations WHERE name = ? LIMIT 1");
+        $stmt->execute([$name]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+    } catch (PDOException $ex) {
+        $row = false;   // columns not added yet (migration not run): use the name as typed
+    }
+
+    if ($row) {
+        if ($row['latitude'] !== null && $row['longitude'] !== null && $row['latitude'] !== '' && $row['longitude'] !== '') {
+            return ['query' => ((float) $row['latitude']) . ',' . ((float) $row['longitude']), 'place_id' => null, 'source' => 'point'];
+        }
+        if (!empty($row['place_id'])) {
+            return ['query' => $name, 'place_id' => $row['place_id'], 'source' => 'place_id'];
+        }
+    }
+    return ['query' => $name, 'place_id' => null, 'source' => 'address'];
+}
+
+/**
+ * The client row used to work out where a trip's pickup or destination really is.
+ * Used by: modules/Bookings/api/index.php (distance_km on save, live distance check)
+ */
+function fetchClientForLocation(PDO $pdo, int $contactId): ?array
+{
+    if ($contactId <= 0) {
+        return null;
+    }
+    $stmt = $pdo->prepare("SELECT * FROM contacts WHERE id = ? LIMIT 1");
+    $stmt->execute([$contactId]);
+    $row = $stmt->fetch(PDO::FETCH_ASSOC);
+    return $row ?: null;
+}
+
+/**
+ * Where to measure from/to for one end of a trip, given the text on the booking.
+ *  - a Google place already picked on the form (placeId) is used as is
+ *  - text that is exactly the client's home address uses resolveClientLocation() (pin, estate gate, saved place, text)
+ *  - a saved destination name uses resolveDestinationLocation()
+ *  - anything else is used as typed
+ * Works for either end, so a swapped booking (client address as the destination) is handled the same way.
+ *
+ * @return array{query: string, place_id: ?string, source: string}
+ */
+function resolveTripPoint(PDO $pdo, string $text, ?array $client, ?string $placeId = null): array
+{
+    $text = trim($text);
+    if ($text === '') {
+        return ['query' => '', 'place_id' => null, 'source' => 'none'];
+    }
+    if ($placeId) {
+        return ['query' => $text, 'place_id' => $placeId, 'source' => 'place_id'];
+    }
+    if ($client) {
+        $norm = fn(string $s) => strtolower(preg_replace('/\s+/', ' ', trim($s)));
+        $clientAddress = $norm((string) ($client['address'] ?? ''));
+        if ($clientAddress !== '' && $norm($text) === $clientAddress) {
+            return resolveClientLocation($pdo, $client);
+        }
+    }
+    return resolveDestinationLocation($pdo, $text);
+}
+
+/**
+ * Driving distance between two ends of a trip using the best known location for each end.
+ * Same return shape as calculateLegDistance().
+ * Used by: modules/Bookings/api/index.php (distance_km on save, live distance check)
+ */
+function calculateResolvedLegDistance(PDO $pdo, ?array $client, string $from, string $to, ?string $fromPlaceId = null, ?string $toPlaceId = null, int $timeout = 8): array
+{
+    $a = resolveTripPoint($pdo, $from, $client, $fromPlaceId);
+    $b = resolveTripPoint($pdo, $to, $client, $toPlaceId);
+    return calculateLegDistance($a['query'], $b['query'], $a['place_id'], $b['place_id'], $timeout);
 }
 
 /**
@@ -839,7 +973,7 @@ function getDistanceWarningKm(PDO $pdo): float
 /**
  * Turn a calculateLegDistance() result into one line of plain text to show beside the form or in a table.
  * Never a pop-up; callers escape the message when they output it.
- * Used by: modules/DistanceCalculator
+ * Used by: modules/DistanceCalculator, modules/Bookings/api/index.php (check_distance)
  *
  * @param array  $result     A calculateLegDistance() result
  * @param string $from       The start as the user typed it (used in "couldn't find" messages)

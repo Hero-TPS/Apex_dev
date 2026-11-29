@@ -34,7 +34,9 @@
             }
             // A same-day round trip is always a round trip for the distance (same rule as saving)
             var roundTrip = $('#roundTrip').is(':checked') || $('#sameDayReturn').is(':checked');
-            var key = origin + '|' + dest + '|' + (roundTrip ? 1 : 0);
+            // The client: hidden #contact_id on the add page, the #contact select on the edit page
+            var contactId = $('#contact_id').val() || $('#contact').val() || '';
+            var key = origin + '|' + dest + '|' + (roundTrip ? 1 : 0) + '|' + contactId;
             if (key === lastKey) { return; }
             lastKey = key;
 
@@ -43,7 +45,7 @@
             $.ajax({
                 type: 'GET',
                 url: opts.url,
-                data: { action: 'check_distance', origin: origin, destination: dest, round_trip: roundTrip ? 1 : 0 },
+                data: { action: 'check_distance', origin: origin, destination: dest, round_trip: roundTrip ? 1 : 0, contact_id: contactId },
                 dataType: 'json',
                 global: false,   // a failed check only empties the note; it is not a page error
                 success: function (res) {

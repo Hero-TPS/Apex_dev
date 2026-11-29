@@ -360,10 +360,11 @@ function handleAddBooking()
         $booking_fee_pct = $feeFields['pct'];
         $no_booking_fee = $feeFields['no_booking_fee'];
 
-        // Calculate trip distance (null on failure — never guessed)
+        // Calculate trip distance (null on failure — never guessed). The client's home address is measured from
+        // their GPS pin / estate gate / saved Google place, and checked destinations from their saved location.
         // A same-day round trip is always a round trip for the distance
         $is_round_trip = (isset($_POST['round_trip']) || $is_same_day_return) ? 1 : 0;
-        $distance_km = calculateTripDistanceKm($original_pickup, $original_destination);
+        $distance_km = calculateResolvedLegDistance($pdo, fetchClientForLocation($pdo, (int) $contact_id), $original_pickup, $original_destination)['km'];
         if ($distance_km !== null && $is_round_trip) {
             $distance_km = round($distance_km * 2, 1);
         }
@@ -706,10 +707,10 @@ function handleUpdateBooking()
 
             $description_to_save = $description_input;
 
-            // Recalculate trip distance in case pickup/destination changed
+            // Recalculate trip distance in case pickup/destination changed (same location rules as adding a booking)
             // A same-day round trip is always a round trip for the distance
             $is_round_trip = (isset($_REQUEST['round_trip']) || $is_same_day_return) ? 1 : 0;
-            $distance_km = calculateTripDistanceKm($original_pickup, $original_destination);
+            $distance_km = calculateResolvedLegDistance($pdo, fetchClientForLocation($pdo, (int) $contact_id), $original_pickup, $original_destination)['km'];
             if ($distance_km !== null && $is_round_trip) {
                 $distance_km = round($distance_km * 2, 1);
             }
@@ -1447,7 +1448,8 @@ function handleMonthlyBookingsList()
 /**
  * Live distance check for the booking forms (assets/js/booking-distance.js): how far is it from pickup to
  * destination, and did Google understand both addresses? Returns ready-made inline text plus the raw numbers.
- * GET: origin, destination, round_trip (1 = also show the there-and-back total)
+ * GET: origin, destination, round_trip (1 = also show the there-and-back total), contact_id (the client, so their
+ * home address is measured from their GPS pin / estate gate / saved Google place)
  */
 function handleCheckDistance()
 {
@@ -1461,7 +1463,7 @@ function handleCheckDistance()
     }
 
     $limit  = getDistanceWarningKm($pdo);
-    $result = calculateLegDistance($origin, $dest);
+    $result = calculateResolvedLegDistance($pdo, fetchClientForLocation($pdo, intval($_GET['contact_id'] ?? 0)), $origin, $dest);
     $text   = distanceCheckMessage($result, $origin, $dest, $limit, 'one way', $roundTrip);
 
     jsonResponse([
