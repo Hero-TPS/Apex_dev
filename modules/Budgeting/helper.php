@@ -8,8 +8,8 @@ if (!defined('ROOT_DIR')) {
 require_once ROOT_DIR . '/modules/Financials/helper.php';
 
 /**
- * Estimate fuel cost for a single booking using live distance lookup
- * (same Google Distance Matrix call as DistanceCalculator/index.php) and
+ * Estimate fuel cost for a single booking using a live distance lookup
+ * (the shared calculateLegDistance() in includes/helpers.php) and
  * a recent historical fuel_cost_per_km average.
  *
  * @param  array $booking         Row with original_pickup, original_destination
@@ -18,22 +18,13 @@ require_once ROOT_DIR . '/modules/Financials/helper.php';
  */
 function estimateBookingFuelCost(array $booking, float $fuelCostPerKm): array
 {
-    $url = GOOGLE_DISTANCE_MATRIX_URL . '?' . http_build_query([
-        'origins'      => $booking['original_pickup'],
-        'destinations' => $booking['original_destination'],
-        'units'        => 'metric',
-        'key'          => GOOGLE_API_KEY,
-    ]);
+    $result = calculateLegDistance((string) ($booking['original_pickup'] ?? ''), (string) ($booking['original_destination'] ?? ''));
 
-    $response = @file_get_contents($url);
-    $data = $response ? json_decode($response, true) : null;
-    $element = $data['rows'][0]['elements'][0] ?? null;
-
-    if (!$element || $element['status'] !== 'OK') {
+    if ($result['status'] !== 'ok' || $result['km'] === null) {
         return ['distance_km' => null, 'fuel_cost' => null, 'status' => 'error'];
     }
 
-    $distanceKm = $element['distance']['value'] / 1000;
+    $distanceKm = $result['km'];
 
     return [
         'distance_km' => $distanceKm,

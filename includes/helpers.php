@@ -321,6 +321,12 @@ const SYSTEM_VARIABLES = [
     'financial_months_back' => ['label' => 'Financial History (months)', 'type' => 'number', 'default' => 6],
     'apex_booking_fee_pct' => ['label' => 'Apex Booking Fee (%)', 'type' => 'number', 'default' => 0],
     'rate_per_km' => ['label' => 'Rate per Km (R)', 'type' => 'number', 'default' => 15.00],
+    'distance_warning_km' => [
+        'label' => 'Distance Warning (km)',
+        'type' => 'number',
+        'default' => 200,
+        'hint' => 'A single trip or leg longer than this shows a warning, because it usually means Google placed an address in the wrong town.',
+    ],
     'rent' => ['label' => 'Rent (R/week)', 'type' => 'number', 'default' => 0],
     'debt_payment' => ['label' => 'Debt Payment (R/week)', 'type' => 'number', 'default' => 0],
     'living_expenses_daily' => ['label' => 'Living Expenses (R/day)', 'type' => 'number', 'default' => 120],
@@ -709,41 +715,178 @@ function calculateBookingFee(float $cost, float $pct): float
     return round($cost * $pct / 100, 2);
 }
 
+// --- DISTANCES (Google Distance Matrix) ---
+// Every server-side distance lookup goes through requestDistanceMatrix(), so there is one place to change
+// if Google's API changes. The browser-side address suggestions (DistanceCalculator) use GOOGLE_MAPS_BROWSER_KEY.
+
 /**
- * Calculate driving distance in km between two addresses using the
- * Google Distance Matrix API. Used by: Bookings add/update (distance_km
- * column) and modules/DistanceCalculator.
+ * One Distance Matrix request between two places. Each side is either free text or "place_id:XYZ".
+ * region=za only biases ambiguous names towards South Africa; it does not restrict results.
+ * Used by: calculateLegDistance()
  *
- * Returns null on any failure (address not found, API error, network
- * issue) so callers can store/display "unknown" rather than a wrong
- * number — never guess or fall back to a default distance.
+ * @return array{status: string, km: ?float, minutes: ?int, origin_found: bool, dest_found: bool, from_address: string, to_address: string}
+ *         status is 'ok', 'not_found' (an address could not be located), 'no_route' or 'error' (network/API problem).
+ *         origin_found / dest_found are false when Google could not locate that side.
+ *         from_address / to_address are the addresses Google actually used.
  */
-function calculateTripDistanceKm(string $origin, string $destination): ?float
+function requestDistanceMatrix(string $origin, string $destination, int $timeout = 8): array
 {
-    if (trim($origin) === '' || trim($destination) === '') {
-        return null;
-    }
+    $result = [
+        'status' => 'error', 'km' => null, 'minutes' => null,
+        'origin_found' => true, 'dest_found' => true,
+        'from_address' => '', 'to_address' => '',
+    ];
 
     $url = GOOGLE_DISTANCE_MATRIX_URL . '?' . http_build_query([
         'origins'      => $origin,
         'destinations' => $destination,
         'units'        => 'metric',
+        'region'       => 'za',
         'key'          => GOOGLE_API_KEY,
     ]);
 
-    $responseJson = @file_get_contents($url);
+    $context = stream_context_create(['http' => ['timeout' => $timeout, 'ignore_errors' => true]]);
+    $responseJson = @file_get_contents($url, false, $context);
     if ($responseJson === false) {
-        return null;
+        logWarning('DISTANCE', 'Distance lookup got no answer from Google', ['origin' => $origin, 'destination' => $destination]);
+        return $result;
     }
 
     $data = json_decode($responseJson, true);
-    $element = $data['rows'][0]['elements'][0] ?? null;
-
-    if (!$element || $element['status'] !== 'OK') {
-        return null;
+    if (!is_array($data) || ($data['status'] ?? '') !== 'OK') {
+        logWarning('DISTANCE', 'Distance lookup refused by Google', [
+            'status'  => is_array($data) ? ($data['status'] ?? '') : 'invalid response',
+            'message' => is_array($data) ? ($data['error_message'] ?? '') : '',
+        ]);
+        return $result;
     }
 
-    return round($element['distance']['value'] / 1000, 1);
+    $result['from_address'] = (string) ($data['origin_addresses'][0] ?? '');
+    $result['to_address']   = (string) ($data['destination_addresses'][0] ?? '');
+    $result['origin_found'] = $result['from_address'] !== '';
+    $result['dest_found']   = $result['to_address'] !== '';
+
+    $element = $data['rows'][0]['elements'][0] ?? null;
+    if (!$element) {
+        return $result;
+    }
+
+    $elementStatus = $element['status'] ?? '';
+    if ($elementStatus === 'OK') {
+        $result['status']  = 'ok';
+        $result['km']      = round($element['distance']['value'] / 1000, 1);
+        $result['minutes'] = isset($element['duration']['value']) ? (int) round($element['duration']['value'] / 60) : null;
+    } elseif ($elementStatus === 'NOT_FOUND') {
+        $result['status'] = 'not_found';
+    } elseif ($elementStatus === 'ZERO_RESULTS') {
+        $result['status'] = 'no_route';
+    }
+    return $result;
+}
+
+/**
+ * Distance between two places, with enough detail to tell the user what went wrong.
+ * Either side may carry a Google place id (exact); if Google rejects the id the plain text is tried instead.
+ * Used by: calculateTripDistanceKm(), modules/DistanceCalculator, modules/Budgeting/helper.php
+ *
+ * @return array  The requestDistanceMatrix() array, with status 'missing' when either side is blank.
+ */
+function calculateLegDistance(string $origin, string $destination, ?string $originPlaceId = null, ?string $destPlaceId = null, int $timeout = 8): array
+{
+    $origin      = trim($origin);
+    $destination = trim($destination);
+    if ($origin === '' || $destination === '') {
+        return [
+            'status' => 'missing', 'km' => null, 'minutes' => null,
+            'origin_found' => true, 'dest_found' => true,
+            'from_address' => '', 'to_address' => '',
+        ];
+    }
+
+    $o = $originPlaceId ? 'place_id:' . $originPlaceId : $origin;
+    $d = $destPlaceId ? 'place_id:' . $destPlaceId : $destination;
+
+    $result = requestDistanceMatrix($o, $d, $timeout);
+
+    // A stale or rejected place id: fall back to the typed text before giving up
+    if ($result['status'] === 'not_found' && ($originPlaceId || $destPlaceId)) {
+        $result = requestDistanceMatrix($origin, $destination, $timeout);
+    }
+    return $result;
+}
+
+/**
+ * Driving distance in km between two addresses. Used by: Bookings add/update (distance_km column).
+ *
+ * Returns null on any failure (address not found, API error, network issue) so callers can
+ * store/display "unknown" rather than a wrong number — never guess or fall back to a default distance.
+ */
+function calculateTripDistanceKm(string $origin, string $destination): ?float
+{
+    return calculateLegDistance($origin, $destination)['km'];
+}
+
+/**
+ * The distance (km) above which a single trip or leg gets a "check the address" warning.
+ * Set in Services → System Variables (distance_warning_km); 200 when not set.
+ */
+function getDistanceWarningKm(PDO $pdo): float
+{
+    $limit = (float) getSystemVariable($pdo, 'distance_warning_km');
+    return $limit > 0 ? $limit : 200.0;
+}
+
+/**
+ * Turn a calculateLegDistance() result into one line of plain text to show beside the form or in a table.
+ * Never a pop-up; callers escape the message when they output it.
+ * Used by: modules/DistanceCalculator
+ *
+ * @param array  $result     A calculateLegDistance() result
+ * @param string $from       The start as the user typed it (used in "couldn't find" messages)
+ * @param string $to         The end as the user typed it
+ * @param float  $limit      getDistanceWarningKm()
+ * @param string $label      Words after the distance, e.g. 'one way'; '' for none
+ * @param bool   $roundTrip  Also show the there-and-back total
+ * @return array{level: string, message: string}  level is ok, warn, fail or info
+ */
+function distanceCheckMessage(array $result, string $from, string $to, float $limit, string $label = 'one way', bool $roundTrip = false): array
+{
+    $km     = $result['km'] ?? null;
+    $status = $result['status'] ?? '';
+
+    if ($status === 'ok' && $km !== null) {
+        $text = '📏 ' . number_format($km, 1) . ' km' . ($label !== '' ? ' ' . $label : '');
+        if ($roundTrip) {
+            $text .= ' · ' . number_format($km * 2, 1) . ' km return';
+        }
+        if ($km > $limit) {
+            $text = '⚠️ ' . number_format($km, 1) . ' km' . ($label !== '' ? ' ' . $label : '')
+                . ' is over ' . number_format($limit, 0) . ' km. Check the address.';
+            if (!empty($result['from_address']) || !empty($result['to_address'])) {
+                $text .= ' Google read the route as: ' . ($result['from_address'] ?: $from) . ' → ' . ($result['to_address'] ?: $to) . '.';
+            }
+            return ['level' => 'warn', 'message' => $text];
+        }
+        return ['level' => 'ok', 'message' => $text];
+    }
+
+    if ($status === 'not_found') {
+        if (empty($result['origin_found']) && empty($result['dest_found'])) {
+            return ['level' => 'fail', 'message' => "❌ Google couldn't find “{$from}” or “{$to}”. Check the addresses."];
+        }
+        $bad = empty($result['origin_found']) ? $from : $to;
+        return ['level' => 'fail', 'message' => "❌ Google couldn't find “{$bad}”. Check the address."];
+    }
+    if ($status === 'no_route') {
+        return ['level' => 'fail', 'message' => "❌ No driving route found between “{$from}” and “{$to}”. Check the addresses."];
+    }
+    if ($status === 'error') {
+        return ['level' => 'fail', 'message' => '❌ The distance lookup failed (network or Google error). Please try again.'];
+    }
+    if ($status === 'missing') {
+        return ['level' => 'info', 'message' => 'Enter both addresses to calculate the distance.'];
+    }
+    return ['level' => 'info', 'message' => 'Distance not calculated yet.'];
 }
 
 // --- OUTPUT HELPERS ---

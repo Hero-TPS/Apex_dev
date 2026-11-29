@@ -2,9 +2,9 @@
 /**
  * modules/DistanceCalculator/index.php
  * Trip Distance Calculator — multi-stop route planning
- * @version 1.5.0 — Removed temporary debug-level logging (autocomplete
- *          confirmed working); kept genuine error reporting via
- *          window.logJsError() / services/api/log_js_error.php
+ * @version 1.6.0 — Legs use the shared calculateLegDistance() in includes/helpers.php
+ *          (timeout, region=za, clear "couldn't find" messages) and flag any leg
+ *          over the Distance Warning (km) system variable
  */
 
 $page_title = 'Trip Distance Calculator';
@@ -19,8 +19,8 @@ $breadcrumb = buildBreadcrumb([['label' => 'Trip Distance Calculator']]);
 include ROOT_DIR . '/includes/header.php';
 
 $legs = [];
-$totalDistanceM = 0;
-$totalDurationS = 0;
+$totalKm = 0.0;
+$totalMinutes = 0;
 $error = null;
 
 // Handle form submission
@@ -37,46 +37,36 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $error = 'Google API key not configured. Please check config.php.';
     } else {
         // Build full route: start → stops[] → final
-        $allStops = [$start];
-        $allStops = array_merge($allStops, $stops);
-        $allStops[] = $final;
+        $allStops = array_merge([$start], $stops, [$final]);
+        $warningKm = getDistanceWarningKm($pdo);
 
         // Calculate each leg
         for ($i = 0; $i < count($allStops) - 1; $i++) {
             $origin = $allStops[$i];
             $destination = $allStops[$i + 1];
 
-            $url = GOOGLE_DISTANCE_MATRIX_URL . '?' . http_build_query([
-                'origins'      => $origin,
-                'destinations' => $destination,
-                'units'        => 'metric',
-                'key'          => GOOGLE_API_KEY,
-            ]);
+            $result = calculateLegDistance($origin, $destination);
+            $check = distanceCheckMessage($result, $origin, $destination, $warningKm, '');
 
-            $response = @file_get_contents($url);
-            $data = $response ? json_decode($response, true) : null;
-            $element = $data['rows'][0]['elements'][0] ?? null;
-
-            if (!$element || $element['status'] !== 'OK') {
+            if ($result['status'] !== 'ok' || $result['km'] === null) {
                 $legs[] = [
                     'from'    => $origin,
                     'to'      => $destination,
                     'status'  => 'error',
-                    'message' => $element['status'] ?? 'UNKNOWN_ERROR',
+                    'message' => $check['message'],
                 ];
             } else {
                 $legs[] = [
-                    'from'         => $origin,
-                    'to'           => $destination,
-                    'distance_m'   => $element['distance']['value'],
-                    'distance_txt' => $element['distance']['text'],
-                    'duration_s'   => $element['duration']['value'],
-                    'duration_txt' => $element['duration']['text'],
-                    'status'       => 'ok',
+                    'from'     => $origin,
+                    'to'       => $destination,
+                    'km'       => $result['km'],
+                    'minutes'  => $result['minutes'],
+                    'warning'  => $check['level'] === 'warn' ? $check['message'] : '',
+                    'status'   => 'ok',
                 ];
 
-                $totalDistanceM += $element['distance']['value'];
-                $totalDurationS += $element['duration']['value'];
+                $totalKm += $result['km'];
+                $totalMinutes += (int) $result['minutes'];
             }
         }
     }
@@ -146,14 +136,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             <td><?= htmlspecialchars($leg['to']) ?></td>
                             <td>
                                 <?php if ($leg['status'] === 'ok'): ?>
-                                    <?= htmlspecialchars($leg['distance_txt']) ?>
+                                    <?= number_format($leg['km'], 1) ?> km
+                                    <?php if ($leg['warning'] !== ''): ?>
+                                        <br><span class="at-distcalc-warn-badge"><?= htmlspecialchars($leg['warning']) ?></span>
+                                    <?php endif; ?>
                                 <?php else: ?>
-                                    <span class="at-distcalc-error-badge">Error: <?= htmlspecialchars($leg['message']) ?></span>
+                                    <span class="at-distcalc-error-badge"><?= htmlspecialchars($leg['message']) ?></span>
                                 <?php endif; ?>
                             </td>
                             <td>
                                 <?php if ($leg['status'] === 'ok'): ?>
-                                    <?= htmlspecialchars($leg['duration_txt']) ?>
+                                    <?= $leg['minutes'] !== null ? '~' . (int) $leg['minutes'] . ' min' : '—' ?>
                                 <?php else: ?>
                                     —
                                 <?php endif; ?>
@@ -163,20 +156,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 </tbody>
             </table>
 
-<?php if ($totalDistanceM > 0): ?>
+<?php if ($totalKm > 0): ?>
     <div class="at-distcalc-totals">
         <div class="at-distcalc-total-item">
             <strong>Total Distance:</strong>
-            <span><?= number_format($totalDistanceM / 1000, 1) ?> km</span>
+            <span><?= number_format($totalKm, 1) ?> km</span>
         </div>
         <div class="at-distcalc-total-item">
             <strong>Total Driving Time:</strong>
-            <span>~<?= round($totalDurationS / 60) ?> minutes</span>
+            <span>~<?= $totalMinutes ?> minutes</span>
         </div>
         <?php
             $ratePerKm = (float) getSystemVariable($pdo, 'rate_per_km');
             if ($ratePerKm > 0) {
-                $estimatedCost = ($totalDistanceM / 1000) * $ratePerKm;
+                $estimatedCost = $totalKm * $ratePerKm;
         ?>
         <div class="at-distcalc-total-item">
             <strong>Estimated Cost (@ R<?= number_format($ratePerKm, 2) ?>/km):</strong>

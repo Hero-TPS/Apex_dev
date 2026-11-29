@@ -1,3 +1,4 @@
+/* assets/css/modules/distcalc.css */
 /* ========================
    Trip Distance Calculator (at-distcalc-*)
    Loaded via @import from the base styles.css
@@ -97,6 +98,18 @@
   display: inline-block;
   background: #f8d7da;
   color: #721c24;
+  padding: 4px 8px;
+  border-radius: 3px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+/* A leg longer than the Distance Warning (km) system variable */
+.at-distcalc-warn-badge {
+  display: inline-block;
+  margin-top: 4px;
+  background: #fff3cd;
+  color: #856404;
   padding: 4px 8px;
   border-radius: 3px;
   font-size: 11px;
