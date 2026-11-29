@@ -256,3 +256,29 @@
     height: 18px;
     cursor: pointer;
 }
+
+/* ========================
+   Address checking: client address field (modules/Clients/add.php, edit.php).
+   The .at-addr-note text classes are also used by Services → Dropdown Lists and Address Check.
+   ======================== */
+
+.at-addr-find {
+    margin-bottom: 8px;
+}
+
+.at-addr-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 8px;
+}
+
+.at-addr-note {
+    font-size: 13px;
+    line-height: 1.4;
+}
+.at-addr-ok   { color: #2e7d32; }
+.at-addr-info { color: #555; }
+.at-addr-warn { color: #8a6d0b; }
+.at-addr-fail { color: #b3261e; }

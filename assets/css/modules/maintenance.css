@@ -7,6 +7,8 @@
    that used to live in maintenance/logs.php itself.
    Also covers: Database Updates page (services/updates.php) and the
    pending-updates banner on the dashboard.
+   Also covers: Check Destinations on Dropdown Lists (services/lists.php)
+   and the Address Check page (services/address_check.php).
 
    Note: .filter-group here is renamed to .log-filter-group —
    Clients/index.php already uses a differently-laid-out
@@ -375,3 +377,39 @@
     font-size: 14px;
     padding: 4px;
 }
+
+/* ========================
+   Services → Dropdown Lists: Check Destinations (services/lists.php)
+   ======================== */
+.at-dest-find {
+    width: 100%;
+    min-width: 220px;
+}
+.at-dest-status-ok   { color: #2e7d32; font-weight: 600; }
+.at-dest-status-todo { color: #8a6d0b; font-weight: 600; }
+
+/* ========================
+   Services → Address Check (services/address_check.php)
+   ======================== */
+.at-addrchk-group {
+    border: 1px solid #e1e8ed;
+    border-radius: 6px;
+    padding: 10px 14px;
+    margin-bottom: 12px;
+}
+.at-addrchk-option {
+    display: block;
+    margin-bottom: 6px;
+}
+.at-addrchk-option input {
+    width: auto;
+    margin-right: 6px;
+}
+.at-addrchk-bar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 14px;
+}
+.at-addrchk-table .at-addrchk-result { min-width: 240px; }

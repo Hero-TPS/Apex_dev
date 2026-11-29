@@ -961,6 +961,78 @@ function calculateResolvedLegDistance(PDO $pdo, ?array $client, string $from, st
 }
 
 /**
+ * True once the address-checking columns exist on contacts (migration 20261030_1600). Pages that save them
+ * use this so they keep working, without the new fields, until the migration has been run.
+ * Used by: modules/Clients/api/index.php, services/address_check.php
+ */
+function addressColumnsReady(PDO $pdo): bool
+{
+    static $ready = null;
+    if ($ready === null) {
+        try {
+            $pdo->query("SELECT address_place_id, address_verified_at FROM contacts LIMIT 0");
+            $ready = true;
+        } catch (PDOException $ex) {
+            $ready = false;
+        }
+    }
+    return $ready;
+}
+
+/**
+ * A Google place id as sent by the browser: letters, digits, dash and underscore only. Anything else is dropped.
+ * Used by: modules/Clients/api/index.php, services/api/index.php (save_destination_location)
+ */
+function cleanGooglePlaceId($value): ?string
+{
+    $value = trim((string) $value);
+    return preg_match('/^[A-Za-z0-9_-]{10,255}$/', $value) ? $value : null;
+}
+
+/**
+ * A destination name reduced for comparing: lower case, letters and digits only. "Cape Town  Airport." and
+ * "cape town airport" come out the same. Used by: services/address_check.php, services/api/index.php (merge).
+ */
+function normalizeDestinationName(string $name): string
+{
+    return preg_replace('/[^a-z0-9]+/', '', strtolower($name));
+}
+
+/**
+ * Ask Google whether it can find an address, and return the address Google matched it to.
+ * No reference point and no distance is involved: the address is simply looked up against itself.
+ * Used by: modules/Clients/api/index.php (Check address), services/api/index.php (destination checks)
+ *
+ * @return array{success: bool, level: string, message: string, matched: string, km: null}
+ *         level is ok (Google found it), fail (not found) or warn (no answer from Google)
+ */
+function checkAddressWithGoogle(PDO $pdo, string $address): array
+{
+    $address = trim($address);
+    if ($address === '') {
+        return ['success' => true, 'level' => 'warn', 'message' => 'Enter an address first.', 'matched' => '', 'km' => null];
+    }
+
+    $res = requestDistanceMatrix($address, $address, 10);
+
+    if ($res['origin_found'] && $res['from_address'] !== '' && $res['status'] !== 'not_found') {
+        return [
+            'success' => true, 'level' => 'ok', 'matched' => $res['from_address'], 'km' => null,
+            'message' => "Google found: {$res['from_address']}.",
+        ];
+    }
+
+    if ($res['status'] === 'not_found' || !$res['origin_found']) {
+        return [
+            'success' => true, 'level' => 'fail', 'matched' => '', 'km' => null,
+            'message' => 'Google could not find this address. Try the search box, add the suburb or town, or set a GPS pin.',
+        ];
+    }
+
+    return ['success' => true, 'level' => 'warn', 'message' => 'The check could not be completed (Google did not answer). Please try again.', 'matched' => '', 'km' => null];
+}
+
+/**
  * The distance (km) above which a single trip or leg gets a "check the address" warning.
  * Set in Services → System Variables (distance_warning_km); 200 when not set.
  */
