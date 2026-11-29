@@ -15,6 +15,9 @@ include ROOT_DIR . '/includes/header.php';
 
 $client_id = intval($_GET['id'] ?? 0);
 
+// Opened from Location Services → Client Addresses: go back there after saving
+$returnUrl = (($_GET['return'] ?? '') === 'client_addresses') ? BASE_URL . '/services/client_addresses.php' : null;
+
 if ($client_id <= 0) {
     echo '<div class="error-message">Invalid client ID</div>';
     include ROOT_DIR . '/includes/footer.php';
@@ -73,9 +76,15 @@ if ($client_id <= 0) {
         </button>
         <button type="button" class="page-action-btn toggle" id="archiveBtn" style="display:none;">
         </button>
+        <?php if ($returnUrl): ?>
+        <a href="<?= e($returnUrl . '?highlight=' . $client_id) ?>" class="page-action-btn back">
+            ← Back to Client Addresses
+        </a>
+        <?php else: ?>
         <a href="<?= BASE_URL ?>/modules/Clients/" class="page-action-btn back">
             ← Back to Clients
         </a>
+        <?php endif; ?>
         <a href="<?= BASE_URL ?>/modules/Clients/bookings.php?id=<?= $client_id ?>" class="page-action-btn edit">
             📅 View Bookings
         </a>
@@ -189,7 +198,7 @@ $(document).ready(function() {
                 if (response.success) {
                     result.html('<div class="success-message">' + response.message + '. Redirecting...</div>');
                     setTimeout(function() {
-                        window.location.href = '<?= BASE_URL ?>/modules/Clients/?highlight=' + clientId;
+                        window.location.href = <?= $returnUrl ? json_encode($returnUrl . '?highlight=') : "'" . BASE_URL . "/modules/Clients/?highlight='" ?> + clientId;
                     }, 2000);
                 } else {
                     result.html('<div class="error-message">' + response.message + '</div>');

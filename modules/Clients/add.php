@@ -1,4 +1,5 @@
 <?php
+// modules/Clients/add.php
 $page_title = 'Add New Client';
 $page_subtitle = 'Client Management';
 $show_breadcrumb = true;
@@ -11,6 +12,8 @@ $breadcrumb = buildBreadcrumb([
     ['label' => 'Add'],
 ]);
 include ROOT_DIR . '/includes/header.php';
+// Opened from Location Services → Client Addresses: go back there after saving
+$returnUrl = (($_GET['return'] ?? '') === 'client_addresses') ? BASE_URL . '/services/client_addresses.php' : null;
 ?>
 
 <form id="contactForm">
@@ -99,7 +102,7 @@ $(document).ready(function() {
                         
                         // Redirect to clients list after 2 seconds
                         setTimeout(function() {
-                            window.location.href = '<?= BASE_URL ?>/modules/Clients/?highlight=' + response.contact_id;
+                            window.location.href = <?= $returnUrl ? json_encode($returnUrl . '?highlight=') : "'" . BASE_URL . "/modules/Clients/?highlight='" ?> + response.contact_id;
                         }, 2000);
                     }
                 } else {

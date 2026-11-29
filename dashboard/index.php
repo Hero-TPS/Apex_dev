@@ -96,13 +96,22 @@ include ROOT_DIR . '/includes/header.php';
         </div>
     </div>
 
+    <!-- Location Services -->
+    <div class="menu-section">
+        <h3 class="menu-toggle" data-target="location-section">📍 Location Services</h3>
+        <div id="location-section" class="menu-content">
+            <a href="<?= BASE_URL ?>/services/destinations.php" class="dashboard-button db-distcalc">Destinations</a>
+            <a href="<?= BASE_URL ?>/services/client_addresses.php" class="dashboard-button db-distcalc">Client Addresses</a>
+            <a href="<?= BASE_URL ?>/modules/DistanceCalculator/" class="dashboard-button db-distcalc">Trip Distance Calculator</a>
+        </div>
+    </div>
+
     <!-- Services -->
     <div class="menu-section">
         <h3 class="menu-toggle" data-target="services-section">⚙️ Services</h3>
         <div id="services-section" class="menu-content">
             <a href="<?= BASE_URL ?>/services/lists.php" class="dashboard-button db-maintenance">Dropdown Lists</a>
             <a href="<?= BASE_URL ?>/services/variables.php" class="dashboard-button db-maintenance">System Variables</a>
-            <a href="<?= BASE_URL ?>/services/address_check.php" class="dashboard-button db-maintenance">Address Check</a>
             <a href="<?= BASE_URL ?>/services/cleanup.php" class="dashboard-button db-maintenance">Cleanup Tools</a>
             <a href="<?= BASE_URL ?>/services/drivers.php" class="dashboard-button db-maintenance">Drivers</a>
             <a href="<?= BASE_URL ?>/services/logs.php" class="dashboard-button db-maintenance">System Logs</a>
@@ -110,7 +119,6 @@ include ROOT_DIR . '/includes/header.php';
             <a href="<?= BASE_URL ?>/services/gps_import.php" class="dashboard-button db-maintenance">GPS Import</a>
             <a href="<?= BASE_URL ?>/services/updates.php" class="dashboard-button db-maintenance">Database Updates<?= $pendingUpdates > 0 ? ' (' . $pendingUpdates . ')' : '' ?></a>
             <a href="<?= BASE_URL ?>/modules/WhatsApp/" class="dashboard-button db-maintenance">WhatsApp Messages</a>
-            <a href="<?= BASE_URL ?>/modules/DistanceCalculator/" class="dashboard-button db-distcalc">Trip Distance Calculator</a>
         </div>
     </div>
 

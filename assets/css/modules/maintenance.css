@@ -7,8 +7,8 @@
    that used to live in maintenance/logs.php itself.
    Also covers: Database Updates page (services/updates.php) and the
    pending-updates banner on the dashboard.
-   Also covers: Check Destinations on Dropdown Lists (services/lists.php)
-   and the Address Check page (services/address_check.php).
+   Also covers: Location Services pages (services/destinations.php,
+   services/client_addresses.php).
 
    Note: .filter-group here is renamed to .log-filter-group —
    Clients/index.php already uses a differently-laid-out
@@ -379,37 +379,56 @@
 }
 
 /* ========================
-   Services → Dropdown Lists: Check Destinations (services/lists.php)
+   Location Services: Destinations (services/destinations.php) and
+   Client Addresses (services/client_addresses.php). Status text classes
+   .at-addr-note / .at-addr-ok etc. live in clients.css.
    ======================== */
-.at-dest-find {
+.at-loc-add {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 10px;
+}
+.at-loc-add input {
+    flex: 1 1 240px;
+    width: auto;
+}
+.at-loc-bar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin: 14px 0;
+}
+.at-loc-filter select {
+    width: auto;
+    margin-left: 6px;
+}
+.at-loc-find {
     width: 100%;
     min-width: 220px;
 }
-.at-dest-status-ok   { color: #2e7d32; font-weight: 600; }
-.at-dest-status-todo { color: #8a6d0b; font-weight: 600; }
+.at-loc-rename-input {
+    width: 100%;
+    min-width: 180px;
+    margin-bottom: 6px;
+}
+.at-loc-actions { white-space: nowrap; }
+.at-loc-status-ok   { color: #2e7d32; font-weight: 600; }
+.at-loc-status-todo { color: #8a6d0b; font-weight: 600; }
+.at-loc-highlight td { background: #fff8e1; }
 
-/* ========================
-   Services → Address Check (services/address_check.php)
-   ======================== */
-.at-addrchk-group {
+.at-loc-dup-group {
     border: 1px solid #e1e8ed;
     border-radius: 6px;
     padding: 10px 14px;
     margin-bottom: 12px;
 }
-.at-addrchk-option {
+.at-loc-dup-option {
     display: block;
     margin-bottom: 6px;
 }
-.at-addrchk-option input {
+.at-loc-dup-option input {
     width: auto;
     margin-right: 6px;
 }
-.at-addrchk-bar {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 10px;
-    margin-bottom: 14px;
-}
-.at-addrchk-table .at-addrchk-result { min-width: 240px; }

@@ -963,7 +963,7 @@ function calculateResolvedLegDistance(PDO $pdo, ?array $client, string $from, st
 /**
  * True once the address-checking columns exist on contacts (migration 20261030_1600). Pages that save them
  * use this so they keep working, without the new fields, until the migration has been run.
- * Used by: modules/Clients/api/index.php, services/address_check.php
+ * Used by: modules/Clients/api/index.php, services/client_addresses.php
  */
 function addressColumnsReady(PDO $pdo): bool
 {
@@ -981,7 +981,7 @@ function addressColumnsReady(PDO $pdo): bool
 
 /**
  * A Google place id as sent by the browser: letters, digits, dash and underscore only. Anything else is dropped.
- * Used by: modules/Clients/api/index.php, services/api/index.php (save_destination_location)
+ * Used by: modules/Clients/api/index.php, services/api/locations.php
  */
 function cleanGooglePlaceId($value): ?string
 {
@@ -991,7 +991,7 @@ function cleanGooglePlaceId($value): ?string
 
 /**
  * A destination name reduced for comparing: lower case, letters and digits only. "Cape Town  Airport." and
- * "cape town airport" come out the same. Used by: services/address_check.php, services/api/index.php (merge).
+ * "cape town airport" come out the same. Used by: services/destinations.php, services/api/locations.php (merge).
  */
 function normalizeDestinationName(string $name): string
 {
@@ -1001,7 +1001,7 @@ function normalizeDestinationName(string $name): string
 /**
  * Ask Google whether it can find an address, and return the address Google matched it to.
  * No reference point and no distance is involved: the address is simply looked up against itself.
- * Used by: modules/Clients/api/index.php (Check address), services/api/index.php (destination checks)
+ * Used by: modules/Clients/api/index.php (Check address), services/api/locations.php (destination and client checks)
  *
  * @return array{success: bool, level: string, message: string, matched: string, km: null}
  *         level is ok (Google found it), fail (not found) or warn (no answer from Google)
