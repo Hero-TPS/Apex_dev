@@ -37,11 +37,7 @@ include ROOT_DIR . '/includes/header.php';
                 <?php elseif ($def['type'] === 'textarea'): ?>
                     <textarea name="variables[<?= htmlspecialchars($name) ?>]" rows="12"
                         style="width: 100%; font-family: monospace;" required><?= htmlspecialchars($value) ?></textarea>
-                    <?php if ($name === 'ai_prompt_template'): ?>
-                        <small>Placeholders like <code>{{car_rental}}</code> are filled in automatically — keep the token names intact.</small>
-                    <?php else: ?>
-                        <small>Default: <?= htmlspecialchars($def['default']) ?></small>
-                    <?php endif; ?>
+                    <small>Default: <?= htmlspecialchars($def['default']) ?></small>
                 <?php elseif ($def['type'] === 'select'): ?>
                     <select name="variables[<?= htmlspecialchars($name) ?>]">
                         <?php foreach ($def['options'] as $optValue => $optLabel): ?>

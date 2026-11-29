@@ -146,7 +146,7 @@ $repair_options = getUberRepairOptions($pdo);
 
                     <div class="form-group">
                         <h3>🏠 Rental Shortfall</h3>
-                        <p class="at-help-text">Record-keeping only — never used in Financials or Budgeting reports.</p>
+                        <p class="at-help-text">Record-keeping only — never used in Financials reports.</p>
 
                         <div class="metric-row"><span>Card Income (Total Income − Cash)</span><span>R <span id="shortfallCardIncome">0.00</span></span></div>
                         <div class="metric-row"><span>Car Rental (weekly)</span><span>R <span id="shortfallCarRental">${r.financials.car_rental.toFixed(2)}</span></span></div>

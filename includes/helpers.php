@@ -341,9 +341,6 @@ const SYSTEM_VARIABLES = [
         'optional' => true,
         'hint' => 'Used for distances only. The client\'s own address stays on bookings.',
     ],
-    'rent' => ['label' => 'Rent (R/week)', 'type' => 'number', 'default' => 0],
-    'debt_payment' => ['label' => 'Debt Payment (R/week)', 'type' => 'number', 'default' => 0],
-    'living_expenses_daily' => ['label' => 'Living Expenses (R/day)', 'type' => 'number', 'default' => 120],
     'after_hours_charge' => ['label' => 'After-Hours Surcharge (R)', 'type' => 'number', 'default' => 75],
     'after_hours_start' => ['label' => 'After-Hours Start Time', 'type' => 'time', 'default' => '20:00'],
     'after_hours_end' => ['label' => 'After-Hours End Time', 'type' => 'time', 'default' => '06:00'],
@@ -417,20 +414,6 @@ const SYSTEM_VARIABLES = [
         'default' => '',
         'optional' => true,
         'hint' => 'Enter this as the Device identifier in Traccar Client. Letters and digits only. Leave empty to refuse all points.',
-    ],
-    'ai_prompt_template' => [
-        'label' => 'AI Budget Prompt Template',
-        'type' => 'textarea',
-        'default' => <<<PROMPT
-Restate the facts below as a short, plain daily digest. Rules:
-- Report numbers only. No advice, no opinions, no encouragement, no warnings you invent.
-- If a figure is zero or missing from the facts, say so plainly — do not fill in a guess.
-- One line per day, then the two monthly pace lines, exactly as given.
-- No preamble, no closing remarks.
-
-FACTS:
-{{facts_block}}
-PROMPT,
     ],
 ];
 /**
@@ -801,7 +784,7 @@ function requestDistanceMatrix(string $origin, string $destination, int $timeout
 /**
  * Distance between two places, with enough detail to tell the user what went wrong.
  * Either side may carry a Google place id (exact); if Google rejects the id the plain text is tried instead.
- * Used by: calculateResolvedLegDistance(), modules/DistanceCalculator, modules/Budgeting/helper.php
+ * Used by: calculateResolvedLegDistance(), modules/DistanceCalculator
  *
  * @return array  The requestDistanceMatrix() array, with status 'missing' when either side is blank.
  */

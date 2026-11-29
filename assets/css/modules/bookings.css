@@ -3,7 +3,7 @@
    Bookings module
    Loaded via @import from the base styles.css
    Covers: Booking view/edit/add (driver panel, message history,
-   collapsible sections), earmark checkboxes, overlap warnings.
+   collapsible sections), overlap warnings.
 ======================== */
 
 /* Gate code inline editor */
@@ -174,27 +174,6 @@
 .booking-completed .action-btn.completed {
     background-color: #27ae60;
     color: white;
-}
-
-/* Earmark checkboxes (rent/debt earmarking on a booking) */
-.at-earmark-row {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    margin-bottom: 6px;
-}
-.at-earmark-checkbox {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    min-width: 70px;
-    font-weight: normal;
-}
-.at-earmark-row input[type="number"] {
-    width: 120px;
-    padding: 6px;
-    border: 1px solid #ccc;
-    border-radius: 5px;
 }
 
 /* Soft overlap warning

@@ -14,7 +14,7 @@
 // nothing carries forward or accumulates across weeks.
 //
 // IMPORTANT: This is Uber-module record-keeping only. It must NOT be
-// pulled into Financials, Budgeting, or any other reporting module.
+// pulled into Financials or any other reporting module.
 
 /**
  * Resolve the Sunday date (Y-m-d) for a week record — used as the
