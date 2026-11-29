@@ -203,25 +203,40 @@ try {
         logInfo('LOCATIONS', 'Destinations merged', ['keep' => $keep, 'removed' => $remove, 'references' => $changed]);
 
     } elseif ($action === 'check_destination' && $_SERVER['REQUEST_METHOD'] === 'POST') {
-        // Ask Google about the name exactly as saved; when found, record it as checked with the address Google
-        // matched it to. A saved exact place is kept, together with its own address.
+        // A destination with an exact place saved: look up that place's own address, because distances use the place.
+        // Any other destination: ask Google about the name exactly as saved, because distances use the name.
+        // Either way, when Google answers, the destination is recorded as checked with the address Google gave.
         $name = trim($_POST['name'] ?? '');
         $row = $name === '' ? null : findDestination($pdo, $name);
         if (!$row) {
             throw new Exception('That destination is no longer in the list. Reload the page.');
         }
-        $response = checkAddressWithGoogle($pdo, $name);
-        if ($response['level'] === 'ok') {
-            $hasPlace = !empty($row['place_id']) || ($row['latitude'] !== null && $row['longitude'] !== null);
-            if ($hasPlace) {
-                $pdo->prepare("UPDATE destinations SET verified_at = NOW() WHERE id = ?")->execute([$row['id']]);
-                $response['google_address'] = $row['google_address'];
+
+        $hasPoint = $row['latitude'] !== null && $row['longitude'] !== null && $row['latitude'] !== '' && $row['longitude'] !== '';
+        if (!empty($row['place_id']) || $hasPoint) {
+            $query = !empty($row['place_id'])
+                ? 'place_id:' . $row['place_id']
+                : ((float) $row['latitude']) . ',' . ((float) $row['longitude']);
+            $res = requestDistanceMatrix($query, $query, 10);
+            if ($res['origin_found'] && $res['from_address'] !== '' && $res['status'] !== 'not_found') {
+                $found = mb_substr($res['from_address'], 0, 255);
+                $response = ['success' => true, 'level' => 'ok', 'matched' => $found, 'message' => "Exact place saved: {$found}."];
+            } elseif ($res['status'] === 'not_found' || !$res['origin_found']) {
+                $response = ['success' => true, 'level' => 'fail', 'matched' => '',
+                    'message' => 'Google no longer knows the saved place. Search Google and pick it again.'];
             } else {
-                $matched = mb_substr((string) $response['matched'], 0, 255);
-                $pdo->prepare("UPDATE destinations SET verified_at = NOW(), google_address = ? WHERE id = ?")->execute([$matched, $row['id']]);
-                $response['google_address'] = $matched;
+                $response = ['success' => true, 'level' => 'warn', 'matched' => '',
+                    'message' => 'The check could not be completed (Google did not answer). Please try again.'];
             }
-            logInfo('LOCATIONS', 'Destination checked', ['name' => $name, 'google_address' => $response['google_address']]);
+        } else {
+            $response = checkAddressWithGoogle($pdo, $name);
+        }
+
+        if ($response['level'] === 'ok') {
+            $found = mb_substr((string) $response['matched'], 0, 255);
+            $pdo->prepare("UPDATE destinations SET verified_at = NOW(), google_address = ? WHERE id = ?")->execute([$found, $row['id']]);
+            $response['google_address'] = $found;
+            logInfo('LOCATIONS', 'Destination checked', ['name' => $name, 'google_address' => $found]);
         }
 
     } elseif ($action === 'save_destination_location' && $_SERVER['REQUEST_METHOD'] === 'POST') {

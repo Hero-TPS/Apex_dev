@@ -104,7 +104,7 @@ $rows = array_map(fn($d) => [
     <div id="addResult"></div>
 
     <div class="at-loc-bar">
-        <button type="button" class="page-action-btn edit" id="checkAllBtn">▶ Check all unchecked</button>
+        <button type="button" class="page-action-btn edit" id="checkAllBtn">▶ Check all without a Google address</button>
         <button type="button" class="page-action-btn toggle" id="stopBtn" disabled>⏹ Stop</button>
         <span id="summary" class="at-addr-note"></span>
     </div>
@@ -147,10 +147,13 @@ $(document).ready(function () {
         return '<span class="at-loc-status-todo">⚠️ Not checked</span>';
     }
 
+    // Still to do: anything Google has not given an address for yet (new, unchecked, or checked before addresses were kept)
+    function needsCheck(d) { return !d.google; }
+
     function updateSummary() {
-        var todo = rows.filter(function (d) { return !d.checked && !d.has_place; }).length;
+        var todo = rows.filter(needsCheck).length;
         $('#summary').text(rows.length + ' destination' + (rows.length === 1 ? '' : 's') + ', ' +
-            (todo === 0 ? 'all checked.' : todo + ' not checked yet.'));
+            (todo === 0 ? 'all have a Google address.' : todo + ' without a Google address yet.'));
         $('#checkAllBtn').prop('disabled', running || todo === 0);
     }
 
@@ -184,7 +187,7 @@ $(document).ready(function () {
                 $g.attr('class', 'at-loc-google').text('📍 ' + d.google);
             } else {
                 $g.attr('class', 'at-loc-google at-loc-google-none')
-                  .text(d.checked || d.has_place ? 'Google address not saved yet: press Check to see it.' : 'Not checked yet.');
+                  .text(d.checked || d.has_place ? 'Google address not saved yet. Press Check to see it.' : 'Not checked yet.');
             }
             updateSummary();
         }
@@ -212,8 +215,8 @@ $(document).ready(function () {
                 if (res.success && res.level === 'ok') {
                     d.checked = true;
                     if (res.google_address) { d.google = res.google_address; }
-                    // The address now shows above the search box; only say more when an exact place is saved
-                    AtAddress.showNote($note, d.has_place ? 'info' : '', d.has_place ? 'Distances use the exact place saved, not this check.' : '');
+                    // The address now shows above the search box, so the note can be cleared
+                    AtAddress.showNote($note, '', '');
                     refresh();
                 } else {
                     AtAddress.showNote($note, res.level === 'fail' ? 'fail' : 'warn', '⚠️ ' + (res.message || 'The check could not be completed.'));
@@ -318,7 +321,7 @@ $(document).ready(function () {
     var running = false;
     function checkNext() {
         if (!running) { return; }
-        var next = rows.filter(function (d) { return !d.checked && !d.has_place && !d.tried; })[0];
+        var next = rows.filter(function (d) { return needsCheck(d) && !d.tried; })[0];
         if (!next) { stopRun(); return; }
         next.tried = true;
         next.check(function () { setTimeout(checkNext, 150); });
@@ -326,7 +329,7 @@ $(document).ready(function () {
     function stopRun() {
         running = false;
         rows.forEach(function (d) { d.tried = false; });
-        $('#checkAllBtn').text('▶ Check all unchecked');
+        $('#checkAllBtn').text('▶ Check all without a Google address');
         $('#stopBtn').prop('disabled', true);
         updateSummary();
     }
