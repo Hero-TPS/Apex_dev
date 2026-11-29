@@ -54,9 +54,11 @@ $prefill_passenger_phone = isset($_GET['passenger_phone']) ? htmlspecialchars(ur
 $from_prebooking      = isset($_GET['from_prebooking']) ? (int) $_GET['from_prebooking'] : 0;
 
 // Same-day round trip from Book Again: the cost passed in is the one-way fare and the page works out the
-// discounted total. keep_cost=1 (Repeat of a same-day booking) passes the finished total, which is kept as it is.
+// discounted total (assets/js/same-day-fare.js). same_day_total carries an adjusted total, when the booking
+// being repeated had one (or its one-way fare was never stored).
 $prefill_same_day   = isset($_GET['same_day_return']) && $_GET['same_day_return'] === '1';
-$prefill_keep_cost  = isset($_GET['keep_cost']) && $_GET['keep_cost'] === '1';
+$prefill_same_day_total = ($prefill_same_day && isset($_GET['same_day_total']) && is_numeric(urldecode($_GET['same_day_total'])))
+    ? number_format((float) urldecode($_GET['same_day_total']), 2, '.', '') : '';
 $prefill_round_trip = $prefill_same_day || (isset($_GET['round_trip']) && $_GET['round_trip'] === '1');
 $sameDayDiscountPct = (float) getSystemVariable($pdo, 'round_trip_discount_pct');
 
@@ -193,7 +195,7 @@ $pickupPersonOpen = ($prefill_passenger_name !== '' || $prefill_passenger_phone 
 
         <!-- Cost -->
         <div class="form-group">
-            <label for="cost">Cost <span class="required">*</span></label>
+            <label for="cost"><span id="costLabelText"><?= $prefill_same_day ? 'One-way fare' : 'Cost' ?></span> <span class="required">*</span></label>
             <select id="cost" name="cost" required>
                 <option value="">Select cost...</option>
                 <?php foreach ($costs as $cost): ?>
@@ -214,7 +216,12 @@ $pickupPersonOpen = ($prefill_passenger_name !== '' || $prefill_passenger_phone 
                 <input type="checkbox" id="sameDayReturn" name="same_day_return" value="1" <?php if ($prefill_same_day) echo 'checked'; ?>>
                 ↩️ Same-day round trip (there, wait, and back the same day at a discount)
             </label>
-            <small id="sameDayCostHint" class="at-help-text hidden"></small>
+        </div>
+        <div class="form-group<?= $prefill_same_day ? '' : ' hidden' ?>" id="sameDayTotalGroup">
+            <div id="sameDayTotalLine" class="at-sd-total"></div>
+            <label for="sameDayAdjust">Adjust total (optional)</label>
+            <input type="number" id="sameDayAdjust" name="same_day_total" step="0.01" min="0"
+                   value="<?= e($prefill_same_day_total) ?>" placeholder="Empty = use the calculated total">
         </div>
 
         <div class="form-group<?= $prefill_same_day ? '' : ' hidden' ?>" id="returnTimeGroup">
@@ -338,10 +345,10 @@ $pickupPersonOpen = ($prefill_passenger_name !== '' || $prefill_passenger_phone 
     <div id="result"></div>
 </div>
 
-<!-- Return time warning -->
+<!-- Same-day round trip warning (return time, or no fare/total) -->
 <div id="returnTimeModal" class="modal-overlay">
     <div class="modal-content">
-        <h3>⚠️ Check the return time</h3>
+        <h3>⚠️ Check the same-day round trip</h3>
         <p id="returnTimeModalText"></p>
         <div class="modal-buttons">
             <button type="button" id="returnTimeModalOk" class="modal-btn confirm-btn">OK</button>
@@ -350,6 +357,7 @@ $pickupPersonOpen = ($prefill_passenger_name !== '' || $prefill_passenger_phone 
 </div>
 
 <script src="<?= BASE_URL ?>/assets/js/booking-distance.js"></script>
+<script src="<?= BASE_URL ?>/assets/js/same-day-fare.js"></script>
 <script>
     $(document).ready(function () {
         document.getElementById('date').min = new Date().toISOString().split('T')[0];
@@ -413,10 +421,6 @@ $pickupPersonOpen = ($prefill_passenger_name !== '' || $prefill_passenger_phone 
 
         // Same-day round trip: two one-way fares less the discount, rounded to the nearest R10
         var sameDayDiscountPct = <?= json_encode($sameDayDiscountPct) ?>;
-        var prefillSameDay = <?= json_encode($prefill_same_day) ?>;
-        var prefillKeepCost = <?= json_encode($prefill_keep_cost) ?>;
-        var oneWayFare = null;       // the fare picked before the box was ticked, put back when it is unticked
-        var roundTripWasAuto = false; // the Round trip box was ticked by this box, so unticking this one clears it
 
         function isAfterHours(time) {
             if (!time) return false;
@@ -628,9 +632,7 @@ $pickupPersonOpen = ($prefill_passenger_name !== '' || $prefill_passenger_phone 
         function updateBookingFee() {
             var pct = parseInt($('#booking-fee-pct-select').val(), 10) || 0;
             var singleLeg = $('#sameDayReturn').is(':checked') && $('#driver-leg-select').val() !== 'whole';
-            var costVal = $('#cost').val() === 'other'
-                ? parseFloat($('#otherCost').val()) || 0
-                : parseFloat($('#cost').val()) || 0;
+            var costVal = window.AtSameDayFare ? AtSameDayFare.total() : 0;
             if (singleLeg) {
                 costVal = costVal / 2;
             }
@@ -678,78 +680,9 @@ $pickupPersonOpen = ($prefill_passenger_name !== '' || $prefill_passenger_phone 
             }
         }
 
-        // Same-day round trip
-        function currentCostValue() {
-            return $('#cost').val() === 'other'
-                ? parseFloat($('#otherCost').val()) || 0
-                : parseFloat($('#cost').val()) || 0;
-        }
-
-        function setCostValue(amount) {
-            var costSelect = $('#cost');
-            var match = null;
-            costSelect.find('option').each(function () {
-                var v = $(this).val();
-                if (v !== '' && v !== 'other' && parseFloat(v) === amount) match = v;
-            });
-            if (match !== null) {
-                costSelect.val(match);
-            } else {
-                costSelect.val('other');
-                $('#otherCost').val(amount);
-            }
-            costSelect.trigger('change');
-        }
-
-        function sameDayTotal(fare) {
-            var pct = Math.min(100, Math.max(0, sameDayDiscountPct));
-            return Math.round(fare * 2 * (1 - pct / 100) / 10) * 10;
-        }
-
-        function applySameDay(on) {
-            var hint = $('#sameDayCostHint');
-            $('#returnTimeGroup').toggleClass('hidden', !on);
-            if (on) {
-                var fare = currentCostValue();
-                if (fare <= 0) {
-                    $('#sameDayReturn').prop('checked', false);
-                    $('#returnTimeGroup').addClass('hidden');
-                    hint.text('Select the one-way fare in Cost first, then tick this box.').removeClass('hidden');
-                    return;
-                }
-                oneWayFare = fare;
-                var total = sameDayTotal(fare);
-                roundTripWasAuto = !$('#roundTrip').is(':checked');
-                $('#roundTrip').prop('checked', true);
-                setCostValue(total);
-                hint.text('One-way fare R' + fare.toFixed(2) + ' × 2, less ' + sameDayDiscountPct + '%, to the nearest R10 = R' +
-                    total.toFixed(2) + '. You can still change the cost.').removeClass('hidden');
-            } else {
-                if (roundTripWasAuto) {
-                    $('#roundTrip').prop('checked', false);
-                }
-                roundTripWasAuto = false;
-                if (oneWayFare !== null) {
-                    setCostValue(oneWayFare);
-                    oneWayFare = null;
-                    hint.addClass('hidden').text('');
-                } else {
-                    hint.text('Check the cost: it is still the amount for the round trip.').removeClass('hidden');
-                }
-            }
-        }
-
-        $('#sameDayReturn').on('change', function () {
-            applySameDay($(this).is(':checked'));
-        });
-
-        if (prefillSameDay) {
-            if (prefillKeepCost) {
-                $('#sameDayCostHint').text('Cost kept from the original booking.').removeClass('hidden');
-            } else {
-                applySameDay(true);
-            }
-        }
+        // Same-day round trip: Cost is the one-way fare and the total is shown under it (assets/js/same-day-fare.js).
+        // Started after the prefill above, so a Book Again fare is already in the Cost field.
+        AtSameDayFare.init({ discountPct: sameDayDiscountPct, onChange: updateBookingFee });
 
         // Return time check, shown as a modal warning
         function returnTimeProblem() {
@@ -859,7 +792,7 @@ $pickupPersonOpen = ($prefill_passenger_name !== '' || $prefill_passenger_phone 
         $('#bookingForm').on('submit', function (e) {
             e.preventDefault();
 
-            var returnProblem = returnTimeProblem();
+            var returnProblem = returnTimeProblem() || AtSameDayFare.problem();
             if (returnProblem) {
                 showReturnTimeModal(returnProblem);
                 return;

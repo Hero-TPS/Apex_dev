@@ -521,8 +521,8 @@ function isAfterHoursStartTime(PDO $pdo, string $startTime): bool
 /**
  * Price of a same-day round trip: the one-way fare doubled, less the discount percentage
  * (round_trip_discount_pct), rounded to the nearest R10.
- * The Add / Edit Booking pages work this out in JavaScript with the same formula.
- * Used by: modules/Bookings/view.php (Book Again)
+ * The Add / Edit Booking pages work this out in JavaScript with the same formula (assets/js/same-day-fare.js).
+ * Used by: resolveSameDayCost(), modules/Bookings/view.php (Book Again), modules/Bookings/edit.php
  *
  * @param float $oneWayFare   Base fare for one way (after-hours surcharge excluded)
  * @param float $discountPct  Discount in percent, 0 to 100
@@ -532,6 +532,41 @@ function calculateSameDayReturnCost(float $oneWayFare, float $discountPct): floa
 {
     $discountPct = min(100.0, max(0.0, $discountPct));
     return round(($oneWayFare * 2 * (1 - $discountPct / 100)) / 10) * 10;
+}
+
+/**
+ * The fare to charge for a booking, before any after-hours surcharge, from what the booking form sent.
+ * Ordinary booking: the cost as entered. Same-day round trip: the Cost field is the one-way fare and the
+ * total is calculateSameDayReturnCost() of it, unless an adjusted total was entered ("Adjust total").
+ * The form shows the same calculation live (assets/js/same-day-fare.js).
+ * Used by: modules/Bookings/api/index.php (add and update)
+ *
+ * @param bool  $sameDay   Same-day round trip ticked
+ * @param mixed $fareRaw   The Cost field (already resolved from "Other")
+ * @param mixed $totalRaw  The Adjust total field (empty = use the calculation)
+ * @return array{base: float, one_way_fare: ?float}  one_way_fare is null for an ordinary booking, or when not known
+ * @throws InvalidArgumentException when no usable amount was given
+ */
+function resolveSameDayCost(PDO $pdo, bool $sameDay, $fareRaw, $totalRaw): array
+{
+    $fare = is_numeric($fareRaw) ? round((float) $fareRaw, 2) : 0.0;
+
+    if (!$sameDay) {
+        if ($fare <= 0) {
+            throw new InvalidArgumentException('Cost is required');
+        }
+        return ['base' => $fare, 'one_way_fare' => null];
+    }
+
+    $adjusted = is_numeric($totalRaw) ? round((float) $totalRaw, 2) : 0.0;
+    if ($adjusted > 0) {
+        return ['base' => $adjusted, 'one_way_fare' => $fare > 0 ? $fare : null];
+    }
+    if ($fare <= 0) {
+        throw new InvalidArgumentException('Select the one-way fare (or enter an adjusted total) for the same-day round trip.');
+    }
+    $total = calculateSameDayReturnCost($fare, (float) getSystemVariable($pdo, 'round_trip_discount_pct'));
+    return ['base' => $total, 'one_way_fare' => $fare];
 }
 
 /**

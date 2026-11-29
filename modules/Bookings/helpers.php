@@ -788,7 +788,7 @@ function sameDayReturnMigrationHint(Throwable $e): ?string
     $message = $e->getMessage();
     if (stripos($message, 'unknown column') !== false
         && (stripos($message, 'is_same_day_return') !== false || stripos($message, 'return_pickup_time') !== false
-            || stripos($message, 'driver_leg') !== false)) {
+            || stripos($message, 'driver_leg') !== false || stripos($message, 'one_way_fare') !== false)) {
         return 'The database needs an update before same-day round trips can be saved. Run Services → Database Updates.';
     }
     return null;

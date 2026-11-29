@@ -368,3 +368,10 @@
     padding: 6px 10px;
     border-radius: 4px;
 }
+
+/* Bookings add/edit: same-day round trip total under the one-way fare (assets/js/same-day-fare.js) */
+.at-sd-total {
+    font-weight: 600;
+    color: #2c3e50;
+    margin-bottom: 8px;
+}

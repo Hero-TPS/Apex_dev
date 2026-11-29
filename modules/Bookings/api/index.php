@@ -300,6 +300,12 @@ function handleAddBooking()
         // On a same-day round trip, every pickup that is after hours (outbound and return) is charged.
         $is_same_day_return = isset($_POST['same_day_return']) ? 1 : 0;
         $return_pickup_time = resolveReturnPickupTime((bool) $is_same_day_return, $_POST['return_pickup_time'] ?? '', $start_time);
+
+        // Same-day round trip: Cost is the one-way fare and the total is worked out from it (or the adjusted total)
+        $sameDayCost = resolveSameDayCost($pdo, (bool) $is_same_day_return, $cost, $_POST['same_day_total'] ?? '');
+        $cost = $sameDayCost['base'];
+        $one_way_fare = $sameDayCost['one_way_fare'];
+
         $after_hours_confirmed = isset($_POST['after_hours_confirmed']) && $_POST['after_hours_confirmed'] === '1';
         $after_hours_charge = calculateAfterHoursCharge($pdo, $after_hours_confirmed, $start_time, $return_pickup_time);
         if ($after_hours_charge !== null) {
@@ -374,8 +380,8 @@ function handleAddBooking()
                 flight_number, description, driver_id, booking_fee, booking_fee_pct, no_booking_fee, driver_notes,
                 pickup_is_custom, distance_km, is_round_trip, after_hours_charge,
                 passenger_name, passenger_phone, language,
-                is_same_day_return, return_pickup_time, driver_leg
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                is_same_day_return, return_pickup_time, driver_leg, one_way_fare
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ");
 
         $stmt->execute([
@@ -405,7 +411,8 @@ function handleAddBooking()
             $language,
             $is_same_day_return,
             $return_pickup_time,
-            $driver_leg
+            $driver_leg,
+            $one_way_fare
         ]);
 
         $booking_id = $pdo->lastInsertId();
@@ -641,21 +648,25 @@ function handleUpdateBooking()
                 $original_destination = $destination;
             }
 
-            if ($cost === 'other') {
-                $final_cost = floatval($other_cost);
-            } else {
-                $final_cost = floatval($cost);
-            }
-
-            if (empty($original_pickup) || empty($original_destination) || $final_cost <= 0) {
+            if (empty($original_pickup) || empty($original_destination)) {
                 throw new Exception('Invalid booking data');
             }
+
+            // Same-day round trip: Cost is the one-way fare and the total is worked out from it (or the adjusted total)
+            $is_same_day_return = isset($_REQUEST['same_day_return']) ? 1 : 0;
+            $sameDayCost = resolveSameDayCost(
+                $pdo,
+                (bool) $is_same_day_return,
+                $cost === 'other' ? $other_cost : $cost,
+                $_REQUEST['same_day_total'] ?? ''
+            );
+            $final_cost = $sameDayCost['base'];
+            $one_way_fare = $sameDayCost['one_way_fare'];
 
             // After-hours surcharge — only applied if the popup was accepted
             // client-side AND the time is genuinely within the window (never
             // trust the client-side check alone).
             // On a same-day round trip, every pickup that is after hours (outbound and return) is charged.
-            $is_same_day_return = isset($_REQUEST['same_day_return']) ? 1 : 0;
             $return_pickup_time = resolveReturnPickupTime((bool) $is_same_day_return, $_REQUEST['return_pickup_time'] ?? '', $start_time);
             $after_hours_confirmed = isset($_REQUEST['after_hours_confirmed']) && $_REQUEST['after_hours_confirmed'] === '1';
             $after_hours_charge = calculateAfterHoursCharge($pdo, $after_hours_confirmed, $start_time, $return_pickup_time);
@@ -719,7 +730,7 @@ function handleUpdateBooking()
                 driver_id = ?, booking_fee = ?, booking_fee_pct = ?, no_booking_fee = ?, driver_notes = ?,
                 pickup_is_custom = ?, distance_km = ?, is_round_trip = ?, after_hours_charge = ?,
                 passenger_name = ?, passenger_phone = ?, language = ?,
-                is_same_day_return = ?, return_pickup_time = ?, driver_leg = ?,
+                is_same_day_return = ?, return_pickup_time = ?, driver_leg = ?, one_way_fare = ?,
                 last_confirmed_at = NULL,
                 updated_at = NOW()
             WHERE id = ?";
@@ -753,6 +764,7 @@ function handleUpdateBooking()
                 $is_same_day_return,
                 $return_pickup_time,
                 $driver_leg,
+                $one_way_fare,
                 $booking_id
             ]);
 

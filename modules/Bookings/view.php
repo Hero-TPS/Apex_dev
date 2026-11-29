@@ -272,9 +272,11 @@ if (isset($_GET['id'])) {
     // Cost is the base fare (after-hours surcharge excluded), same as edit.php, so the
     // surcharge prompt on add.php doesn't charge it twice. The payment method is copied on
     // all three choices; "Payment Received" never is (a new trip hasn't been paid yet).
-    // Date, time, flight number, notes and driver are never copied. Repeat keeps the round-trip flag, and for a
-    // same-day round trip it keeps the same-day flag with the cost as it is (keep_cost). The Same day round trip
-    // choice starts from the one-way fare, so it is not offered for a booking that already is one.
+    // Date, time, flight number, notes and driver are never copied. Repeat keeps the round-trip flag. For a
+    // same-day round trip the cost passed is the stored one-way fare, and the add page works the total out again;
+    // an adjusted total (or the saved total, when the fare was never stored) goes along as same_day_total.
+    // The Same day round trip choice starts from the one-way fare, so it is not offered for a booking that
+    // already is one.
     $bookAgainUrl = function (array $params): string {
         $parts = [];
         foreach ($params as $key => $value) {
@@ -287,6 +289,21 @@ if (isset($_GET['id'])) {
     };
 
     $bookAgainBaseCost = round((float) $booking['cost'] - (float) ($booking['after_hours_charge'] ?? 0), 2);
+    $bookAgainIsSameDay = !empty($booking['is_same_day_return']);
+    $bookAgainFare = ($bookAgainIsSameDay && isset($booking['one_way_fare']) && (float) $booking['one_way_fare'] > 0)
+        ? round((float) $booking['one_way_fare'], 2) : null;
+    // The one-way cost to start from: the stored fare on a same-day round trip (none if not known), else the cost
+    $bookAgainOneWay = $bookAgainIsSameDay ? $bookAgainFare : ($bookAgainBaseCost > 0 ? $bookAgainBaseCost : null);
+    // An adjusted same-day total to carry over: when the saved total isn't what the fare calculates to today
+    $bookAgainSameDayTotal = '';
+    if ($bookAgainIsSameDay) {
+        $calc = $bookAgainFare !== null
+            ? calculateSameDayReturnCost($bookAgainFare, (float) getSystemVariable($pdo, 'round_trip_discount_pct'))
+            : null;
+        if ($calc === null || abs($calc - $bookAgainBaseCost) > 0.009) {
+            $bookAgainSameDayTotal = number_format($bookAgainBaseCost, 2, '.', '');
+        }
+    }
     $bookAgainClient = [
         'contact_id'   => (int) $booking['contact_id'],
         'contact_name' => $booking['client_name'],
@@ -297,18 +314,17 @@ if (isset($_GET['id'])) {
     $bookAgainTrip = [
         'pickup'          => $booking['original_pickup'] ?? '',
         'destination'     => $booking['original_destination'] ?? '',
-        'cost'            => $bookAgainBaseCost > 0 ? number_format($bookAgainBaseCost, 2, '.', '') : '',
+        'cost'            => $bookAgainOneWay !== null ? number_format($bookAgainOneWay, 2, '.', '') : '',
         'passenger_name'  => trim($booking['passenger_name'] ?? ''),
         'passenger_phone' => trim($booking['passenger_phone'] ?? ''),
     ];
 
     $bookAgainNewUrl    = $bookAgainUrl($bookAgainClient + $bookAgainPayment);
-    $bookAgainIsSameDay = !empty($booking['is_same_day_return']);
     $bookAgainRepeatUrl = $bookAgainUrl($bookAgainClient + $bookAgainPayment + $bookAgainTrip + [
         'swap_locations'  => !empty($booking['was_swapped']) ? '1' : '',
         'round_trip'      => !empty($booking['is_round_trip']) ? '1' : '',
         'same_day_return' => $bookAgainIsSameDay ? '1' : '',
-        'keep_cost'       => $bookAgainIsSameDay ? '1' : '',
+        'same_day_total'  => $bookAgainSameDayTotal,
     ]);
     $bookAgainSameDayUrl = $bookAgainUrl($bookAgainClient + $bookAgainPayment + $bookAgainTrip + [
         'swap_locations'  => !empty($booking['was_swapped']) ? '1' : '',
