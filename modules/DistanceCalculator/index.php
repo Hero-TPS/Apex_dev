@@ -2,9 +2,11 @@
 /**
  * modules/DistanceCalculator/index.php
  * Trip Distance Calculator — multi-stop route planning
- * @version 1.6.0 — Legs use the shared calculateLegDistance() in includes/helpers.php
- *          (timeout, region=za, clear "couldn't find" messages) and flag any leg
- *          over the Distance Warning (km) system variable
+ * @version 1.7.0 — Each leg is checked as soon as both of its addresses are entered (live note under the
+ *          address, no need to press Calculate first), using the same rules as booking distances:
+ *          a Google place picked from the suggestions is used exactly, a saved destination name uses
+ *          its saved location, anything else is used as typed (calculateResolvedLegDistance()).
+ *          Live checks go to services/api/locations.php?action=check_leg.
  */
 
 $page_title = 'Trip Distance Calculator';
@@ -30,8 +32,16 @@ $error = null;
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // Collect and validate stops
     $start = trim($_POST['start_address'] ?? '');
-    $stops = array_filter(array_map('trim', $_POST['stops'] ?? []), fn($s) => !empty($s));
     $final = trim($_POST['final_destination'] ?? '');
+    // Stops keep their picked Google place (if any); empty stops are dropped
+    $stopPlaceIds = (array) ($_POST['stop_place_ids'] ?? []);
+    $stopsWithIds = [];
+    foreach ((array) ($_POST['stops'] ?? []) as $i => $text) {
+        $text = trim((string) $text);
+        if ($text !== '') {
+            $stopsWithIds[] = ['text' => $text, 'place_id' => cleanGooglePlaceId($stopPlaceIds[$i] ?? '')];
+        }
+    }
 
     // Validate we have at least start and final destination
     if (empty($start) || empty($final)) {
@@ -39,16 +49,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif (GOOGLE_API_KEY === 'YOUR_GOOGLE_API_KEY_HERE') {
         $error = 'Google API key not configured. Please check config.php.';
     } else {
-        // Build full route: start → stops[] → final
-        $allStops = array_merge([$start], $stops, [$final]);
+        // Build full route: start → stops[] → final, each with its picked Google place (if any)
+        $allStops = array_merge(
+            [['text' => $start, 'place_id' => cleanGooglePlaceId($_POST['start_place_id'] ?? '')]],
+            $stopsWithIds,
+            [['text' => $final, 'place_id' => cleanGooglePlaceId($_POST['final_place_id'] ?? '')]]
+        );
         $warningKm = getDistanceWarningKm($pdo);
 
-        // Calculate each leg
+        // Calculate each leg (same rules as the live check and as booking distances)
         for ($i = 0; $i < count($allStops) - 1; $i++) {
-            $origin = $allStops[$i];
-            $destination = $allStops[$i + 1];
+            $origin = $allStops[$i]['text'];
+            $destination = $allStops[$i + 1]['text'];
 
-            $result = calculateLegDistance($origin, $destination);
+            $result = calculateResolvedLegDistance($pdo, null, $origin, $destination, $allStops[$i]['place_id'], $allStops[$i + 1]['place_id']);
             $check = distanceCheckMessage($result, $origin, $destination, $warningKm, '');
 
             if ($result['status'] !== 'ok' || $result['km'] === null) {
@@ -77,20 +91,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 ?>
 
 <div class="at-distcalc-wrapper">
-    <h2>🗺️ Trip Distance Calculator</h2>
-    <p class="at-distcalc-description">
-        Enter a start address, any number of stops (in order), and a final destination. 
-        We'll calculate the distance and time for each leg.
-    </p>
-
-    <form method="post">
+    <form method="post" id="distCalcForm">
         <!-- Start Address -->
         <div class="form-group">
             <label for="start_address">Start Address <span class="required">*</span></label>
-            <input type="text" id="start_address" name="start_address" 
+            <input type="text" id="start_address" name="start_address" class="at-distcalc-point" autocomplete="off"
                    placeholder="e.g., 123 Main Street, Cape Town" 
                    value="<?= htmlspecialchars($_POST['start_address'] ?? '') ?>" 
                    required>
+            <input type="hidden" name="start_place_id" class="at-distcalc-place-id" value="<?= htmlspecialchars(cleanGooglePlaceId($_POST['start_place_id'] ?? '') ?? '') ?>">
+            <div class="at-addr-note at-distcalc-note"></div>
         </div>
 
         <!-- Dynamic Stops -->
@@ -105,10 +115,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <!-- Final Destination -->
         <div class="form-group">
             <label for="final_destination">Final Destination <span class="required">*</span></label>
-            <input type="text" id="final_destination" name="final_destination" 
+            <input type="text" id="final_destination" name="final_destination" class="at-distcalc-point" autocomplete="off"
                    placeholder="e.g., 456 Beach Road, Gordon's Bay" 
                    value="<?= htmlspecialchars($_POST['final_destination'] ?? '') ?>" 
                    required>
+            <input type="hidden" name="final_place_id" class="at-distcalc-place-id" value="<?= htmlspecialchars(cleanGooglePlaceId($_POST['final_place_id'] ?? '') ?? '') ?>">
+            <div class="at-addr-note at-distcalc-note"></div>
         </div>
 
         <button type="submit" class="btn">🔍 Calculate Route</button>
@@ -186,117 +198,130 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <?php endif; ?>
 </div>
 
+<script src="<?= BASE_URL ?>/assets/js/address-check.js"></script>
 <script>
 $(document).ready(function () {
-    // Load previously entered stops from form submission
-    const previousStops = <?= json_encode(array_filter(array_map('trim', $_POST['stops'] ?? []), fn($s) => !empty($s))) ?>;
+    var api = '<?= BASE_URL ?>/services/api/locations.php';
+    // Stops entered before the page was submitted, with the Google place picked for each (if any)
+    var previousStops = <?= json_encode(array_map(fn($s) => ['text' => $s['text'], 'place_id' => $s['place_id'] ?? ''], $stopsWithIds ?? []), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+    var container = $('#at-distcalc-stops-container');
+    var cache = {};      // leg key → server answer, so unchanged legs are not asked again
+    var timer = null;
+    var seq = 0;
 
-    const container = $('#at-distcalc-stops-container');
+    AtAddress.init('<?= e(GOOGLE_MAPS_BROWSER_KEY) ?>');
 
-    // Render existing stops
-    function renderStops() {
-        const count = container.find('.at-distcalc-stop-row').length;
-        if (count === 0 && previousStops.length === 0) {
-            container.html(''); // Empty by default
-        } else {
-            previousStops.forEach((stop, index) => {
-                if (container.find('.at-distcalc-stop-row').length <= index) {
-                    addStopRow(stop);
+    // Every address field in route order: start, stops (top to bottom), final destination
+    function points() {
+        return $('#start_address, #at-distcalc-stops-container .at-distcalc-point, #final_destination').toArray().map(function (el) {
+            var $wrap = $(el).closest('.form-group, .at-distcalc-stop-field');
+            return {
+                text: $.trim(el.value),
+                placeId: $wrap.find('.at-distcalc-place-id').val() || '',
+                $note: $wrap.find('.at-distcalc-note')
+            };
+        });
+    }
+
+    // Check each leg as soon as both of its addresses are entered. The note for a leg sits under its end
+    // address; empty stops are skipped, like Calculate Route does.
+    function checkLegs() {
+        var mySeq = ++seq;
+        var all = points();
+        var filled = all.filter(function (p) { return p.text !== ''; });
+        all.forEach(function (p) { if (p.text === '') { AtAddress.showNote(p.$note, '', ''); } });
+        AtAddress.showNote(filled.length ? filled[0].$note : $(), '', '');
+
+        for (var i = 1; i < filled.length; i++) {
+            (function (from, to) {
+                var key = from.text + '|' + from.placeId + '|' + to.text + '|' + to.placeId;
+                if (cache[key]) {
+                    AtAddress.showNote(to.$note, cache[key].level, cache[key].message);
+                    return;
                 }
-            });
+                AtAddress.showNote(to.$note, 'info', 'Checking distance…');
+                $.ajax({
+                    type: 'GET',
+                    url: api,
+                    data: { action: 'check_leg', from: from.text, to: to.text, from_place_id: from.placeId, to_place_id: to.placeId },
+                    dataType: 'json',
+                    global: false,
+                    success: function (res) {
+                        if (res && res.success && res.level !== 'fail') { cache[key] = res; }
+                        if (mySeq !== seq) { return; }
+                        AtAddress.showNote(to.$note, res.level || 'info', res.message || '');
+                    },
+                    error: function (xhr) {
+                        if (mySeq !== seq) { return; }
+                        AtAddress.showNote(to.$note, 'warn', 'The distance check could not be completed.');
+                        if (window.logJsError) {
+                            window.logJsError('WARNING', 'Distance calculator leg check failed', { status: xhr.status, page_url: window.location.href });
+                        }
+                    }
+                });
+            })(filled[i - 1], filled[i]);
         }
     }
 
-    function addStopRow(value = '') {
-        const index = container.find('.at-distcalc-stop-row').length;
-        const row = $(`
-            <div class="at-distcalc-stop-row">
-                <input type="text" name="stops[]" class="at-distcalc-stop-input" 
-                       placeholder="Stop ${index + 1} (optional)" 
-                       value="${escapeHtml(value)}">
-                <button type="button" class="at-distcalc-remove-stop-btn" data-index="${index}">Remove</button>
-            </div>
-        `);
+    function schedule() {
+        clearTimeout(timer);
+        timer = setTimeout(checkLegs, 700);
+    }
+
+    // Google suggestions on one address field. Picking one stores that exact place; typing afterwards clears it.
+    function wire(input) {
+        var $wrap = $(input).closest('.form-group, .at-distcalc-stop-field');
+        var $pid = $wrap.find('.at-distcalc-place-id');
+        AtAddress.attachSearch(input, function (p) {
+            $pid.val(p.placeId);
+            input.value = p.address;
+            clearTimeout(timer);
+            checkLegs();
+        });
+        $(input).on('input', function () {
+            $pid.val('');
+            schedule();
+        });
+    }
+
+    function addStopRow(value, placeId) {
+        var index = container.find('.at-distcalc-stop-row').length;
+        var row = $(
+            '<div class="at-distcalc-stop-row">' +
+                '<div class="at-distcalc-stop-field">' +
+                    '<input type="text" name="stops[]" class="at-distcalc-stop-input at-distcalc-point" autocomplete="off">' +
+                    '<input type="hidden" name="stop_place_ids[]" class="at-distcalc-place-id">' +
+                    '<div class="at-addr-note at-distcalc-note"></div>' +
+                '</div>' +
+                '<button type="button" class="at-distcalc-remove-stop-btn">Remove</button>' +
+            '</div>'
+        );
+        row.find('.at-distcalc-stop-input').attr('placeholder', 'Stop ' + (index + 1) + ' (optional)').val(value || '');
+        row.find('.at-distcalc-place-id').val(placeId || '');
         container.append(row);
 
-        // Attach remove handler
         row.find('.at-distcalc-remove-stop-btn').on('click', function (e) {
             e.preventDefault();
             row.remove();
+            schedule();
         });
-
-        // Wire up autocomplete on this new stop input
-        distCalcInitAutocomplete(row.find('.at-distcalc-stop-input')[0]);
+        wire(row.find('.at-distcalc-stop-input')[0]);
     }
 
     $('#at-distcalc-add-stop-btn').on('click', function (e) {
         e.preventDefault();
-        addStopRow();
+        addStopRow('', '');
     });
 
-    function escapeHtml(text) {
-        const div = document.createElement('div');
-        div.textContent = text || '';
-        return div.innerHTML;
-    }
+    wire(document.getElementById('start_address'));
+    wire(document.getElementById('final_destination'));
+    previousStops.forEach(function (s) { addStopRow(s.text, s.place_id); });
 
-    // Initialize with previous stops or empty
-    renderStops();
+    // After Calculate Route the results table shows the legs; before that, check whatever is already filled in
+    <?php if (empty($legs)): ?>
+    checkLegs();
+    <?php endif; ?>
 });
-
-// --- Places Autocomplete wiring ---
-// Google's Maps script (loaded below with a callback) calls distCalcOnMapsLoaded()
-// once the places library is available. Inputs added before that point (start,
-// final, and any restored stops) are queued and attached once ready. Inputs
-// added afterward (new stop rows) attach immediately.
-//
-// Genuine failure conditions below report via the shared window.logJsError()
-// (see assets/js/error-logging.js), which writes into the existing
-// system_logs table (viewable at /services/logs.php) under the
-// DISTCALC_JS category — useful since this is tested on a mobile browser
-// with no console access.
-window.distCalcMapsReady = false;
-window.distCalcPendingInputs = [];
-
-// Google's global callback for auth-related failures: invalid key, key
-// restricted to the wrong referrer, API not enabled, billing disabled, etc.
-// This is the most likely one to fire given the referrer-restriction setup.
-window.gm_authFailure = function () {
-    logJsError('ERROR', 'Google Maps auth failure — check referrer restriction, enabled APIs, and billing on the Places key', {
-        page_url: window.location.href
-    });
-};
-
-function distCalcInitAutocomplete(inputEl) {
-    if (!inputEl) return;
-    if (window.distCalcMapsReady) {
-        try {
-            new google.maps.places.Autocomplete(inputEl, {
-                componentRestrictions: { country: 'za' },
-                fields: ['formatted_address']
-            });
-        } catch (e) {
-            logJsError('ERROR', 'Autocomplete constructor threw: ' + e.message, {
-                field_id: inputEl.id || inputEl.name
-            });
-        }
-    } else {
-        window.distCalcPendingInputs.push(inputEl);
-    }
-}
-
-function distCalcOnMapsLoaded() {
-    window.distCalcMapsReady = true;
-    distCalcInitAutocomplete(document.getElementById('start_address'));
-    distCalcInitAutocomplete(document.getElementById('final_destination'));
-    window.distCalcPendingInputs.forEach(el => distCalcInitAutocomplete(el));
-    window.distCalcPendingInputs = [];
-}
-
-function distCalcOnMapsScriptError() {
-    logJsError('ERROR', 'Maps script tag failed to load entirely (network/blocked, not an API-level error)', {});
-}
 </script>
-<script src="https://maps.googleapis.com/maps/api/js?key=<?= htmlspecialchars(GOOGLE_MAPS_BROWSER_KEY) ?>&libraries=places&callback=distCalcOnMapsLoaded" async defer onerror="distCalcOnMapsScriptError()"></script>
 
 <?php include ROOT_DIR . '/includes/footer.php'; ?>

@@ -1,7 +1,8 @@
 <?php
 // services/api/locations.php
-// Location Services API: saved destinations (add, rename, delete, merge, Google check) and
-// client address checks. Used by services/destinations.php and services/client_addresses.php.
+// Location Services API: saved destinations (add, rename, delete, merge, Google check),
+// client address checks, and the live leg check of the Trip Distance Calculator.
+// Used by services/destinations.php, services/client_addresses.php and modules/DistanceCalculator.
 // Needs migrations 20261030_1600_address_checking_columns.sql and 20261129_1930_destination_google_address.sql.
 header('Content-Type: application/json');
 require_once __DIR__ . '/../../config.php';
@@ -288,6 +289,33 @@ try {
         }
         $response = ['success' => true, 'message' => '✅ Saved.'];
         logInfo('LOCATIONS', 'Client address place saved', ['client_id' => $id, 'place_id' => $placeId]);
+
+    } elseif ($action === 'check_leg') {
+        // Trip Distance Calculator: one leg, checked as soon as both ends are entered. Same rules as booking
+        // distances: a Google place picked from the suggestions is used exactly, a saved destination name uses
+        // its saved location, anything else is used as typed. GET: from, to, from_place_id, to_place_id
+        $from = trim($_GET['from'] ?? '');
+        $to   = trim($_GET['to'] ?? '');
+        if ($from === '' || $to === '') {
+            $response = ['success' => true, 'level' => 'info', 'message' => '', 'km' => null, 'minutes' => null];
+        } else {
+            $result = calculateResolvedLegDistance(
+                $pdo, null, $from, $to,
+                cleanGooglePlaceId($_GET['from_place_id'] ?? ''),
+                cleanGooglePlaceId($_GET['to_place_id'] ?? '')
+            );
+            $text = distanceCheckMessage($result, $from, $to, getDistanceWarningKm($pdo), 'from the previous address');
+            if ($text['level'] === 'ok' && $result['minutes'] !== null) {
+                $text['message'] .= ' · ~' . (int) $result['minutes'] . ' min';
+            }
+            $response = [
+                'success' => true,
+                'level'   => $text['level'],
+                'message' => $text['message'],
+                'km'      => $result['km'],
+                'minutes' => $result['minutes'],
+            ];
+        }
 
     } else {
         $response['message'] = 'Unsupported action or method';

@@ -12,13 +12,6 @@
   margin: 0 auto;
 }
 
-.at-distcalc-description {
-  color: #666;
-  font-size: 14px;
-  margin-bottom: 25px;
-  line-height: 1.6;
-}
-
 .at-distcalc-stops-container {
   margin-bottom: 15px;
   padding: 10px;
@@ -32,14 +25,23 @@
   display: flex;
   gap: 10px;
   margin-bottom: 10px;
-  align-items: center;
+  align-items: flex-start;
 }
 .at-distcalc-stop-row:last-child {
   margin-bottom: 0;
 }
 
-.at-distcalc-stop-input {
+.at-distcalc-stop-field {
   flex: 1;
+  min-width: 0;
+}
+.at-distcalc-stop-input {
+  width: 100%;
+}
+
+/* Live leg check under each address (filled by the page script) */
+.at-distcalc-note:not(:empty) {
+  margin-top: 4px;
 }
 
 .at-distcalc-remove-stop-btn {
@@ -146,7 +148,7 @@
   .at-distcalc-stop-row {
     flex-direction: column;
   }
-  .at-distcalc-stop-input,
+  .at-distcalc-stop-field,
   .at-distcalc-remove-stop-btn {
     width: 100%;
   }
