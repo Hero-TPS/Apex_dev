@@ -244,7 +244,7 @@ function getWhatsAppUberReportVariables(): array
         'paid_in'        => 'Total paid in for the week',
         'balance'        => 'Running balance after this week, with (behind) or (ahead). Empty before a starting balance has been set',
         'notes'          => "The week's notes as typed on the Uber entry. Empty when there are none",
-        'odo'            => 'Last odometer reading from the fuel log with its date, e.g. 48,210 km (12 Nov 2026)',
+        'odo'            => 'Last odometer reading from the fuel log with its date, e.g. 48 210 km (12 Nov 2026)',
         'business_owner' => 'Business owner name (config)',
         'business_name'  => 'Business name (config)',
     ];
@@ -1384,7 +1384,7 @@ function buildUberReportMessageVars(array $report): array
 
     $odoText = '';
     if ($report['odo'] !== null) {
-        $odoText = number_format($report['odo']['km'], 0) . ' km (' . $report['odo']['date'] . ')';
+        $odoText = number_format($report['odo']['km'], 0, '.', ' ') . ' km (' . $report['odo']['date'] . ')';
     }
 
     return [
