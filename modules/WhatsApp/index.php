@@ -38,11 +38,7 @@ include ROOT_DIR . '/includes/header.php';
 
 <h2>💬 WhatsApp Messages</h2>
 
-<p class="at-wa-list-intro">
-    Messages in the WhatsApp menu on a booking. A message that only uses client details (like bank details)
-    also shows on the Clients pages. A message set to go to the passenger shows under "To passenger" on a
-    booking that has one. Built-in messages can be edited but not deleted.
-</p>
+<p class="at-wa-list-intro">Built-in messages and snippets can be edited but not deleted.</p>
 
 <a href="<?= BASE_URL ?>/modules/WhatsApp/add.php" class="page-action-btn save">➕ Add Message</a>
 
@@ -61,7 +57,7 @@ include ROOT_DIR . '/includes/header.php';
         <thead>
             <tr>
                 <th>Message</th>
-                <th>Used for</th>
+                <th>Shows in</th>
                 <th>In menu</th>
                 <th>Afrikaans</th>
                 <th>Preview</th>
@@ -72,15 +68,6 @@ include ROOT_DIR . '/includes/header.php';
             <?php foreach ($messages as $tpl): ?>
                 <?php
                 $inMenu = $tpl['placement'] === 'booking_menu';
-                if ($inMenu) {
-                    if (($tpl['recipient'] ?? 'client') === 'passenger') {
-                        $usedFor = 'Booking page (to passenger)';
-                    } else {
-                        $usedFor = isClientLevelWhatsAppBody($tpl['body']) ? 'Booking and Clients pages' : 'Booking page';
-                    }
-                } else {
-                    $usedFor = WHATSAPP_PLACEMENTS[$tpl['placement']] ?? $tpl['placement'];
-                }
                 $preview = mb_strimwidth(preg_replace('/\s+/', ' ', $tpl['body']), 0, 100, '…');
                 ?>
                 <tr id="template-row-<?= (int) $tpl['id'] ?>">
@@ -90,7 +77,7 @@ include ROOT_DIR . '/includes/header.php';
                             <span class="at-wa-badge at-wa-badge--builtin">Built-in</span>
                         <?php endif; ?>
                     </td>
-                    <td data-label="Used for"><?= e($usedFor) ?></td>
+                    <td data-label="Shows in"><?= e(getWhatsAppShowsIn($tpl)) ?></td>
                     <td data-label="In menu"><?= $inMenu ? (!empty($tpl['active']) ? '✅' : '—') : '—' ?></td>
                     <td data-label="Afrikaans"><?= e(whatsAppListAfrikaansStatus($tpl)) ?></td>
                     <td data-label="Preview" class="at-wa-preview"><?= e($preview) ?></td>

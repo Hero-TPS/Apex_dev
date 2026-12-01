@@ -357,12 +357,24 @@ function getWhatsAppBodyVariables(string $body): array
 }
 
 /**
- * True when every placeholder in the body only needs the client, so the template
- * can be sent from the Clients pages (no booking involved).
+ * Placeholders in the body that need a booking, so a message using them cannot be sent from the
+ * Clients pages. Empty when the body only uses client placeholders.
+ * Used by: isClientLevelWhatsAppBody(), modules/WhatsApp/api/index.php (save)
+ *
+ * @return string[]
+ */
+function getWhatsAppNonClientPlaceholders(string $body): array
+{
+    return array_values(array_diff(getWhatsAppBodyVariables($body), array_keys(getWhatsAppClientVariables())));
+}
+
+/**
+ * True when every placeholder in the body only needs the client (no booking involved).
+ * Used by: getWhatsAppClientMenuTemplates() (until migration 20261201_1300 has run)
  */
 function isClientLevelWhatsAppBody(string $body): bool
 {
-    return empty(array_diff(getWhatsAppBodyVariables($body), array_keys(getWhatsAppClientVariables())));
+    return empty(getWhatsAppNonClientPlaceholders($body));
 }
 
 /**
@@ -576,14 +588,37 @@ function getWhatsAppBookingMessages(PDO $pdo, array $booking, ?array $templates 
 }
 
 /**
- * Menu templates that need nothing but the client, for the Clients pages.
+ * Menu templates ticked "Also show on the Clients pages" (show_on_clients). Saving checks that
+ * such a message only uses client placeholders. Until migration 20261201_1300 adds the column,
+ * the old rule applies: every message that only uses client placeholders.
+ * Used by: modules/Clients/api/index.php
  */
 function getWhatsAppClientMenuTemplates(PDO $pdo): array
 {
     return array_values(array_filter(
         getWhatsAppMenuTemplates($pdo),
-        fn($tpl) => isClientLevelWhatsAppBody($tpl['body'])
+        fn($tpl) => array_key_exists('show_on_clients', $tpl)
+            ? !empty($tpl['show_on_clients'])
+            : isClientLevelWhatsAppBody($tpl['body'])
     ));
+}
+
+/**
+ * Where a message shows, for the WhatsApp Messages list.
+ * Used by: modules/WhatsApp/index.php
+ */
+function getWhatsAppShowsIn(array $tpl): string
+{
+    if ($tpl['placement'] !== 'booking_menu') {
+        return WHATSAPP_PLACEMENTS[$tpl['placement']] ?? $tpl['placement'];
+    }
+    if (($tpl['recipient'] ?? 'client') === 'passenger') {
+        return 'Booking page (to passenger)';
+    }
+    $onClients = array_key_exists('show_on_clients', $tpl)
+        ? !empty($tpl['show_on_clients'])
+        : isClientLevelWhatsAppBody($tpl['body']);
+    return $onClients ? 'Booking and Clients pages' : 'Booking page';
 }
 
 /**
@@ -633,6 +668,61 @@ function whatsAppListAfrikaansStatus(array $tpl): string
         return 'English only';
     }
     return trim((string) ($tpl['body_af'] ?? '')) !== '' ? '✅' : 'Sends English';
+}
+
+// --- Preview ---
+
+/** Sample values for previewing snippets (they do not depend on one booking). */
+const WHATSAPP_SNIPPET_PREVIEW_VALUES = [
+    'amount' => '75.00',
+    'time'   => '16:30',
+    'place'  => 'Franschhoek',
+];
+
+/**
+ * True when the edit form can preview this kind of message. Prebooking reminders and the Uber
+ * report are built from other pages, so they cannot be previewed from a booking.
+ * Used by: modules/WhatsApp/partials/template_form.php, buildWhatsAppPreviewVars()
+ */
+function canPreviewWhatsAppPlacement(string $placement): bool
+{
+    return in_array($placement, ['booking_menu', 'evening', 'driver', 'booking_group', 'snippet'], true);
+}
+
+/**
+ * The placeholder values to preview a message with, in one language. Snippets use
+ * WHATSAPP_SNIPPET_PREVIEW_VALUES; the rest are filled from the booking, the same way the real
+ * message is built. Returns null when the placement cannot be previewed or needs a booking that
+ * is missing.
+ * Used by: modules/WhatsApp/api/index.php (preview)
+ *
+ * @param array|null $booking  From getBookingById(), with pickup_location / destination already
+ *                             resolved for was_swapped
+ */
+function buildWhatsAppPreviewVars(PDO $pdo, string $placement, ?array $booking, string $language): ?array
+{
+    if (!canPreviewWhatsAppPlacement($placement)) {
+        return null;
+    }
+    if ($placement === 'snippet') {
+        return WHATSAPP_SNIPPET_PREVIEW_VALUES;
+    }
+    if ($booking === null) {
+        return null;
+    }
+
+    $booking['language'] = normalizeWhatsAppLanguage($language);
+    if ($placement === 'driver') {
+        $vars = buildBookingMessageVars($pdo, buildDriverLegBooking($booking));
+        if ($vars['driver_name'] === '') {
+            $vars['driver_name'] = 'Driver';
+        }
+        return $vars;
+    }
+    if ($placement === 'booking_group') {
+        return buildGroupMessageVars($pdo, (string) ($booking['client_name'] ?? ''), (string) ($booking['client_phone'] ?? ''), [$booking], $booking['language']);
+    }
+    return buildBookingMessageVars($pdo, $booking);
 }
 
 // --- Snippets and fixed words ---

@@ -18,6 +18,9 @@ $recipient = $isNew ? 'client' : ($template['recipient'] ?? 'client');
 $isBuiltin = !$isNew && !empty($template['is_builtin']);
 $canChooseRecipient = $isMenuMessage && !$isBuiltin;
 $isPassenger = $recipient === 'passenger';
+// Clients pages: ticked messages show there too (only client placeholders allowed, checked on save)
+$showOnClients = !$isNew && !empty($template['show_on_clients']);
+$canPreview = canPreviewWhatsAppPlacement($placement);
 ?>
 
 <div id="notification-area"></div>
@@ -75,8 +78,13 @@ $isPassenger = $recipient === 'passenger';
             <label class="at-wa-check-label">
                 <input type="checkbox" name="active" value="1"
                     <?= ($isNew || !empty($template['active'])) ? 'checked' : '' ?>>
-                Show in the WhatsApp menu
+                Show in the WhatsApp menu on bookings
             </label>
+            <label class="at-wa-check-label at-wa-client-only"<?= $isPassenger ? ' style="display:none"' : '' ?>>
+                <input type="checkbox" name="show_on_clients" value="1" <?= $showOnClients ? 'checked' : '' ?>>
+                Also show on the Clients pages
+            </label>
+            <span class="client-subline at-wa-client-only"<?= $isPassenger ? ' style="display:none"' : '' ?>>The Clients pages have no booking, so only the placeholders marked <span class="at-wa-clientmark">Clients pages</span> can be used.</span>
         </div>
     <?php endif; ?>
 
@@ -103,9 +111,8 @@ Driver still to be confirmed
         <summary>Available placeholders</summary>
         <?php if ($isMenuMessage): ?>
             <p class="at-wa-client-only"<?= $isPassenger ? ' style="display:none"' : '' ?>>
-                Messages that only use the ones marked <span class="at-wa-clientmark">Clients pages</span>
-                also appear in the WhatsApp menu on the Clients pages. Anything else needs a booking, so those
-                messages only appear on the booking page.
+                A message ticked "Also show on the Clients pages" can only use the ones marked
+                <span class="at-wa-clientmark">Clients pages</span>.
             </p>
         <?php endif; ?>
         <table class="at-wa-vars">
@@ -122,6 +129,31 @@ Driver still to be confirmed
             <?php endforeach; ?>
         </table>
     </details>
+
+    <?php if ($canPreview): ?>
+        <div class="form-group at-wa-preview-group">
+            <label for="previewBookingId">Preview</label>
+            <div class="at-wa-preview-controls">
+                <?php if (!$isSnippet): ?>
+                    <input type="number" id="previewBookingId" min="1" placeholder="Booking # (empty = latest)">
+                <?php endif; ?>
+                <button type="button" id="previewBtn" class="page-action-btn">👁 Preview</button>
+            </div>
+            <div id="previewResult" class="at-wa-preview-result" style="display:none">
+                <p class="client-subline" id="previewSource"></p>
+                <div class="at-wa-preview-columns">
+                    <div>
+                        <strong>English</strong>
+                        <pre id="previewEn"></pre>
+                    </div>
+                    <div id="previewAfBox">
+                        <strong id="previewAfTitle">Afrikaans</strong>
+                        <pre id="previewAf"></pre>
+                    </div>
+                </div>
+            </div>
+        </div>
+    <?php endif; ?>
 
     <button type="submit" id="saveTemplateBtn" class="page-action-btn save">💾 Save</button>
     <a href="<?= BASE_URL ?>/modules/WhatsApp/" class="page-action-btn back">Cancel</a>
@@ -144,6 +176,50 @@ Driver still to be confirmed
             notificationArea.html($('<div>').addClass('error-message').text(text));
             saveBtn.prop('disabled', false).text('💾 Save');
         }
+
+        // Preview the text as typed (not saved yet), filled in with a booking, in English and Afrikaans
+        $('#previewBtn').on('click', function () {
+            var btn = $(this);
+            btn.prop('disabled', true);
+            $.ajax({
+                type: 'POST',
+                url: '<?= BASE_URL ?>/modules/WhatsApp/api/index.php',
+                data: {
+                    action: 'preview',
+                    id: form.find('[name="id"]').val(),
+                    body: $('#body').val(),
+                    body_af: $('#body_af').val() || '',
+                    recipient: $('#recipient').val() || '',
+                    booking_id: $('#previewBookingId').val() || ''
+                },
+                dataType: 'json',
+                success: function (response) {
+                    if (!response.success) {
+                        notificationArea.html($('<div>').addClass('error-message').text(response.message || 'Could not preview the message.'));
+                        return;
+                    }
+                    notificationArea.empty();
+                    $('#previewSource').text('Filled in with: ' + response.booking);
+                    $('#previewEn').text(response.en);
+                    if (response.af === null) {
+                        $('#previewAfBox').hide();
+                    } else {
+                        $('#previewAfTitle').text(response.af_is_fallback ? 'Afrikaans (no Afrikaans text, so this English is sent)' : 'Afrikaans');
+                        $('#previewAf').text(response.af);
+                        $('#previewAfBox').show();
+                    }
+                    $('#previewResult').show();
+                },
+                error: function (xhr) {
+                    var msg = 'Could not preview the message. Please try again.';
+                    if (xhr.responseJSON && xhr.responseJSON.message) { msg = xhr.responseJSON.message; }
+                    notificationArea.html($('<div>').addClass('error-message').text(msg));
+                },
+                complete: function () {
+                    btn.prop('disabled', false);
+                }
+            });
+        });
 
         form.on('submit', function (e) {
             e.preventDefault();

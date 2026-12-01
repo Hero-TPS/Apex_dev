@@ -1,10 +1,11 @@
 <?php
 // modules/WhatsApp/api/index.php
-// WhatsApp templates API: save (add or edit) and delete a message.
+// WhatsApp templates API: save (add or edit), delete and preview a message.
 header('Content-Type: application/json');
 require_once __DIR__ . '/../../../config.php';
 require_once ROOT_DIR . '/includes/helpers.php';
 require_once __DIR__ . '/../helpers.php';
+require_once ROOT_DIR . '/modules/Bookings/helpers.php'; // getBookingById() for the preview
 require_once ROOT_DIR . '/includes/auth_api.php';
 
 $action = $_REQUEST['action'] ?? null;
@@ -21,6 +22,9 @@ try {
             break;
         case 'delete':
             handleDeleteTemplate();
+            break;
+        case 'preview':
+            handlePreviewTemplate();
             break;
         default:
             jsonResponse(['success' => false, 'message' => 'Unknown action.'], 400);
@@ -39,7 +43,9 @@ try {
  * key, placement and recipient; only the name, text and (for menu messages) visibility change.
  * Snippets (placement 'snippet') are checked against their own placeholders (WHATSAPP_SNIPPETS).
  * Your own menu messages can be sent to the client or to the booking's passenger.
- * Needs migration 20261112_1640_whatsapp_templates_recipient.sql (the recipient column).
+ * A client menu message can also show on the Clients pages (show_on_clients), but then may only
+ * use client placeholders, in English and Afrikaans.
+ * Needs migrations 20261112_1640 (recipient) and 20261201_1300 (show_on_clients).
  */
 function handleSaveTemplate(): void
 {
@@ -51,6 +57,7 @@ function handleSaveTemplate(): void
     $bodyAf = trim(str_replace(["\r\n", "\r"], "\n", (string) ($_POST['body_af'] ?? '')));
     $active = !empty($_POST['active']) ? 1 : 0;
     $recipient = (string) ($_POST['recipient'] ?? 'client');
+    $showOnClients = !empty($_POST['show_on_clients']) ? 1 : 0;
 
     if ($label === '') {
         jsonResponse(['success' => false, 'message' => 'Please give the message a name.'], 400);
@@ -104,14 +111,29 @@ function handleSaveTemplate(): void
             jsonResponse(['success' => false, 'message' => 'Afrikaans message: ' . $errorAf], 400);
         }
     }
+    // The Clients pages have no booking, so a message shown there may only use client placeholders
+    if ($placement !== 'booking_menu' || $recipient !== 'client') {
+        $showOnClients = 0;
+    }
+    if ($showOnClients) {
+        $bookingOnly = array_unique(array_merge(getWhatsAppNonClientPlaceholders($body), getWhatsAppNonClientPlaceholders($bodyAf)));
+        if ($bookingOnly) {
+            $names = implode(', ', array_map(fn($n) => '{' . $n . '}', $bookingOnly));
+            jsonResponse([
+                'success' => false,
+                'message' => 'The Clients pages have no booking, so this message cannot use ' . $names . '. Remove them, or untick "Also show on the Clients pages".',
+            ], 400);
+        }
+    }
+
     // Empty Afrikaans text is stored as NULL, meaning "send the English text".
     $bodyAfValue = $bodyAf !== '' ? $bodyAf : null;
 
     if ($existing) {
         // Only booking-menu messages can be hidden; the system messages are always in use.
         $newActive = $placement === 'booking_menu' ? $active : 1;
-        $stmt = $pdo->prepare("UPDATE whatsapp_templates SET label = ?, recipient = ?, body = ?, body_af = ?, active = ? WHERE id = ?");
-        $stmt->execute([$label, $recipient, $body, $bodyAfValue, $newActive, $id]);
+        $stmt = $pdo->prepare("UPDATE whatsapp_templates SET label = ?, recipient = ?, show_on_clients = ?, body = ?, body_af = ?, active = ? WHERE id = ?");
+        $stmt->execute([$label, $recipient, $showOnClients, $body, $bodyAfValue, $newActive, $id]);
 
         logInfo('WHATSAPP', 'WhatsApp message updated', [
             'id' => $id,
@@ -123,10 +145,10 @@ function handleSaveTemplate(): void
         $sortOrder = (int) $pdo->query("SELECT COALESCE(MAX(sort_order), 0) FROM whatsapp_templates WHERE placement = 'booking_menu'")->fetchColumn() + 10;
 
         $stmt = $pdo->prepare("
-            INSERT INTO whatsapp_templates (template_key, label, placement, recipient, body, body_af, active, sort_order, is_builtin)
-            VALUES (?, ?, 'booking_menu', ?, ?, ?, ?, ?, 0)
+            INSERT INTO whatsapp_templates (template_key, label, placement, recipient, show_on_clients, body, body_af, active, sort_order, is_builtin)
+            VALUES (?, ?, 'booking_menu', ?, ?, ?, ?, ?, ?, 0)
         ");
-        $stmt->execute([$key, $label, $recipient, $body, $bodyAfValue, $active, $sortOrder]);
+        $stmt->execute([$key, $label, $recipient, $showOnClients, $body, $bodyAfValue, $active, $sortOrder]);
 
         logInfo('WHATSAPP', 'WhatsApp message added', ['template_key' => $key, 'recipient' => $recipient]);
     }
@@ -167,4 +189,60 @@ function handleDeleteTemplate(): void
     ]);
 
     jsonResponse(['success' => true, 'message' => '"' . $existing['label'] . '" deleted.']);
+}
+
+/**
+ * Preview the message text as typed in the form (not yet saved), filled in with a booking, in
+ * English and in Afrikaans. No booking number posted = the most recent booking. Snippets use
+ * sample values. English-only messages (driver, to passenger) return no Afrikaans preview.
+ */
+function handlePreviewTemplate(): void
+{
+    global $pdo;
+
+    $id = filter_var($_POST['id'] ?? null, FILTER_VALIDATE_INT) ?: null;
+    $body = trim(str_replace(["\r\n", "\r"], "\n", (string) ($_POST['body'] ?? '')));
+    $bodyAf = trim(str_replace(["\r\n", "\r"], "\n", (string) ($_POST['body_af'] ?? '')));
+    $recipient = (string) ($_POST['recipient'] ?? 'client');
+
+    $existing = $id !== null ? getWhatsAppTemplateById($pdo, $id) : null;
+    $placement = $existing['placement'] ?? 'booking_menu';
+    if ($existing && !($placement === 'booking_menu' && empty($existing['is_builtin']))) {
+        $recipient = $existing['recipient'] ?? 'client';
+    }
+    if (!canPreviewWhatsAppPlacement($placement)) {
+        jsonResponse(['success' => false, 'message' => 'This message cannot be previewed here.'], 400);
+    }
+    if ($body === '') {
+        jsonResponse(['success' => false, 'message' => 'Type a message to preview.'], 400);
+    }
+
+    $booking = null;
+    if ($placement !== 'snippet') {
+        $bookingId = filter_var($_POST['booking_id'] ?? null, FILTER_VALIDATE_INT) ?: null;
+        if ($bookingId === null) {
+            $bookingId = (int) $pdo->query("SELECT COALESCE(MAX(id), 0) FROM bookings")->fetchColumn();
+        }
+        $booking = getBookingById($pdo, (int) $bookingId);
+        if (!$booking) {
+            jsonResponse(['success' => false, 'message' => 'Booking #' . (int) $bookingId . ' not found.'], 404);
+        }
+        $booking['pickup_location'] = $booking['was_swapped'] ? $booking['original_destination'] : $booking['original_pickup'];
+        $booking['destination'] = $booking['was_swapped'] ? $booking['original_pickup'] : $booking['original_destination'];
+    }
+
+    $englishOnly = $placement === 'driver' || $recipient === 'passenger';
+    $en = renderWhatsAppTemplate($body, buildWhatsAppPreviewVars($pdo, $placement, $booking, 'en') ?? []);
+    $af = null;
+    if (!$englishOnly) {
+        $af = renderWhatsAppTemplate($bodyAf !== '' ? $bodyAf : $body, buildWhatsAppPreviewVars($pdo, $placement, $booking, 'af') ?? []);
+    }
+
+    jsonResponse([
+        'success'        => true,
+        'booking'        => $booking ? '#' . (int) $booking['id'] . ' ' . ($booking['client_name'] ?? '') . ', ' . (string) ($booking['trip_date'] ?? '') : 'Sample values',
+        'en'             => $en,
+        'af'             => $af,
+        'af_is_fallback' => !$englishOnly && $bodyAf === '',
+    ]);
 }

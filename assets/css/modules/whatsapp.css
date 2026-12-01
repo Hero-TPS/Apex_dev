@@ -192,3 +192,35 @@
   font-size: 11px;
   font-weight: 600;
 }
+
+/* ========================
+   Preview on the add / edit form (modules/WhatsApp/partials/template_form.php)
+======================== */
+
+.at-wa-preview-controls {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.at-wa-preview-controls input {
+  max-width: 220px;
+}
+
+.at-wa-preview-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 12px;
+}
+
+.at-wa-preview-result pre {
+  margin: 6px 0 0;
+  padding: 10px;
+  background: #f4f7f4;
+  border-radius: 6px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: inherit;
+  font-size: 13px;
+}
