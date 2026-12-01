@@ -6,7 +6,8 @@
 // server) records the files it has run in its own `schema_migrations` table,
 // so each one knows for itself what is pending.
 //
-// Used by: services/updates.php, services/api/updates.php, dashboard/index.php
+// Used by: services/updates.php, services/api/updates.php, dashboard/index.php,
+//          modules/WhatsApp/api/index.php (export for live)
 // Expects config.php (ROOT_DIR, $pdo) and includes/helpers.php (logger) to be
 // loaded by the caller.
 //
@@ -356,4 +357,49 @@ function markMigrationApplied(PDO $pdo, string $filename): array
     logInfo('DB_UPDATE', 'Migration marked as applied (not run)', ['file' => $filename]);
 
     return ['success' => true, 'message' => "{$filename} marked as applied (not run)."];
+}
+
+/**
+ * Save SQL built from this database's own data (an export for live) as a new migration file in the
+ * migrations folder, and record it here as already applied (source 'exported'), because this
+ * database already holds what it does. The file still has to be copied into the repo and pushed;
+ * live then shows it as pending. Named YYYYMMDD_HHMM_<description>.sql in the site's time zone,
+ * with a counter added when that name is taken.
+ * Used by: modules/WhatsApp/api/index.php (export)
+ *
+ * @param string $description  Lowercase name part, e.g. whatsapp_messages_export
+ * @return array{success: bool, message: string, filename?: string, content?: string}
+ */
+function saveExportedMigration(PDO $pdo, string $description, string $sql): array
+{
+    $base = (new DateTime('now', new DateTimeZone(TIME_ZONE)))->format('Ymd_Hi') . '_' . $description;
+    $filename = $base . '.sql';
+    for ($n = 2; file_exists(migrationsDir() . '/' . $filename); $n++) {
+        $filename = $base . '_' . $n . '.sql';
+    }
+    if (!isValidMigrationName($filename)) {
+        return ['success' => false, 'message' => "Invalid migration name: {$filename}"];
+    }
+
+    $path = migrationsDir() . '/' . $filename;
+    if (@file_put_contents($path, $sql, LOCK_EX) === false) {
+        logError('DB_UPDATE', 'Could not write exported migration', ['file' => $filename]);
+        return ['success' => false, 'message' => 'Could not save the file in the migrations folder on this server.'];
+    }
+
+    try {
+        ensureMigrationsTable($pdo);
+        $stmt = $pdo->prepare("
+            INSERT INTO schema_migrations (filename, checksum, applied_at, source)
+            VALUES (?, ?, NOW(), 'exported')
+        ");
+        $stmt->execute([$filename, migrationChecksum($sql)]);
+    } catch (PDOException $e) {
+        @unlink($path);
+        logError('DB_UPDATE', 'Could not record exported migration', ['file' => $filename, 'error' => $e->getMessage()]);
+        return ['success' => false, 'message' => 'Could not record the export on this database.'];
+    }
+
+    logInfo('DB_UPDATE', 'Migration exported', ['file' => $filename]);
+    return ['success' => true, 'message' => "{$filename} saved.", 'filename' => $filename, 'content' => $sql];
 }

@@ -1,11 +1,13 @@
 <?php
 // modules/WhatsApp/api/index.php
-// WhatsApp templates API: save (add or edit), delete and preview a message.
+// WhatsApp templates API: save (add or edit), delete and preview a message, and export all
+// messages and snippets as a migration for live (dev only).
 header('Content-Type: application/json');
 require_once __DIR__ . '/../../../config.php';
 require_once ROOT_DIR . '/includes/helpers.php';
 require_once __DIR__ . '/../helpers.php';
 require_once ROOT_DIR . '/modules/Bookings/helpers.php'; // getBookingById() for the preview
+require_once ROOT_DIR . '/includes/migrations.php'; // export for live
 require_once ROOT_DIR . '/includes/auth_api.php';
 
 $action = $_REQUEST['action'] ?? null;
@@ -25,6 +27,9 @@ try {
             break;
         case 'preview':
             handlePreviewTemplate();
+            break;
+        case 'export':
+            handleExportTemplates();
             break;
         default:
             jsonResponse(['success' => false, 'message' => 'Unknown action.'], 400);
@@ -244,5 +249,35 @@ function handlePreviewTemplate(): void
         'en'             => $en,
         'af'             => $af,
         'af_is_fallback' => !$englishOnly && $bodyAf === '',
+    ]);
+}
+
+/**
+ * Dev only: save every message and snippet as a migration file in this server's migrations folder,
+ * record it here as applied, and send it back so the browser downloads it. Copy it into the repo
+ * and push; live then shows it as pending. Refused while this database has pending updates, so an
+ * export never writes columns that live would only get from a later file.
+ */
+function handleExportTemplates(): void
+{
+    global $pdo;
+
+    if (defined('APP_ENV') && APP_ENV === 'production') {
+        jsonResponse(['success' => false, 'message' => 'Exporting is only done on the dev site.'], 403);
+    }
+    if (countPendingMigrations($pdo) > 0) {
+        jsonResponse(['success' => false, 'message' => 'Run the pending updates under Services → Database Updates first.'], 400);
+    }
+
+    $result = saveExportedMigration($pdo, 'whatsapp_messages_export', buildWhatsAppExportSql($pdo));
+    if (!$result['success']) {
+        jsonResponse($result, 500);
+    }
+
+    jsonResponse([
+        'success'  => true,
+        'message'  => $result['filename'] . ' downloaded and recorded as done here. Copy it into migrations/ in your local copy and push; live will show it as pending.',
+        'filename' => $result['filename'],
+        'content'  => $result['content'],
     ]);
 }

@@ -12,6 +12,8 @@ require_once ROOT_DIR . '/includes/helpers.php';
 require_once __DIR__ . '/helpers.php';
 
 $breadcrumb = buildBreadcrumb([['label' => 'WhatsApp Messages']]);
+// The export to live is made on dev only
+$canExport = !(defined('APP_ENV') && APP_ENV === 'production');
 
 $loadError = false;
 $templates = [];
@@ -41,6 +43,9 @@ include ROOT_DIR . '/includes/header.php';
 <p class="at-wa-list-intro">Built-in messages and snippets can be edited but not deleted.</p>
 
 <a href="<?= BASE_URL ?>/modules/WhatsApp/add.php" class="page-action-btn save">➕ Add Message</a>
+<?php if ($canExport): ?>
+    <button type="button" id="exportTemplatesBtn" class="page-action-btn">📤 Export messages for live</button>
+<?php endif; ?>
 
 <div id="notification-area"></div>
 
@@ -160,6 +165,41 @@ include ROOT_DIR . '/includes/header.php';
         function showMessage(cls, text) {
             notificationArea.html($('<div>').addClass(cls).text(text));
         }
+
+        // Export: the server saves the migration and records it as done; the browser downloads it
+        $('#exportTemplatesBtn').on('click', function () {
+            var btn = $(this);
+            btn.prop('disabled', true);
+            $.ajax({
+                type: 'POST',
+                url: '<?= BASE_URL ?>/modules/WhatsApp/api/index.php',
+                data: { action: 'export' },
+                dataType: 'json',
+                success: function (response) {
+                    if (!response.success) {
+                        showMessage('error-message', response.message || 'Could not export the messages.');
+                        return;
+                    }
+                    var blob = new Blob([response.content], { type: 'application/sql' });
+                    var link = document.createElement('a');
+                    link.href = URL.createObjectURL(blob);
+                    link.download = response.filename;
+                    document.body.appendChild(link);
+                    link.click();
+                    document.body.removeChild(link);
+                    setTimeout(function () { URL.revokeObjectURL(link.href); }, 1000);
+                    showMessage('success-message', response.message);
+                },
+                error: function (xhr) {
+                    var msg = 'Could not export the messages. Please try again.';
+                    if (xhr.responseJSON && xhr.responseJSON.message) { msg = xhr.responseJSON.message; }
+                    showMessage('error-message', msg);
+                },
+                complete: function () {
+                    btn.prop('disabled', false);
+                }
+            });
+        });
 
         $('.at-wa-delete').on('click', function () {
             templateToDelete = $(this).data('id');

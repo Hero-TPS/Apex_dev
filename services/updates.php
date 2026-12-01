@@ -135,7 +135,7 @@ include ROOT_DIR . '/includes/header.php';
                         <tr>
                             <td><?= e($row['filename']) ?></td>
                             <td><?= e($row['applied_at']) ?></td>
-                            <td><?= $row['source'] === 'marked' ? 'Marked (not run)' : 'Run' ?></td>
+                            <td><?= $row['source'] === 'marked' ? 'Marked (not run)' : ($row['source'] === 'exported' ? 'Exported from here' : 'Run') ?></td>
                         </tr>
                     <?php endforeach; ?>
                 </tbody>
