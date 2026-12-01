@@ -345,37 +345,6 @@ const SYSTEM_VARIABLES = [
     'after_hours_start' => ['label' => 'After-Hours Start Time', 'type' => 'time', 'default' => '20:00'],
     'after_hours_end' => ['label' => 'After-Hours End Time', 'type' => 'time', 'default' => '06:00'],
     'round_trip_discount_pct' => ['label' => 'Same-Day Round Trip Discount (%)', 'type' => 'number', 'default' => 10],
-    'airport_pickup_notice' => [
-        'label' => 'Cape Town Airport Pickup Notice',
-        'type' => 'textarea',
-        'default' => "Please ensure that your phone is on and connected after you've landed.",
-    ],
-    'airport_pickup_notice_af' => [
-        'label' => 'Cape Town Airport Pickup Notice (Afrikaans)',
-        'type' => 'text',
-        'default' => 'Maak asseblief seker dat u foon aan en gekoppel is nadat u geland het.',
-        'hint' => 'Sent instead of the English notice to clients set to Afrikaans. Leave empty to send the English notice.',
-    ],
-    'after_hours_notice_af' => [
-        'label' => 'After-Hours Notice (Afrikaans)',
-        'type' => 'text',
-        'default' => "Dit is 'n na-ure rit — 'n na-ure toeslag van R{amount} is by die koste ingesluit.",
-        'hint' => 'Sent for clients set to Afrikaans. {amount} is replaced by the booking\'s after-hours charge. Leave the {amount} in.',
-    ],
-    'return_trip_line_af' => [
-        'label' => 'Same-Day Return Line (Afrikaans)',
-        'type' => 'text',
-        'default' => '',
-        'optional' => true,
-        'hint' => 'The {return_trip} line for clients set to Afrikaans, when the return time is known. {time} is replaced by the return pickup time and {place} by the place the return starts from. Leave empty to send the English line.',
-    ],
-    'return_trip_tbc_line_af' => [
-        'label' => 'Same-Day Return Line, Time Not Yet Known (Afrikaans)',
-        'type' => 'text',
-        'default' => '',
-        'optional' => true,
-        'hint' => 'The {return_trip} line for clients set to Afrikaans, while the return time is still to be confirmed. {place} is replaced by the place the return starts from. Leave empty to send the English line.',
-    ],
     'invoice_payment_details' => [
         'label' => 'Invoice Payment Details (bank / EFT)',
         'type' => 'textarea',
@@ -448,47 +417,6 @@ function isAirportPickupLocation(string $location): bool
     return stripos($location, 'Cape Town') !== false
         && stripos($location, 'Airport') !== false
         && stripos($location, 'Pickup') !== false;
-}
-
-/**
- * Returns booking notes with the Cape Town Airport pickup reminder
- * appended on its own line, when the effective pickup location matches
- * isAirportPickupLocation(). The reminder text itself lives in the
- * airport_pickup_notice system variable (editable via services/variables.php)
- * — it is never written into bookings.description. It's appended here, at
- * render time only, so repeated edits/renders never duplicate it in storage.
- *
- * Used by: modules/WhatsApp/helpers.php (buildBookingMessageVars), modules/Bookings/view.php
- *
- * @param PDO    $pdo
- * @param string $pickup  Effective pickup location — caller must already
- *                        have resolved this for was_swapped
- * @param string $notes   Raw stored notes/description text
- * @param string $lang    'en' (default) or 'af'. Afrikaans uses the
- *                        airport_pickup_notice_af variable and falls back to the
- *                        English notice when that is empty.
- * @return string          Notes text ready for display
- */
-function appendAirportPickupNotice(PDO $pdo, string $pickup, ?string $notes, string $lang = 'en'): string
-{
-    $notes = $notes ?? '';
-
-    if (!isAirportPickupLocation($pickup)) {
-        return $notes;
-    }
-
-    $notice = '';
-    if ($lang === 'af') {
-        $notice = trim((string) getSystemVariable($pdo, 'airport_pickup_notice_af'));
-    }
-    if ($notice === '') {
-        $notice = trim((string) getSystemVariable($pdo, 'airport_pickup_notice'));
-    }
-    if ($notice === '' || stripos($notes, $notice) !== false) {
-        return $notes;
-    }
-
-    return trim($notes) === '' ? $notice : rtrim($notes) . "\n" . $notice;
 }
 
 /**
@@ -597,84 +525,6 @@ function getDriverLegFactor(array $booking): float
         return 1.0;
     }
     return normalizeDriverLeg($booking['driver_leg'] ?? '') === 'whole' ? 1.0 : 0.5;
-}
-
-/**
- * The {return_trip} line of the booking messages: when the client is collected again on the way back
- * of a same-day round trip. Empty when the booking is not a same-day round trip. Afrikaans uses the
- * return_trip_line_af and return_trip_tbc_line_af system variables and falls back to the English line
- * while they are empty.
- * Used by: modules/WhatsApp/helpers.php (buildBookingMessageVars, buildWhatsAppTripsText)
- *
- * @param array  $booking  Needs is_same_day_return, return_pickup_time and destination (the place the
- *                         return starts from, already resolved for was_swapped)
- * @param string $lang     'en' (default) or 'af'
- */
-function buildSameDayReturnLine(PDO $pdo, array $booking, string $lang = 'en'): string
-{
-    if (empty($booking['is_same_day_return'])) {
-        return '';
-    }
-
-    $time = !empty($booking['return_pickup_time']) ? substr((string) $booking['return_pickup_time'], 0, 5) : '';
-    $place = trim((string) ($booking['destination'] ?? ''));
-
-    if ($lang === 'af') {
-        $template = trim((string) getSystemVariable($pdo, $time === '' ? 'return_trip_tbc_line_af' : 'return_trip_line_af'));
-        if ($template !== '') {
-            return str_replace(['{time}', '{place}'], [$time, $place], $template);
-        }
-    }
-
-    if ($time === '') {
-        return 'Return pick-up' . ($place !== '' ? ' from ' . $place : '') . ': time to be confirmed';
-    }
-    return 'Return pick-up at ' . $time . ($place !== '' ? ' from ' . $place : '');
-}
-
-/**
- * Returns booking notes with the after-hours surcharge notice appended,
- * when the booking's stored after_hours_charge is set. Computed at render
- * time only, from the stored charge amount — never written into
- * bookings.description, same principle as appendAirportPickupNotice().
- * Used by: modules/WhatsApp/helpers.php (buildBookingMessageVars), modules/Bookings/view.php
- *
- * @param float|string|null $afterHoursCharge  bookings.after_hours_charge value
- * @param string|null       $notes             Raw stored notes/description text
- * @param string            $lang              'en' (default) or 'af'
- * @param PDO|null          $pdo               Needed for 'af' (reads the after_hours_notice_af
- *                                             variable); without it the default Afrikaans text is used
- * @return string                               Notes text ready for display
- */
-function appendAfterHoursNotice($afterHoursCharge, ?string $notes, string $lang = 'en', ?PDO $pdo = null): string
-{
-    $notes = $notes ?? '';
-    $charge = (float) $afterHoursCharge;
-
-    if ($charge <= 0) {
-        return $notes;
-    }
-
-    if ($lang === 'af') {
-        if (stripos($notes, 'na-ure') !== false) {
-            return $notes;
-        }
-        $template = $pdo !== null
-            ? trim((string) getSystemVariable($pdo, 'after_hours_notice_af'))
-            : SYSTEM_VARIABLES['after_hours_notice_af']['default'];
-        if ($template === '' || strpos($template, '{amount}') === false) {
-            $template = SYSTEM_VARIABLES['after_hours_notice_af']['default'];
-        }
-        $notice = str_replace('{amount}', number_format($charge, 2), $template);
-        return trim($notes) === '' ? $notice : rtrim($notes) . "\n" . $notice;
-    }
-
-    if (stripos($notes, 'after-hours') !== false) {
-        return $notes;
-    }
-
-    $notice = 'This is an after-hours trip — a R' . number_format($charge, 2) . ' after-hours surcharge is included in the cost.';
-    return trim($notes) === '' ? $notice : rtrim($notes) . "\n" . $notice;
 }
 
 /**

@@ -37,6 +37,7 @@ try {
  * Add a new message (no id posted) or update an existing one (id posted).
  * A new message always goes in the booking WhatsApp menu. Built-in messages keep their
  * key, placement and recipient; only the name, text and (for menu messages) visibility change.
+ * Snippets (placement 'snippet') are checked against their own placeholders (WHATSAPP_SNIPPETS).
  * Your own menu messages can be sent to the client or to the booking's passenger.
  * Needs migration 20261112_1640_whatsapp_templates_recipient.sql (the recipient column).
  */
@@ -92,12 +93,13 @@ function handleSaveTemplate(): void
         $bodyAf = '';
     }
 
-    $error = validateWhatsAppTemplateBody($body, $placement);
+    $templateKey = (string) ($existing['template_key'] ?? '');
+    $error = validateWhatsAppTemplateBody($body, $placement, $templateKey);
     if ($error !== null) {
         jsonResponse(['success' => false, 'message' => $error], 400);
     }
     if ($bodyAf !== '') {
-        $errorAf = validateWhatsAppTemplateBody($bodyAf, $placement);
+        $errorAf = validateWhatsAppTemplateBody($bodyAf, $placement, $templateKey);
         if ($errorAf !== null) {
             jsonResponse(['success' => false, 'message' => 'Afrikaans message: ' . $errorAf], 400);
         }

@@ -7,7 +7,9 @@
 $isNew = $template === null;
 $placement = $isNew ? 'booking_menu' : $template['placement'];
 $isMenuMessage = $placement === 'booking_menu';
-$variables = getWhatsAppVariables($placement);
+$isSnippet = $placement === 'snippet';
+$templateKey = $isNew ? '' : (string) $template['template_key'];
+$variables = getWhatsAppVariables($placement, $templateKey);
 $clientVariables = getWhatsAppClientVariables();
 
 // Who the message is sent to. Only your own booking-menu messages can choose; built-in
@@ -31,10 +33,15 @@ $isPassenger = $recipient === 'passenger';
                 <span class="client-subline">The system looks this message up by name, so it can be edited but not deleted.</span>
             <?php endif; ?>
         </p>
+        <?php if ($isSnippet && isset(WHATSAPP_SNIPPETS[$templateKey])): ?>
+            <p class="at-wa-form-meta">
+                <strong>Appears in:</strong> <?= e(WHATSAPP_SNIPPETS[$templateKey]['appears_in']) ?>
+            </p>
+        <?php endif; ?>
     <?php endif; ?>
 
     <div class="form-group">
-        <label for="label">Name (shown in the menu)</label>
+        <label for="label"><?= $isSnippet ? 'Name' : 'Name (shown in the menu)' ?></label>
         <input type="text" id="label" name="label" maxlength="100" required
             value="<?= $isNew ? '' : e($template['label']) ?>">
     </div>

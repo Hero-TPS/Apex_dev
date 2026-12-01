@@ -9,6 +9,7 @@ require_once __DIR__ . '/../../config.php';
 require_once ROOT_DIR . '/includes/auth.php';
 require_once ROOT_DIR . '/includes/helpers.php';
 require_once __DIR__ . '/helpers.php';
+require_once ROOT_DIR . '/modules/WhatsApp/helpers.php'; // airport pickup snippet for the notice hint
 $breadcrumb = buildBreadcrumb([
     ['label' => 'Bookings', 'url' => BASE_URL . '/modules/Bookings/'],
     ['label' => 'Add Booking'],
@@ -31,7 +32,7 @@ $feePctOptions = getBookingFeePctOptions();
 $defaultFeePct = getDefaultBookingFeePct($pdo);
 
 // Cape Town Airport pickup reminder — shown as a live hint only; never saved into description
-$airport_pickup_notice = (string) getSystemVariable($pdo, 'airport_pickup_notice');
+$airport_pickup_notice = renderWhatsAppSnippet($pdo, 'airport_pickup_notice');
 
 // Prefill contact if passed via URL
 $prefill_contact_id = null;

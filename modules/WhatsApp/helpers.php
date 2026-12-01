@@ -20,6 +20,56 @@ const WHATSAPP_PLACEMENTS = [
     'driver'       => 'Message to driver',
     'booking_group' => 'Combined bookings message (client bookings page)',
     'uber_report'  => 'Uber fleet manager report (Uber Fleet Report page)',
+    'snippet'      => 'Snippet: text the system adds to other messages',
+];
+
+/**
+ * Snippets: short texts the system adds to client messages (and the booking view) when a booking
+ * needs them. Stored in whatsapp_templates (placement 'snippet', template_key as below) and edited
+ * under WhatsApp Messages, with an Afrikaans version that falls back to English when empty.
+ * The code only decides WHEN a snippet is used; the wording always comes from the stored text.
+ * Rows are added by migration 20261130_2300_whatsapp_snippets.sql.
+ */
+const WHATSAPP_SNIPPETS = [
+    'airport_pickup_notice' => [
+        'appears_in' => 'Cape Town Airport pickups: booking messages, combined message, booking view and the hint on Add / Edit Booking',
+        'variables'  => [],
+    ],
+    'after_hours_notice' => [
+        'appears_in' => 'After-hours trips: booking messages, combined message and booking view',
+        'variables'  => [
+            'amount' => "The booking's after-hours charge without the R, e.g. 75.00 (type the R in front yourself)",
+        ],
+    ],
+    'return_trip_line' => [
+        'appears_in' => 'Same-day round trips with a return time: {return_trip} in booking messages, and the combined message',
+        'variables'  => [
+            'time'  => 'Return pick-up time (HH:MM)',
+            'place' => 'Where the return starts from (the trip destination)',
+        ],
+    ],
+    'return_trip_tbc_line' => [
+        'appears_in' => 'Same-day round trips without a return time yet: {return_trip} in booking messages, and the combined message',
+        'variables'  => [
+            'place' => 'Where the return starts from (the trip destination)',
+        ],
+    ],
+];
+
+/**
+ * Fixed words in the layout of the combined bookings message ({trips}). Not editable in the
+ * intranet; change them here. A word missing from 'af' is sent in English.
+ * Used by: whatsAppFixedWord()
+ */
+const WHATSAPP_FIXED_WORDS = [
+    'en' => [
+        'at'   => 'at',
+        'paid' => '✅ Payment Received',
+    ],
+    'af' => [
+        'at'   => 'om',
+        'paid' => '✅ Betaling ontvang',
+    ],
 ];
 
 /**
@@ -201,13 +251,17 @@ function getWhatsAppUberReportVariables(): array
 }
 
 /**
- * Allowed placeholders for a template placement.
+ * Allowed placeholders for a template placement. A snippet has its own set, looked up by its key.
  * Used by: validateWhatsAppTemplateBody(), modules/WhatsApp/partials/template_form.php
  *
+ * @param string $key  The template_key; only needed for snippets
  * @return array<string,string> name => description
  */
-function getWhatsAppVariables(string $placement): array
+function getWhatsAppVariables(string $placement, string $key = ''): array
 {
+    if ($placement === 'snippet') {
+        return WHATSAPP_SNIPPETS[$key]['variables'] ?? [];
+    }
     if ($placement === 'prebooking') {
         return getWhatsAppPrebookingVariables();
     }
@@ -315,11 +369,12 @@ function isClientLevelWhatsAppBody(string $body): bool
  * Check a template body before saving it.
  * Used by: modules/WhatsApp/api/index.php
  *
+ * @param string $key  The template_key; only needed for snippets (each has its own placeholders)
  * @return string|null  Error message, or null when the body is fine
  */
-function validateWhatsAppTemplateBody(string $body, string $placement): ?string
+function validateWhatsAppTemplateBody(string $body, string $placement, string $key = ''): ?string
 {
-    $allowed = getWhatsAppVariables($placement);
+    $allowed = getWhatsAppVariables($placement, $key);
     $lines = explode("\n", str_replace(["\r\n", "\r"], "\n", $body));
     $stack = [];
 
@@ -567,6 +622,144 @@ function generateWhatsAppTemplateKey(PDO $pdo, string $label): string
     return $key;
 }
 
+// --- Snippets and fixed words ---
+
+/**
+ * Every snippet row, keyed by template_key, loaded once per request. Returns [] (and logs) when the
+ * table cannot be read.
+ * Used by: renderWhatsAppSnippet()
+ *
+ * @return array<string,array>
+ */
+function getWhatsAppSnippetRows(PDO $pdo): array
+{
+    static $rows = null;
+    if ($rows === null) {
+        $rows = [];
+        try {
+            $stmt = $pdo->query("SELECT * FROM whatsapp_templates WHERE placement = 'snippet'");
+            foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+                $rows[$row['template_key']] = $row;
+            }
+        } catch (PDOException $e) {
+            logError('WHATSAPP', 'Failed to load WhatsApp snippets', ['error' => $e->getMessage()]);
+        }
+    }
+    return $rows;
+}
+
+/**
+ * A snippet filled in with its values, in the given language (Afrikaans falls back to English when
+ * it has no Afrikaans text). Returns '' and logs once when the snippet does not exist yet: run
+ * migration 20261130_2300_whatsapp_snippets.sql under Services → Database Updates.
+ * Used by: appendAirportPickupNotice(), appendAfterHoursNotice(), buildSameDayReturnLine(),
+ *          modules/Bookings/add.php, modules/Bookings/edit.php
+ *
+ * @param string               $key   A key of WHATSAPP_SNIPPETS
+ * @param array<string,string> $vars  placeholder name => value
+ */
+function renderWhatsAppSnippet(PDO $pdo, string $key, array $vars = [], string $language = 'en'): string
+{
+    static $missingLogged = [];
+    $rows = getWhatsAppSnippetRows($pdo);
+    if (!isset($rows[$key])) {
+        if (!isset($missingLogged[$key])) {
+            $missingLogged[$key] = true;
+            logError('WHATSAPP', 'WhatsApp snippet not found. Run the pending updates under Services → Database Updates.', ['key' => $key]);
+        }
+        return '';
+    }
+    return renderWhatsAppTemplate(getWhatsAppTemplateBody($rows[$key], $language), $vars);
+}
+
+/**
+ * A fixed layout word of the combined bookings message, in the given language. Falls back to
+ * English when the word has no Afrikaans version.
+ * Used by: buildWhatsAppTripsText()
+ *
+ * @param string $word  A key of WHATSAPP_FIXED_WORDS['en']
+ */
+function whatsAppFixedWord(string $word, string $language = 'en'): string
+{
+    $language = normalizeWhatsAppLanguage($language);
+    return WHATSAPP_FIXED_WORDS[$language][$word] ?? WHATSAPP_FIXED_WORDS['en'][$word] ?? '';
+}
+
+/**
+ * Returns booking notes with the Cape Town Airport pickup snippet (airport_pickup_notice) on a line
+ * of its own, when the effective pickup is the Cape Town Airport pickup (isAirportPickupLocation()).
+ * Computed at display time only, never written into bookings.description. Not added again when the
+ * notes already hold the same text.
+ * Used by: buildBookingMessageVars(), getWhatsAppTripNoticeLines(), modules/Bookings/view.php
+ *
+ * @param string      $pickup  Effective pickup location, already resolved for was_swapped
+ * @param string|null $notes   Raw stored notes/description text
+ * @param string      $lang    'en' (default) or 'af'
+ */
+function appendAirportPickupNotice(PDO $pdo, string $pickup, ?string $notes, string $lang = 'en'): string
+{
+    $notes = $notes ?? '';
+    if (!isAirportPickupLocation($pickup)) {
+        return $notes;
+    }
+
+    $notice = renderWhatsAppSnippet($pdo, 'airport_pickup_notice', [], $lang);
+    if ($notice === '' || stripos($notes, $notice) !== false) {
+        return $notes;
+    }
+    return trim($notes) === '' ? $notice : rtrim($notes) . "\n" . $notice;
+}
+
+/**
+ * Returns booking notes with the after-hours snippet (after_hours_notice) on a line of its own,
+ * when the booking has an after-hours charge. {amount} is the charge without the R. Computed at
+ * display time only, never written into bookings.description. Not added again when the notes
+ * already hold the same text.
+ * Used by: buildBookingMessageVars(), getWhatsAppTripNoticeLines(), modules/Bookings/view.php
+ *
+ * @param float|string|null $afterHoursCharge  bookings.after_hours_charge value
+ * @param string|null       $notes             Raw stored notes/description text
+ * @param string            $lang              'en' (default) or 'af'
+ */
+function appendAfterHoursNotice(PDO $pdo, $afterHoursCharge, ?string $notes, string $lang = 'en'): string
+{
+    $notes = $notes ?? '';
+    $charge = (float) $afterHoursCharge;
+    if ($charge <= 0) {
+        return $notes;
+    }
+
+    $notice = renderWhatsAppSnippet($pdo, 'after_hours_notice', ['amount' => number_format($charge, 2)], $lang);
+    if ($notice === '' || stripos($notes, $notice) !== false) {
+        return $notes;
+    }
+    return trim($notes) === '' ? $notice : rtrim($notes) . "\n" . $notice;
+}
+
+/**
+ * The {return_trip} line of the booking messages: when the client is collected again on the way back
+ * of a same-day round trip. Uses the return_trip_line snippet when the return time is known, and
+ * return_trip_tbc_line while it is not. Empty when the booking is not a same-day round trip.
+ * Used by: buildBookingMessageVars(), buildWhatsAppTripsText()
+ *
+ * @param array  $booking  Needs is_same_day_return, return_pickup_time and destination (the place the
+ *                         return starts from, already resolved for was_swapped)
+ * @param string $lang     'en' (default) or 'af'
+ */
+function buildSameDayReturnLine(PDO $pdo, array $booking, string $lang = 'en'): string
+{
+    if (empty($booking['is_same_day_return'])) {
+        return '';
+    }
+
+    $time = !empty($booking['return_pickup_time']) ? substr((string) $booking['return_pickup_time'], 0, 5) : '';
+    $vars = [
+        'time'  => $time,
+        'place' => trim((string) ($booking['destination'] ?? '')),
+    ];
+    return renderWhatsAppSnippet($pdo, $time === '' ? 'return_trip_tbc_line' : 'return_trip_line', $vars, $lang);
+}
+
 // --- Placeholder values ---
 
 /**
@@ -653,7 +846,7 @@ function buildBookingMessageVars(PDO $pdo, array $b): array
 
     $lang = normalizeWhatsAppLanguage($b['language'] ?? 'en');
     $notes = appendAirportPickupNotice($pdo, $pickup, $b['description'] ?? '', $lang);
-    $notes = appendAfterHoursNotice($b['after_hours_charge'] ?? null, $notes, $lang, $pdo);
+    $notes = appendAfterHoursNotice($pdo, $b['after_hours_charge'] ?? null, $notes, $lang);
     $returnTrip = buildSameDayReturnLine($pdo, $b, $lang);
 
     $isUpdate = !empty($b['updated_at']);
@@ -825,7 +1018,7 @@ function splitWhatsAppNoteLines(?string $text): array
 function getWhatsAppTripNoticeLines(PDO $pdo, array $booking, string $language = 'en'): array
 {
     $notices = appendAirportPickupNotice($pdo, (string) ($booking['pickup_location'] ?? ''), '', $language);
-    $notices = appendAfterHoursNotice($booking['after_hours_charge'] ?? null, $notices, $language, $pdo);
+    $notices = appendAfterHoursNotice($pdo, $booking['after_hours_charge'] ?? null, $notices, $language);
     return splitWhatsAppNoteLines($notices);
 }
 
@@ -906,12 +1099,12 @@ function getSharedWhatsAppPair(array $pairs): array
  *                           after_hours_charge, is_same_day_return, return_pickup_time, payment_received, passenger_name / passenger_phone,
  *                           driver_name / driver_phone and pickup_location / destination already
  *                           resolved for was_swapped
- * @param string  $language  'en' or 'af' (the word "at", the payment line and the notices change)
+ * @param string  $language  'en' or 'af' (the fixed words of WHATSAPP_FIXED_WORDS and the snippets change)
  */
 function buildWhatsAppTripsText(PDO $pdo, array $bookings, string $clientName, string $language = 'en'): string
 {
     $tz = new DateTimeZone(TIME_ZONE);
-    $atWord = normalizeWhatsAppLanguage($language) === 'af' ? 'om' : 'at';
+    $atWord = whatsAppFixedWord('at', $language);
 
     usort($bookings, fn($a, $b) => [(string) ($a['trip_date'] ?? ''), (string) ($a['start_time'] ?? '')]
         <=> [(string) ($b['trip_date'] ?? ''), (string) ($b['start_time'] ?? '')]);
@@ -923,7 +1116,7 @@ function buildWhatsAppTripsText(PDO $pdo, array $bookings, string $clientName, s
 
     $paidCount = count(array_filter($bookings, fn($b) => !empty($b['payment_received'])));
     $somePaid = $paidCount > 0 && $paidCount < count($bookings);
-    $paidLine = normalizeWhatsAppLanguage($language) === 'af' ? '✅ Betaling ontvang' : '✅ Payment Received';
+    $paidLine = whatsAppFixedWord('paid', $language);
 
     $blocks = [];
     foreach ($bookings as $b) {
