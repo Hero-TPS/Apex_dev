@@ -80,6 +80,15 @@
   color: #555;
 }
 
+.at-wa-list-heading {
+  margin: 25px 0 10px;
+}
+
+.at-wa-linked-text {
+  margin: 15px 0;
+  color: #555;
+}
+
 .at-wa-list-table .at-wa-preview {
   max-width: 320px;
   color: #666;

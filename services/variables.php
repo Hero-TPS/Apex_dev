@@ -24,7 +24,7 @@ include ROOT_DIR . '/includes/header.php';
             $saved = $stmt->fetchColumn();
             $value = ($saved !== false) ? $saved : $def['default'];
         ?>
-            <div class="form-group">
+            <div class="form-group" id="var-<?= htmlspecialchars($name) ?>">
                 <label><?= htmlspecialchars($def['label']) ?></label>
                 <?php if ($def['type'] === 'number'): ?>
                     <input type="number" name="variables[<?= htmlspecialchars($name) ?>]"

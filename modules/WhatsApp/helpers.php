@@ -622,6 +622,19 @@ function generateWhatsAppTemplateKey(PDO $pdo, string $label): string
     return $key;
 }
 
+/**
+ * Afrikaans column text: English-only messages (driver, Uber report, to passenger) say so; the rest
+ * show whether an Afrikaans text is saved (without one, the English is sent).
+ * Used by: modules/WhatsApp/index.php
+ */
+function whatsAppListAfrikaansStatus(array $tpl): string
+{
+    if (in_array($tpl['placement'], ['driver', 'uber_report'], true) || ($tpl['recipient'] ?? 'client') === 'passenger') {
+        return 'English only';
+    }
+    return trim((string) ($tpl['body_af'] ?? '')) !== '' ? '✅' : 'Sends English';
+}
+
 // --- Snippets and fixed words ---
 
 /**

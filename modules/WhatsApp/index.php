@@ -1,6 +1,7 @@
 <?php
 // modules/WhatsApp/index.php
-// List of WhatsApp message templates (built-in and your own) with add, edit and delete.
+// List of WhatsApp messages (built-in and your own) with add, edit and delete, then the snippets
+// (texts the system adds to client messages) and a link to the bank details in System Variables.
 $page_title = 'WhatsApp Messages';
 $page_subtitle = 'WhatsApp Messages';
 $show_breadcrumb = true;
@@ -21,6 +22,17 @@ try {
     logError('WHATSAPP', 'Failed to load WhatsApp templates', ['error' => $e->getMessage()]);
 }
 
+// Messages and snippets are listed separately; snippets can only be edited.
+$messages = [];
+$snippets = [];
+foreach ($templates as $tpl) {
+    if ($tpl['placement'] === 'snippet') {
+        $snippets[] = $tpl;
+    } else {
+        $messages[] = $tpl;
+    }
+}
+
 include ROOT_DIR . '/includes/header.php';
 ?>
 
@@ -38,24 +50,26 @@ include ROOT_DIR . '/includes/header.php';
 
 <?php if ($loadError): ?>
     <div class="error-message">Could not load the messages. If this is the first time, run the pending updates under Services → Database Updates.</div>
-<?php elseif (empty($templates)): ?>
+<?php elseif (empty($messages)): ?>
     <div class="no-bookings">
         <h3>💬 No messages yet</h3>
         <p>Add your first WhatsApp message.</p>
     </div>
 <?php else: ?>
+    <h3 class="at-wa-list-heading">Messages</h3>
     <table class="bookings-table at-wa-list-table">
         <thead>
             <tr>
                 <th>Message</th>
                 <th>Used for</th>
                 <th>In menu</th>
+                <th>Afrikaans</th>
                 <th>Preview</th>
                 <th>Actions</th>
             </tr>
         </thead>
         <tbody>
-            <?php foreach ($templates as $tpl): ?>
+            <?php foreach ($messages as $tpl): ?>
                 <?php
                 $inMenu = $tpl['placement'] === 'booking_menu';
                 if ($inMenu) {
@@ -78,6 +92,7 @@ include ROOT_DIR . '/includes/header.php';
                     </td>
                     <td data-label="Used for"><?= e($usedFor) ?></td>
                     <td data-label="In menu"><?= $inMenu ? (!empty($tpl['active']) ? '✅' : '—') : '—' ?></td>
+                    <td data-label="Afrikaans"><?= e(whatsAppListAfrikaansStatus($tpl)) ?></td>
                     <td data-label="Preview" class="at-wa-preview"><?= e($preview) ?></td>
                     <td data-label="Actions">
                         <div class="actions-container">
@@ -94,6 +109,47 @@ include ROOT_DIR . '/includes/header.php';
             <?php endforeach; ?>
         </tbody>
     </table>
+<?php endif; ?>
+
+<?php if (!$loadError): ?>
+    <h3 class="at-wa-list-heading">Snippets</h3>
+    <?php if (empty($snippets)): ?>
+        <div class="error-message">The snippets are missing. Run the pending updates under Services → Database Updates.</div>
+    <?php else: ?>
+        <table class="bookings-table at-wa-list-table">
+            <thead>
+                <tr>
+                    <th>Snippet</th>
+                    <th>Appears in</th>
+                    <th>Afrikaans</th>
+                    <th>Preview</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                <?php foreach ($snippets as $tpl): ?>
+                    <?php $preview = mb_strimwidth(preg_replace('/\s+/', ' ', $tpl['body']), 0, 100, '…'); ?>
+                    <tr id="template-row-<?= (int) $tpl['id'] ?>">
+                        <td data-label="Snippet"><strong><?= e($tpl['label']) ?></strong></td>
+                        <td data-label="Appears in"><?= e(WHATSAPP_SNIPPETS[$tpl['template_key']]['appears_in'] ?? '') ?></td>
+                        <td data-label="Afrikaans"><?= e(whatsAppListAfrikaansStatus($tpl)) ?></td>
+                        <td data-label="Preview" class="at-wa-preview"><?= e($preview) ?></td>
+                        <td data-label="Actions">
+                            <div class="actions-container">
+                                <a href="<?= BASE_URL ?>/modules/WhatsApp/edit.php?id=<?= (int) $tpl['id'] ?>"
+                                    class="action-btn edit-btn">Edit</a>
+                            </div>
+                        </td>
+                    </tr>
+                <?php endforeach; ?>
+            </tbody>
+        </table>
+    <?php endif; ?>
+
+    <p class="at-wa-linked-text">
+        🏦 <strong>Bank details</strong> ({payment_details}) are shared with invoices, so they are edited in
+        <a href="<?= BASE_URL ?>/services/variables.php#var-invoice_payment_details">System Variables</a>.
+    </p>
 <?php endif; ?>
 
 <!-- Delete Confirmation Modal -->
