@@ -481,11 +481,38 @@
     margin-right: 6px;
 }
 
-/* GPS Report (services/gps_report.php): week selector */
+/* GPS Report (services/gps_report.php): previous / next and day / week buttons */
 .at-gps-weeknav {
     display: flex;
     justify-content: space-between;
     align-items: center;
     gap: 10px;
     margin: 10px 0;
+}
+
+.at-gps-weeknav strong {
+    flex: 1;
+    text-align: center;
+}
+
+.at-gps-viewnav {
+    margin: 10px 0;
+}
+
+.at-gps-nav-btn {
+    min-width: 0;
+    padding: 12px 18px;
+    font-size: 15px;
+}
+
+.at-gps-viewnav .at-gps-nav-btn {
+    display: block;
+    width: 100%;
+}
+
+@media (max-width: 768px) {
+    .at-gps-nav-btn {
+        padding: 16px 12px;
+        font-size: 16px;
+    }
 }

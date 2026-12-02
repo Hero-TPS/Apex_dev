@@ -98,7 +98,7 @@ include ROOT_DIR . '/includes/header.php';
     <?php else: ?>
 
         <p class="at-gps-weeknav">
-            <a href="<?= $link($prev, $weekView) ?>">← Previous</a>
+            <a class="page-action-btn back at-gps-nav-btn" href="<?= $link($prev, $weekView) ?>">← Previous</a>
             <strong>
                 <?php if ($weekView): $monday = gpsReportMonday($day); ?>
                     Week of <?= $h($monday->format('j M Y')) ?>
@@ -106,18 +106,18 @@ include ROOT_DIR . '/includes/header.php';
                     <?= $h($day->format('D j M Y')) ?>
                 <?php endif; ?>
             </strong>
-            <a href="<?= $link($next, $weekView) ?>">Next →</a>
+            <a class="page-action-btn back at-gps-nav-btn" href="<?= $link($next, $weekView) ?>">Next →</a>
         </p>
-        <p>
+        <p class="at-gps-viewnav">
             <?php if ($weekView): ?>
-                <a href="<?= $link($day->format('Y-m-d'), false) ?>">Day view</a>
+                <a class="page-action-btn edit at-gps-nav-btn" href="<?= $link($day->format('Y-m-d'), false) ?>">Day view</a>
             <?php else: ?>
-                <a href="<?= $link($day->format('Y-m-d'), true) ?>">Week view</a>
-            <?php endif; ?>
-            <?php if ($rates['rand'] === null): ?>
-                · No fuel logs found for the last <?= GPS_REPORT_FUEL_WEEKS ?> weeks, so no fuel is shown.
+                <a class="page-action-btn edit at-gps-nav-btn" href="<?= $link($day->format('Y-m-d'), true) ?>">Week view</a>
             <?php endif; ?>
         </p>
+        <?php if ($rates['rand'] === null): ?>
+            <p>No fuel logs found for the last <?= GPS_REPORT_FUEL_WEEKS ?> weeks, so no fuel is shown.</p>
+        <?php endif; ?>
 
         <?php if ($weekView): ?>
             <h3>Week summary</h3>
