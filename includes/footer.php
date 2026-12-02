@@ -15,6 +15,7 @@
         <a href="<?= BASE_URL ?>/modules/Clients/add.php" class="hamburger-item">👥 Add Client</a>
         <a href="<?= BASE_URL ?>/modules/Fuel/add.php" class="hamburger-item">⛽ Add Fuel Log</a>
         <a href="<?= BASE_URL ?>/modules/Uber/add.php" class="hamburger-item">🚕 Log Uber Income</a>
+        <a href="<?= BASE_URL ?>/services/gps_sessions.php" class="hamburger-item">📍 GPS Log</a>
     </div>
 
     <script>

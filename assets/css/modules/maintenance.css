@@ -299,6 +299,23 @@
     padding: 18px 10px;
     font-size: 16px;
     white-space: normal;
+    text-transform: uppercase;
+}
+
+/* Phone: bigger buttons so they are easy to find and hit while driving */
+@media (max-width: 768px) {
+    .at-gps-buttons {
+        grid-template-columns: 1fr 1fr;
+        gap: 14px;
+        margin: 14px 0;
+    }
+
+    .at-gps-btn {
+        padding: 30px 8px;
+        font-size: 20px;
+        font-weight: 700;
+        line-height: 1.2;
+    }
 }
 
 .at-gps-uber {
