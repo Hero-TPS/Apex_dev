@@ -1,7 +1,7 @@
 <?php
 // includes/gps_report.php
-// Reports on the GPS log: what one logging session covered, and a week compared with the income and fuel of
-// that week. Read only, nothing here changes any table.
+// Reports on the GPS log: a day (or a week of days) with time, km and fuel for going to pickups, for the pickup
+// trips and for the time between jobs. Read only, nothing here changes any table. Income is not used.
 // A session is cut into stretches by its button presses: going to a pickup and the trip with the passenger
 // count for that job (Uber or Apex), everything else is "between jobs" (slack time and driving after a drop off).
 // Distance is worked out from the GPS points of gps_log inside each stretch.
@@ -48,25 +48,28 @@ function gpsReportSession(PDO $pdo, int $sessionId, ?int $now = null): ?array
     $segments = [];
     $cursor = $start;
     $cat = 'between';
+    $kind = 'between';
     $label = 'Between jobs';
     foreach (gpsSessionEvents($pdo, $sessionId) as $event) {
         $at = max($start, min($end, strtotime($event['occurred_at'])));
         if ($at > $cursor) {
-            $segments[] = ['cat' => $cat, 'label' => $label, 'from' => $cursor, 'to' => $at];
+            $segments[] = ['cat' => $cat, 'kind' => $kind, 'label' => $label, 'from' => $cursor, 'to' => $at];
             $cursor = $at;
         }
         $parsed = gpsSessionParseType($event['event_type']);
         if ($parsed === null || $parsed['step'] === 3) {
             $cat = 'between';
+            $kind = 'between';
             $label = 'Between jobs';
         } else {
             $cat = $parsed['job'];
+            $kind = $parsed['step'] === 1 ? 'to_pickup' : 'trip';
             $job = GPS_SESSION_JOBS[$parsed['job']];
             $label = $parsed['step'] === 1 ? "Going to $job pickup" : "$job trip";
         }
     }
     if ($end > $cursor) {
-        $segments[] = ['cat' => $cat, 'label' => $label, 'from' => $cursor, 'to' => $end];
+        $segments[] = ['cat' => $cat, 'kind' => $kind, 'label' => $label, 'from' => $cursor, 'to' => $end];
     }
     foreach ($segments as &$segment) {
         $segment += ['km' => 0.0, 'moving_seconds' => 0, 'points' => 0];
@@ -109,17 +112,12 @@ function gpsReportSession(PDO $pdo, int $sessionId, ?int $now = null): ?array
         $previous = ['time' => $time, 'lat' => (float) $point['latitude'], 'lon' => (float) $point['longitude']];
     }
 
-    $totals = [];
-    foreach (['uber', 'apex', 'between'] as $code) {
-        $totals[$code] = ['seconds' => 0, 'km' => 0.0, 'moving_seconds' => 0, 'jobs' => 0];
-    }
+    $totals = gpsReportEmptyTotals();
     foreach ($segments as $segment) {
-        $totals[$segment['cat']]['seconds'] += $segment['to'] - $segment['from'];
-        $totals[$segment['cat']]['km'] += $segment['km'];
-        $totals[$segment['cat']]['moving_seconds'] += $segment['moving_seconds'];
-        if (preg_match('/^Going to/', $segment['label'])) {
-            $totals[$segment['cat']]['jobs']++;
-        }
+        $key = $segment['kind'] === 'between' ? 'between' : $segment['cat'] . '_' . $segment['kind'];
+        $totals[$key]['seconds'] += $segment['to'] - $segment['from'];
+        $totals[$key]['km'] += $segment['km'];
+        $totals[$key]['moving_seconds'] += $segment['moving_seconds'];
     }
 
     return [
@@ -129,89 +127,117 @@ function gpsReportSession(PDO $pdo, int $sessionId, ?int $now = null): ?array
         'open'     => $session['ended_at'] === null,
         'points'   => $totalPoints,
         'km'       => array_sum(array_column($totals, 'km')),
+        'seconds'  => $end - $start,
         'segments' => $segments,
         'totals'   => $totals,
     ];
 }
 
-/** Monday 00:00 of the week that contains the given date (Y-m-d), as a DateTime in the site time zone */
-function gpsReportMonday(?string $date): DateTime
+/** The groups the reports add up: going to a pickup and the trip, for each job, and between jobs */
+const GPS_REPORT_GROUPS = [
+    'uber_to_pickup' => 'Uber: going to pickup',
+    'uber_trip'      => 'Uber: pickup trip',
+    'apex_to_pickup' => 'Apex: going to pickup',
+    'apex_trip'      => 'Apex: pickup trip',
+    'between'        => 'Between jobs',
+];
+
+function gpsReportEmptyTotals(): array
+{
+    $totals = [];
+    foreach (array_keys(GPS_REPORT_GROUPS) as $key) {
+        $totals[$key] = ['seconds' => 0, 'km' => 0.0, 'moving_seconds' => 0];
+    }
+    return $totals;
+}
+
+/** Add the totals of one session to a running total */
+function gpsReportAddTotals(array &$sum, array $totals): void
+{
+    foreach ($totals as $key => $row) {
+        foreach ($row as $field => $value) {
+            $sum[$key][$field] += $value;
+        }
+    }
+}
+
+/** Midnight of a date (Y-m-d) in the site time zone; today when the date is missing or wrong */
+function gpsReportDay(?string $date): DateTime
 {
     $tz = new DateTimeZone(TIME_ZONE);
-    $day = DateTime::createFromFormat('!Y-m-d', (string) $date, $tz) ?: new DateTime('today', $tz);
-    if ($day->format('N') !== '1') {
-        $day->modify('last monday');
-    }
-    return $day;
+    return DateTime::createFromFormat('!Y-m-d', (string) $date, $tz) ?: new DateTime('today', $tz);
 }
 
 /**
- * A week (Monday to Sunday) put next to its income and fuel.
- * Income is the Uber total of the week entered in the Uber module and the cost of the bookings of the week that
- * Apex drives itself (no allocated driver). Fuel is worked out per km from the fuel logs of the last weeks.
- * Only the logged sessions have kilometres, so the income is for the whole week and the kilometres only for the
- * hours that were logged.
+ * Fuel used per km, from the fuel logs of the last weeks up to the end of the given day.
+ * ['rand' => cost per km, 'litres' => litres per km], or nulls when there is nothing to go on.
  */
-function gpsReportWeek(PDO $pdo, DateTime $monday): array
+function gpsReportFuelRates(PDO $pdo, DateTime $day): array
 {
-    $from = clone $monday;
-    $to = clone $monday;
-    $to->modify('+6 days')->setTime(23, 59, 59);
+    $to = (clone $day)->setTime(23, 59, 59);
+    $from = (clone $day)->modify('-' . GPS_REPORT_FUEL_WEEKS . ' weeks');
+    $stmt = $pdo->prepare(
+        "SELECT COALESCE(SUM(total_cost), 0) AS cost, COALESCE(SUM(trip_km), 0) AS km,
+                COALESCE(SUM(total_cost / NULLIF(fuel_price, 0)), 0) AS litres
+         FROM fuel_logs WHERE log_timestamp BETWEEN ? AND ?"
+    );
+    $stmt->execute([$from->getTimestamp(), $to->getTimestamp()]);
+    $row = $stmt->fetch();
+    if ((float) $row['km'] <= 0) {
+        return ['rand' => null, 'litres' => null];
+    }
+    return [
+        'rand'   => (float) $row['cost'] / (float) $row['km'],
+        'litres' => (float) $row['litres'] / (float) $row['km'],
+    ];
+}
 
+/** The sessions that started on a day, each worked out, with the day's totals */
+function gpsReportDayData(PDO $pdo, DateTime $day): array
+{
+    $from = (clone $day)->setTime(0, 0, 0);
+    $to = (clone $day)->setTime(23, 59, 59);
     $stmt = $pdo->prepare("SELECT id FROM gps_sessions WHERE started_at BETWEEN ? AND ? ORDER BY started_at");
     $stmt->execute([$from->format('Y-m-d H:i:s'), $to->format('Y-m-d H:i:s')]);
+    $totals = gpsReportEmptyTotals();
     $sessions = [];
-    $totals = [];
-    foreach (['uber', 'apex', 'between'] as $code) {
-        $totals[$code] = ['seconds' => 0, 'km' => 0.0, 'moving_seconds' => 0, 'jobs' => 0];
-    }
+    $seconds = 0;
     foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $id) {
         $report = gpsReportSession($pdo, (int) $id);
         $sessions[] = $report;
-        foreach ($report['totals'] as $code => $row) {
-            foreach ($row as $key => $value) {
-                $totals[$code][$key] += $value;
-            }
-        }
+        $seconds += $report['seconds'];
+        gpsReportAddTotals($totals, $report['totals']);
     }
-
-    $uberIncome = null;
-    $uberStmt = $pdo->prepare("SELECT total_income FROM uber_income WHERE week_start BETWEEN ? AND ? ORDER BY week_start DESC LIMIT 1");
-    $uberStmt->execute([$from->getTimestamp(), $to->getTimestamp()]);
-    $uberValue = $uberStmt->fetchColumn();
-    if ($uberValue !== false) {
-        $uberIncome = (float) $uberValue;
-    }
-
-    $apexStmt = $pdo->prepare(
-        "SELECT COUNT(*) AS n, COALESCE(SUM(cost), 0) AS income FROM bookings
-         WHERE trip_date BETWEEN ? AND ? AND (driver_id IS NULL OR driver_id = 0)"
-    );
-    $apexStmt->execute([$from->format('Y-m-d'), $to->format('Y-m-d')]);
-    $apex = $apexStmt->fetch();
-
-    // Fuel cost per km from the fuel logs of the last weeks up to the end of this one
-    $fuelFrom = clone $monday;
-    $fuelFrom->modify('-' . (GPS_REPORT_FUEL_WEEKS - 1) . ' weeks');
-    $fuelStmt = $pdo->prepare(
-        "SELECT COALESCE(SUM(total_cost), 0) AS cost, COALESCE(SUM(trip_km), 0) AS km FROM fuel_logs
-         WHERE log_timestamp BETWEEN ? AND ?"
-    );
-    $fuelStmt->execute([$fuelFrom->getTimestamp(), $to->getTimestamp()]);
-    $fuel = $fuelStmt->fetch();
-    $perKm = (float) $fuel['km'] > 0 ? (float) $fuel['cost'] / (float) $fuel['km'] : null;
-
-    $weekFuelStmt = $pdo->prepare("SELECT COALESCE(SUM(total_cost), 0) AS cost, COALESCE(SUM(trip_km), 0) AS km FROM fuel_logs WHERE log_timestamp BETWEEN ? AND ?");
-    $weekFuelStmt->execute([$from->getTimestamp(), $to->getTimestamp()]);
-    $weekFuel = $weekFuelStmt->fetch();
-
     return [
-        'from'        => $from,
-        'to'          => $to,
-        'sessions'    => $sessions,
-        'totals'      => $totals,
-        'income'      => ['uber' => $uberIncome, 'apex' => (float) $apex['income'], 'apex_bookings' => (int) $apex['n']],
-        'fuel_per_km' => $perKm,
-        'week_fuel'   => ['cost' => (float) $weekFuel['cost'], 'km' => (float) $weekFuel['km']],
+        'day'      => $day,
+        'sessions' => $sessions,
+        'totals'   => $totals,
+        'seconds'  => $seconds,
+        'km'       => array_sum(array_column($totals, 'km')),
     ];
+}
+
+/** Seven days from a Monday, each with its totals, for the week view */
+function gpsReportWeekData(PDO $pdo, DateTime $monday): array
+{
+    $days = [];
+    $sum = gpsReportEmptyTotals();
+    $seconds = 0;
+    for ($i = 0; $i < 7; $i++) {
+        $data = gpsReportDayData($pdo, (clone $monday)->modify("+$i days"));
+        $days[] = $data;
+        $seconds += $data['seconds'];
+        gpsReportAddTotals($sum, $data['totals']);
+    }
+    return ['days' => $days, 'totals' => $sum, 'seconds' => $seconds, 'km' => array_sum(array_column($sum, 'km'))];
+}
+
+/** Monday 00:00 of the week that contains the given day */
+function gpsReportMonday(DateTime $day): DateTime
+{
+    $monday = clone $day;
+    if ($monday->format('N') !== '1') {
+        $monday->modify('last monday');
+    }
+    return $monday;
 }

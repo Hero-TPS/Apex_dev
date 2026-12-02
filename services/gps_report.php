@@ -1,7 +1,8 @@
 <?php
 // services/gps_report.php
-// GPS Report: one logging session in detail, and a week compared with its income and fuel.
-// Read only. The figures come from includes/gps_report.php.
+// GPS Report: a day (or a week of days) from the GPS sessions. For each trip it shows the time, km and fuel
+// spent going to the pickup, on the pickup trip, and between jobs. Read only, income is not used.
+// The figures come from includes/gps_report.php.
 
 $page_title = 'GPS Report';
 $page_subtitle = 'GPS Report';
@@ -19,36 +20,71 @@ $breadcrumb = buildBreadcrumb([
     ['label' => 'GPS Report'],
 ]);
 
-// What was already uploaded by the phone is imported before reporting
+// Whatever the phone has uploaded is imported before reporting
 gpsImportOnDemand($pdo);
 
-$monday = gpsReportMonday($_GET['week'] ?? null);
-$sessionId = (int) ($_GET['session'] ?? 0);
-$week = null;
-$detail = null;
+$weekView = ($_GET['view'] ?? '') === 'week';
+$day = gpsReportDay($_GET['day'] ?? null);
+$data = null;
+$rates = ['rand' => null, 'litres' => null];
 $loadError = false;
 try {
-    $week = gpsReportWeek($pdo, $monday);
-    if ($sessionId > 0) {
-        $detail = gpsReportSession($pdo, $sessionId);
-    }
+    $rates = gpsReportFuelRates($pdo, $day);
+    $data = $weekView
+        ? gpsReportWeekData($pdo, gpsReportMonday($day))
+        : gpsReportDayData($pdo, $day);
 } catch (PDOException $e) {
     $loadError = true;
     logError('GPS', 'GPS Report could not be built', ['error' => $e->getMessage()]);
 }
 
-$prevWeek = (clone $monday)->modify('-1 week')->format('Y-m-d');
-$nextWeek = (clone $monday)->modify('+1 week')->format('Y-m-d');
 $self = BASE_URL . '/services/gps_report.php';
+$link = function (string $date, bool $week) use ($self): string {
+    return htmlspecialchars($self . '?day=' . $date . ($week ? '&view=week' : ''));
+};
+$step = $weekView ? '1 week' : '1 day';
+$prev = (clone $day)->modify("-$step")->format('Y-m-d');
+$next = (clone $day)->modify("+$step")->format('Y-m-d');
 
-$hours = function (int $seconds): string {
+$h = fn($value): string => htmlspecialchars((string) $value);
+$time = function (int $seconds): string {
     $minutes = (int) round($seconds / 60);
     return $minutes < 60 ? $minutes . ' min' : intdiv($minutes, 60) . ' h ' . str_pad((string) ($minutes % 60), 2, '0', STR_PAD_LEFT) . ' min';
 };
 $km = fn(float $value): string => number_format($value, 1) . ' km';
-$money = fn(float $value): string => 'R' . number_format($value, 2);
-$h = fn($value): string => htmlspecialchars((string) $value);
-$catName = ['uber' => 'Uber', 'apex' => 'Apex', 'between' => 'Between jobs'];
+$fuel = function (float $kmValue) use ($rates): string {
+    if ($rates['rand'] === null) {
+        return '—';
+    }
+    return 'R' . number_format($kmValue * $rates['rand'], 2) . ' · ' . number_format($kmValue * $rates['litres'], 1) . ' l';
+};
+
+/** The table of the five groups plus the total, used for a day and for a week */
+$summaryTable = function (array $totals, int $seconds, float $kmTotal) use ($h, $time, $km, $fuel): void {
+    ?>
+    <table class="bookings-table">
+        <thead><tr><th>What</th><th>Time</th><th>Moving</th><th>Distance</th><th>Fuel</th></tr></thead>
+        <tbody>
+        <?php foreach (GPS_REPORT_GROUPS as $key => $name): $t = $totals[$key]; ?>
+            <tr>
+                <td data-label="What"><strong><?= $h($name) ?></strong></td>
+                <td data-label="Time"><?= $time($t['seconds']) ?></td>
+                <td data-label="Moving"><?= $time($t['moving_seconds']) ?></td>
+                <td data-label="Distance"><?= $km($t['km']) ?></td>
+                <td data-label="Fuel"><?= $h($fuel($t['km'])) ?></td>
+            </tr>
+        <?php endforeach; ?>
+            <tr>
+                <td data-label="What"><strong>Whole day</strong></td>
+                <td data-label="Time"><?= $time($seconds) ?></td>
+                <td data-label="Moving"><?= $time(array_sum(array_column($totals, 'moving_seconds'))) ?></td>
+                <td data-label="Distance"><?= $km($kmTotal) ?></td>
+                <td data-label="Fuel"><?= $h($fuel($kmTotal)) ?></td>
+            </tr>
+        </tbody>
+    </table>
+    <?php
+};
 
 include ROOT_DIR . '/includes/header.php';
 ?>
@@ -61,143 +97,94 @@ include ROOT_DIR . '/includes/header.php';
             If that does not help, the reason is in Services → System Logs (category GPS).</div>
     <?php else: ?>
 
-        <?php if ($detail !== null): ?>
-            <p><a href="<?= $h($self . '?week=' . $monday->format('Y-m-d')) ?>">← Back to the week</a></p>
-            <h3>Session of <?= $h(substr($detail['session']['started_at'], 0, 16)) ?></h3>
-            <p>
-                <?= $h(substr($detail['session']['started_at'], 11, 5)) ?> to
-                <?= $detail['open'] ? 'now (still logging)' : $h(substr($detail['session']['ended_at'], 11, 5)) ?>
-                · <?= $hours($detail['end'] - $detail['start']) ?>
-                · <?= $km($detail['km']) ?>
-                · <?= (int) $detail['points'] ?> GPS points
-            </p>
-
-            <table class="bookings-table">
-                <thead><tr><th>What</th><th>Time</th><th>Distance</th><th>Moving</th><th>Share of km</th></tr></thead>
-                <tbody>
-                <?php foreach ($detail['totals'] as $code => $row): ?>
-                    <tr>
-                        <td data-label="What"><strong><?= $h($catName[$code]) ?></strong><?= $code !== 'between' ? ' (' . (int) $row['jobs'] . ' jobs)' : '' ?></td>
-                        <td data-label="Time"><?= $hours($row['seconds']) ?></td>
-                        <td data-label="Distance"><?= $km($row['km']) ?></td>
-                        <td data-label="Moving"><?= $hours($row['moving_seconds']) ?></td>
-                        <td data-label="Share of km"><?= $detail['km'] > 0 ? round($row['km'] / $detail['km'] * 100) . '%' : '—' ?></td>
-                    </tr>
-                <?php endforeach; ?>
-                </tbody>
-            </table>
-
-            <h3>Stretch by stretch</h3>
-            <table class="bookings-table">
-                <thead><tr><th>From</th><th>What</th><th>Length</th><th>Moving</th><th>Distance</th><th>Points</th></tr></thead>
-                <tbody>
-                <?php foreach ($detail['segments'] as $segment): ?>
-                    <tr>
-                        <td data-label="From"><?= date('H:i:s', $segment['from']) ?></td>
-                        <td data-label="What"><?= $h($segment['label']) ?></td>
-                        <td data-label="Length"><?= $hours($segment['to'] - $segment['from']) ?></td>
-                        <td data-label="Moving"><?= $hours($segment['moving_seconds']) ?></td>
-                        <td data-label="Distance"><?= $km($segment['km']) ?></td>
-                        <td data-label="Points"><?= (int) $segment['points'] ?></td>
-                    </tr>
-                <?php endforeach; ?>
-                </tbody>
-            </table>
-        <?php else: ?>
-
-            <p class="at-gps-weeknav">
-                <a href="<?= $h($self . '?week=' . $prevWeek) ?>">← Previous</a>
-                <strong><?= $h($week['from']->format('j M')) ?> – <?= $h($week['to']->format('j M Y')) ?></strong>
-                <a href="<?= $h($self . '?week=' . $nextWeek) ?>">Next →</a>
-            </p>
-
-            <?php
-            $perKm = $week['fuel_per_km'];
-            $totalSeconds = array_sum(array_column($week['totals'], 'seconds'));
-            $totalKm = array_sum(array_column($week['totals'], 'km'));
-            $rows = [
-                'uber'    => ['income' => $week['income']['uber']],
-                'apex'    => ['income' => $week['income']['apex']],
-                'between' => ['income' => null],
-            ];
-            ?>
-            <h3>Income and fuel</h3>
-            <table class="bookings-table">
-                <thead><tr><th>What</th><th>Time logged</th><th>Distance</th><th>Fuel (est.)</th><th>Income</th><th>Income less fuel</th><th>Per hour</th><th>Per km</th></tr></thead>
-                <tbody>
-                <?php foreach ($rows as $code => $row):
-                    $t = $week['totals'][$code];
-                    $fuel = $perKm !== null ? $t['km'] * $perKm : null;
-                    $income = $row['income'];
-                    $less = ($income !== null && $fuel !== null) ? $income - $fuel : null;
-                    ?>
-                    <tr>
-                        <td data-label="What"><strong><?= $h($catName[$code]) ?></strong></td>
-                        <td data-label="Time logged"><?= $hours($t['seconds']) ?></td>
-                        <td data-label="Distance"><?= $km($t['km']) ?></td>
-                        <td data-label="Fuel (est.)"><?= $fuel !== null ? $money($fuel) : '—' ?></td>
-                        <td data-label="Income"><?= $income !== null ? $money($income) : ($code === 'uber' ? 'not entered' : '—') ?></td>
-                        <td data-label="Income less fuel"><?= $less !== null ? $money($less) : '—' ?></td>
-                        <td data-label="Per hour"><?= ($less !== null && $t['seconds'] > 0) ? $money($less / ($t['seconds'] / 3600)) : '—' ?></td>
-                        <td data-label="Per km"><?= ($less !== null && $t['km'] > 0) ? $money($less / $t['km']) : '—' ?></td>
-                    </tr>
-                <?php endforeach; ?>
-                <?php
-                $allIncome = ($week['income']['uber'] ?? 0) + $week['income']['apex'];
-                $allFuel = $perKm !== null ? $totalKm * $perKm : null;
-                $allLess = $allFuel !== null ? $allIncome - $allFuel : null;
-                ?>
-                    <tr>
-                        <td data-label="What"><strong>All</strong></td>
-                        <td data-label="Time logged"><?= $hours($totalSeconds) ?></td>
-                        <td data-label="Distance"><?= $km($totalKm) ?></td>
-                        <td data-label="Fuel (est.)"><?= $allFuel !== null ? $money($allFuel) : '—' ?></td>
-                        <td data-label="Income"><?= $money($allIncome) ?></td>
-                        <td data-label="Income less fuel"><?= $allLess !== null ? $money($allLess) : '—' ?></td>
-                        <td data-label="Per hour"><?= ($allLess !== null && $totalSeconds > 0) ? $money($allLess / ($totalSeconds / 3600)) : '—' ?></td>
-                        <td data-label="Per km"><?= ($allLess !== null && $totalKm > 0) ? $money($allLess / $totalKm) : '—' ?></td>
-                    </tr>
-                </tbody>
-            </table>
-
-            <details class="at-update-section">
-                <summary>How these figures are worked out</summary>
-                <ul>
-                    <li>Time and distance come from the logged sessions of the week, cut by your button presses. Going to a pickup and the
-                        trip count for that job, everything else is between jobs.</li>
-                    <li>Uber income is the total of the week entered in the Uber module. Apex income is the cost of the week's bookings
-                        (<?= (int) $week['income']['apex_bookings'] ?>) that have no allocated driver.
-                        Both are for the whole week, the distance only for the hours that were logged.</li>
-                    <li>Fuel is the distance times the average fuel cost per km of the fuel logs of the last <?= GPS_REPORT_FUEL_WEEKS ?> weeks<?= $perKm !== null ? ' (' . $money($perKm) . ' per km)' : ' (no fuel logs, so no estimate)' ?>.
-                        Fuel logged in this week: <?= $money($week['week_fuel']['cost']) ?> for <?= $km($week['week_fuel']['km']) ?> on the fuel log.</li>
-                    <li>Between jobs has no income of its own. Its fuel is part of "All".</li>
-                    <li>GPS points with an accuracy worse than <?= GPS_REPORT_MAX_ACCURACY_M ?> m and jumps above <?= GPS_REPORT_MAX_SPEED_KMH ?> km/h are ignored.
-                        Moving is time between points that are at most <?= GPS_REPORT_MAX_GAP_SECONDS ?> s apart at <?= GPS_REPORT_MIN_MOVING_KMH ?> km/h or more.</li>
-                </ul>
-            </details>
-
-            <h3>Sessions of the week</h3>
-            <?php if (!$week['sessions']): ?>
-                <p class="at-update-empty">No sessions this week.</p>
+        <p class="at-gps-weeknav">
+            <a href="<?= $link($prev, $weekView) ?>">← Previous</a>
+            <strong>
+                <?php if ($weekView): $monday = gpsReportMonday($day); ?>
+                    Week of <?= $h($monday->format('j M Y')) ?>
+                <?php else: ?>
+                    <?= $h($day->format('D j M Y')) ?>
+                <?php endif; ?>
+            </strong>
+            <a href="<?= $link($next, $weekView) ?>">Next →</a>
+        </p>
+        <p>
+            <?php if ($weekView): ?>
+                <a href="<?= $link($day->format('Y-m-d'), false) ?>">Day view</a>
             <?php else: ?>
-                <table class="bookings-table">
-                    <thead><tr><th>Started</th><th>Length</th><th>Distance</th><th>Uber</th><th>Apex</th><th>Between</th><th></th></tr></thead>
-                    <tbody>
-                    <?php foreach ($week['sessions'] as $s): ?>
-                        <tr>
-                            <td data-label="Started"><?= $h(substr($s['session']['started_at'], 5, 11)) ?></td>
-                            <td data-label="Length"><?= $hours($s['end'] - $s['start']) ?><?= $s['open'] ? ' (running)' : '' ?></td>
-                            <td data-label="Distance"><?= $km($s['km']) ?></td>
-                            <td data-label="Uber"><?= $km($s['totals']['uber']['km']) ?></td>
-                            <td data-label="Apex"><?= $km($s['totals']['apex']['km']) ?></td>
-                            <td data-label="Between"><?= $km($s['totals']['between']['km']) ?></td>
-                            <td data-label=""><a href="<?= $h($self . '?week=' . $monday->format('Y-m-d') . '&session=' . (int) $s['session']['id']) ?>">Details</a></td>
-                        </tr>
-                    <?php endforeach; ?>
-                    </tbody>
-                </table>
+                <a href="<?= $link($day->format('Y-m-d'), true) ?>">Week view</a>
+            <?php endif; ?>
+            <?php if ($rates['rand'] === null): ?>
+                · No fuel logs found for the last <?= GPS_REPORT_FUEL_WEEKS ?> weeks, so no fuel is shown.
+            <?php endif; ?>
+        </p>
+
+        <?php if ($weekView): ?>
+            <h3>Week summary</h3>
+            <?php $summaryTable($data['totals'], $data['seconds'], $data['km']); ?>
+
+            <h3>Days</h3>
+            <table class="bookings-table">
+                <thead><tr><th>Day</th><th>Time logged</th><th>Distance</th><th>Fuel</th><th>To pickup</th><th>Pickup trips</th><th>Between jobs</th></tr></thead>
+                <tbody>
+                <?php foreach ($data['days'] as $d): $t = $d['totals']; ?>
+                    <tr>
+                        <td data-label="Day"><a href="<?= $link($d['day']->format('Y-m-d'), false) ?>"><?= $h($d['day']->format('D j M')) ?></a></td>
+                        <td data-label="Time logged"><?= $d['sessions'] ? $time($d['seconds']) : '—' ?></td>
+                        <td data-label="Distance"><?= $d['sessions'] ? $km($d['km']) : '—' ?></td>
+                        <td data-label="Fuel"><?= $d['sessions'] ? $h($fuel($d['km'])) : '—' ?></td>
+                        <td data-label="To pickup"><?= $km($t['uber_to_pickup']['km'] + $t['apex_to_pickup']['km']) ?></td>
+                        <td data-label="Pickup trips"><?= $km($t['uber_trip']['km'] + $t['apex_trip']['km']) ?></td>
+                        <td data-label="Between jobs"><?= $km($t['between']['km']) ?></td>
+                    </tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table>
+
+        <?php else: ?>
+            <?php if (!$data['sessions']): ?>
+                <p class="at-update-empty">No logging session started on this day.</p>
+            <?php else: ?>
+                <h3>Day summary</h3>
+                <?php $summaryTable($data['totals'], $data['seconds'], $data['km']); ?>
+
+                <?php foreach ($data['sessions'] as $s): ?>
+                    <h3>Session <?= $h(substr($s['session']['started_at'], 11, 5)) ?> to
+                        <?= $s['open'] ? 'now (still logging)' : $h(substr($s['session']['ended_at'], 11, 5)) ?></h3>
+                    <p><?= $time($s['seconds']) ?> · <?= $km($s['km']) ?> · <?= (int) $s['points'] ?> GPS points</p>
+                    <table class="bookings-table">
+                        <thead><tr><th>From</th><th>What</th><th>Time</th><th>Moving</th><th>Distance</th><th>Fuel</th></tr></thead>
+                        <tbody>
+                        <?php foreach ($s['segments'] as $seg): if ($seg['to'] - $seg['from'] < 1) { continue; } ?>
+                            <tr>
+                                <td data-label="From"><?= date('H:i', $seg['from']) ?></td>
+                                <td data-label="What"><?= $h($seg['label']) ?></td>
+                                <td data-label="Time"><?= $time($seg['to'] - $seg['from']) ?></td>
+                                <td data-label="Moving"><?= $time($seg['moving_seconds']) ?></td>
+                                <td data-label="Distance"><?= $km($seg['km']) ?></td>
+                                <td data-label="Fuel"><?= $h($fuel($seg['km'])) ?></td>
+                            </tr>
+                        <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                <?php endforeach; ?>
             <?php endif; ?>
         <?php endif; ?>
+
+        <details class="at-update-section">
+            <summary>How these figures are worked out</summary>
+            <ul>
+                <li>A session is cut into stretches by your button presses. Going to pickup runs from "Go to pickup" until "Pickup",
+                    the pickup trip from "Pickup" until "Drop off", and everything else is between jobs.</li>
+                <li>Distance is added up from the GPS points of each stretch. Points with an accuracy worse than
+                    <?= GPS_REPORT_MAX_ACCURACY_M ?> m and jumps above <?= GPS_REPORT_MAX_SPEED_KMH ?> km/h are ignored.</li>
+                <li>Moving is the time between points that are at most <?= GPS_REPORT_MAX_GAP_SECONDS ?> s apart at
+                    <?= GPS_REPORT_MIN_MOVING_KMH ?> km/h or more. Time minus moving is time standing still.</li>
+                <li>Fuel is the distance times your average use of the fuel logs of the last <?= GPS_REPORT_FUEL_WEEKS ?> weeks<?php
+                    if ($rates['rand'] !== null): ?> (R<?= number_format($rates['rand'], 2) ?> and <?= number_format($rates['litres'] * 100, 1) ?> l per 100 km)<?php endif; ?>.
+                    It is an estimate, not a reading.</li>
+            </ul>
+        </details>
     <?php endif; ?>
 </div>
 
