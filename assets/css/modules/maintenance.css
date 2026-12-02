@@ -315,6 +315,25 @@
         font-size: 22px;
         font-weight: 700;
         line-height: 1.2;
+        min-width: 0;
+        overflow-wrap: anywhere;
+        touch-action: manipulation;
+        -webkit-tap-highlight-color: transparent;
+    }
+
+    /* A button left alone on its row (the third job button, Undo) runs the full width */
+    .at-gps-btn:last-child:nth-child(odd) {
+        grid-column: 1 / -1;
+    }
+
+    /* No hover lift on a touch screen: it stays stuck after a tap */
+    .at-gps-btn:hover {
+        transform: none;
+        box-shadow: none;
+    }
+
+    .at-gps-btn:active {
+        filter: brightness(0.85);
     }
 }
 
