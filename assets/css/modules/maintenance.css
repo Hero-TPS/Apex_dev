@@ -461,3 +461,12 @@
     width: auto;
     margin-right: 6px;
 }
+
+/* GPS Report (services/gps_report.php): week selector */
+.at-gps-weeknav {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    margin: 10px 0;
+}
