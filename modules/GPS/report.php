@@ -80,7 +80,7 @@ $next = (clone $day)->modify("+$step")->format('Y-m-d');
 $h = fn($value): string => htmlspecialchars((string) $value);
 $time = function (int $seconds): string {
     $minutes = (int) round($seconds / 60);
-    return $minutes < 60 ? $minutes . ' min' : intdiv($minutes, 60) . ' h ' . str_pad((string) ($minutes % 60), 2, '0', STR_PAD_LEFT) . ' min';
+    return $minutes < 60 ? $minutes . ' min' : intdiv($minutes, 60) . ' h ' . str_pad((string) ($minutes % 60), 2, '0', STR_PAD_LEFT);
 };
 $km = fn(float $value): string => number_format($value, 1) . ' km';
 $fuel = function (float $kmValue) use ($rates): string {
@@ -90,31 +90,29 @@ $fuel = function (float $kmValue) use ($rates): string {
     return 'R' . number_format($kmValue * $rates['rand'], 2) . ' · ' . number_format($kmValue * $rates['litres'], 1) . ' l';
 };
 
-/** The table of the five groups plus the total, used for a day and for a week */
-$summaryTable = function (array $totals, int $seconds, float $kmTotal) use ($h, $time, $km, $fuel): void {
+/** One compact row: coloured edge, name with a small line under it, and the figures on the right */
+$row = function (string $class, string $name, string $small, string $main, string $second) use ($h): void {
     ?>
-    <table class="bookings-table">
-        <thead><tr><th>What</th><th>Time</th><th>Moving</th><th>Distance</th><th>Fuel</th></tr></thead>
-        <tbody>
-        <?php foreach (GPS_REPORT_GROUPS as $key => $name): $t = $totals[$key]; ?>
-            <tr>
-                <td data-label="What"><strong><?= $h($name) ?></strong></td>
-                <td data-label="Time"><?= $time($t['seconds']) ?></td>
-                <td data-label="Moving"><?= $time($t['moving_seconds']) ?></td>
-                <td data-label="Distance"><?= $km($t['km']) ?></td>
-                <td data-label="Fuel"><?= $h($fuel($t['km'])) ?></td>
-            </tr>
-        <?php endforeach; ?>
-            <tr>
-                <td data-label="What"><strong>Whole day</strong></td>
-                <td data-label="Time"><?= $time($seconds) ?></td>
-                <td data-label="Moving"><?= $time(array_sum(array_column($totals, 'moving_seconds'))) ?></td>
-                <td data-label="Distance"><?= $km($kmTotal) ?></td>
-                <td data-label="Fuel"><?= $h($fuel($kmTotal)) ?></td>
-            </tr>
-        </tbody>
-    </table>
+    <div class="at-gps-row <?= $h($class) ?>">
+        <div class="at-gps-row-name"><?= $h($name) ?><?= $small !== '' ? '<small>' . $h($small) . '</small>' : '' ?></div>
+        <div class="at-gps-row-nums"><b><?= $h($main) ?></b><?= $second !== '' ? '<br>' . $h($second) : '' ?></div>
+    </div>
     <?php
+};
+
+/** The five groups plus the total, used for a day and for a week */
+$summaryCard = function (array $totals, int $seconds, float $kmTotal, string $totalName) use ($row, $time, $km, $fuel): void {
+    $classes = ['uber_to_pickup' => 'at-gps-uber-row', 'uber_trip' => 'at-gps-uber-row', 'apex_to_pickup' => 'at-gps-apex-row',
+        'apex_trip' => 'at-gps-apex-row', 'between' => 'at-gps-between-row'];
+    echo '<div class="at-gps-card">';
+    foreach (GPS_REPORT_GROUPS as $key => $name) {
+        $t = $totals[$key];
+        $row($classes[$key], str_replace(': ', ' ', $name), 'moving ' . $time($t['moving_seconds']),
+            $time($t['seconds']) . ' · ' . $km($t['km']), $fuel($t['km']));
+    }
+    $row('at-gps-total-row', $totalName, 'moving ' . $time(array_sum(array_column($totals, 'moving_seconds'))),
+        $time($seconds) . ' · ' . $km($kmTotal), $fuel($kmTotal));
+    echo '</div>';
 };
 
 include ROOT_DIR . '/includes/header.php';
@@ -152,52 +150,42 @@ include ROOT_DIR . '/includes/header.php';
 
         <?php if ($weekView): ?>
             <h3>Week summary</h3>
-            <?php $summaryTable($data['totals'], $data['seconds'], $data['km']); ?>
+            <?php $summaryCard($data['totals'], $data['seconds'], $data['km'], 'Whole week'); ?>
 
             <h3>Days</h3>
-            <table class="bookings-table">
-                <thead><tr><th>Day</th><th>Time logged</th><th>Distance</th><th>Fuel</th><th>To pickup</th><th>Pickup trips</th><th>Between jobs</th></tr></thead>
-                <tbody>
-                <?php foreach ($data['days'] as $d): $t = $d['totals']; ?>
-                    <tr>
-                        <td data-label="Day"><a href="<?= $link($d['day']->format('Y-m-d'), false) ?>"><?= $h($d['day']->format('D j M')) ?></a></td>
-                        <td data-label="Time logged"><?= $d['sessions'] ? $time($d['seconds']) : '—' ?></td>
-                        <td data-label="Distance"><?= $d['sessions'] ? $km($d['km']) : '—' ?></td>
-                        <td data-label="Fuel"><?= $d['sessions'] ? $h($fuel($d['km'])) : '—' ?></td>
-                        <td data-label="To pickup"><?= $km($t['uber_to_pickup']['km'] + $t['apex_to_pickup']['km']) ?></td>
-                        <td data-label="Pickup trips"><?= $km($t['uber_trip']['km'] + $t['apex_trip']['km']) ?></td>
-                        <td data-label="Between jobs"><?= $km($t['between']['km']) ?></td>
-                    </tr>
+            <div class="at-gps-card">
+                <?php foreach ($data['days'] as $d):
+                    $t = $d['totals'];
+                    ?>
+                    <a class="at-gps-row at-gps-day-row" href="<?= $link($d['day']->format('Y-m-d'), false) ?>">
+                        <div class="at-gps-row-name"><?= $h($d['day']->format('D j M')) ?><?php if ($d['sessions']): ?>
+                            <small>to pickup <?= $km($t['uber_to_pickup']['km'] + $t['apex_to_pickup']['km']) ?> · trips <?= $km($t['uber_trip']['km'] + $t['apex_trip']['km']) ?> · between <?= $km($t['between']['km']) ?></small><?php endif; ?></div>
+                        <div class="at-gps-row-nums"><?php if ($d['sessions']): ?><b><?= $h($time($d['seconds'])) ?> · <?= $h($km($d['km'])) ?></b><br><?= $h($fuel($d['km'])) ?><?php else: ?><b>—</b><?php endif; ?></div>
+                    </a>
                 <?php endforeach; ?>
-                </tbody>
-            </table>
+            </div>
 
         <?php else: ?>
             <?php if (!$data['sessions']): ?>
                 <p class="at-update-empty">No logging session started on this day.</p>
             <?php else: ?>
                 <h3>Day summary</h3>
-                <?php $summaryTable($data['totals'], $data['seconds'], $data['km']); ?>
+                <?php $summaryCard($data['totals'], $data['seconds'], $data['km'], 'Whole day'); ?>
 
                 <?php foreach ($data['sessions'] as $s): ?>
                     <h3>Session <?= $h(substr($s['session']['started_at'], 11, 5)) ?> to
                         <?= $s['open'] ? 'now (still logging)' : $h(substr($s['session']['ended_at'], 11, 5)) ?></h3>
                     <p><?= $time($s['seconds']) ?> · <?= $km($s['km']) ?> · <?= (int) $s['points'] ?> GPS points</p>
-                    <table class="bookings-table">
-                        <thead><tr><th>From</th><th>What</th><th>Time</th><th>Moving</th><th>Distance</th><th>Fuel</th></tr></thead>
-                        <tbody>
-                        <?php foreach ($s['segments'] as $seg): if ($seg['to'] - $seg['from'] < 1) { continue; } ?>
-                            <tr>
-                                <td data-label="From"><?= date('H:i', $seg['from']) ?></td>
-                                <td data-label="What"><?= $h($seg['label']) ?></td>
-                                <td data-label="Time"><?= $time($seg['to'] - $seg['from']) ?></td>
-                                <td data-label="Moving"><?= $time($seg['moving_seconds']) ?></td>
-                                <td data-label="Distance"><?= $km($seg['km']) ?></td>
-                                <td data-label="Fuel"><?= $h($fuel($seg['km'])) ?></td>
-                            </tr>
+                    <div class="at-gps-card at-gps-timeline">
+                        <?php foreach ($s['segments'] as $seg): if ($seg['to'] - $seg['from'] < 1) { continue; }
+                            $class = $seg['kind'] === 'between' ? 'at-gps-between-row' : ($seg['cat'] === 'uber' ? 'at-gps-uber-row' : 'at-gps-apex-row'); ?>
+                            <div class="at-gps-row <?= $class ?>">
+                                <span class="at-gps-row-time"><?= date('H:i', $seg['from']) ?></span>
+                                <div class="at-gps-row-name"><?= $h($seg['label']) ?></div>
+                                <div class="at-gps-row-nums"><?= $h($time($seg['to'] - $seg['from'])) ?> · <?= $h($km($seg['km'])) ?><br><?= $h($fuel($seg['km'])) ?></div>
+                            </div>
                         <?php endforeach; ?>
-                        </tbody>
-                    </table>
+                    </div>
                 <?php endforeach; ?>
             <?php endif; ?>
         <?php endif; ?>
