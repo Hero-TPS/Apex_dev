@@ -107,6 +107,7 @@ include ROOT_DIR . '/includes/header.php';
                 var swUrl = '<?= BASE_URL ?>/gps-sw.js';
                 var logUrl = '<?= BASE_URL ?>/modules/GPS/';
                 var iconUrl = '<?= BASE_URL ?>/assets/android-chrome-192x192.png';
+                var badgeBase = '<?= BASE_URL ?>/assets/gps-badge-';
                 var lastNotice;
                 // Anything but the live site is marked, so a dev notice cannot be mistaken for a live one
                 var noticePrefix = <?= json_encode((defined('APP_ENV') && APP_ENV === 'production') ? '' : 'DEV · ') ?>;
@@ -124,6 +125,14 @@ include ROOT_DIR . '/includes/header.php';
                     return '🟠 BETWEEN JOBS';
                 }
 
+                /** Small status bar icon: outline circle going to a pickup, solid circle passenger on board */
+                function noticeBadge(stage) {
+                    if (stage.code === 'loaded' || stage.code === 'to_pickup') {
+                        return badgeBase + stage.job.toLowerCase() + (stage.code === 'loaded' ? '-on' : '-go') + '.png';
+                    }
+                    return badgeBase + 'between.png';
+                }
+
                 function updateNotice() {
                     if (!('serviceWorker' in navigator) || !window.Notification || Notification.permission !== 'granted') return;
                     var text = noticeText();
@@ -139,7 +148,7 @@ include ROOT_DIR . '/includes/header.php';
                         }
                         return registration.showNotification(text, {
                             tag: 'gps-state', silent: true, requireInteraction: true, renotify: false,
-                            icon: iconUrl, data: { url: logUrl }
+                            icon: iconUrl, badge: noticeBadge(state.stage), data: { url: logUrl }
                         });
                     }).catch(function (error) {
                         lastNotice = undefined;
