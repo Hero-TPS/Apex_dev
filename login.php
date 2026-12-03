@@ -60,6 +60,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <title>Staff Login — <?= htmlspecialchars(BUSINESS_NAME) ?></title>
     <link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/styles.css">
     <link rel="icon" href="<?= BASE_URL ?>/assets/favicon.ico" sizes="any">
+    <link rel="apple-touch-icon" href="<?= BASE_URL ?>/assets/apple-touch-icon.png">
+    <?php include ROOT_DIR . '/includes/app_manifest.php'; ?>
 </head>
 <body>
 <div class="at-login-card">
