@@ -108,10 +108,16 @@ include ROOT_DIR . '/includes/header.php';
                 var logUrl = '<?= BASE_URL ?>/modules/GPS/';
                 var iconUrl = '<?= BASE_URL ?>/assets/android-chrome-192x192.png';
                 var lastNotice;
+                // Anything but the live site is marked, so a dev notice cannot be mistaken for a live one
+                var noticePrefix = <?= json_encode((defined('APP_ENV') && APP_ENV === 'production') ? '' : 'DEV · ') ?>;
 
                 function noticeText() {
                     if (!(state.session && state.session.open)) return null;
                     var stage = state.stage;
+                    return noticePrefix + noticeLine(stage);
+                }
+
+                function noticeLine(stage) {
                     var dot = stage.job === 'Uber' ? '⚫' : (stage.job === 'Apex' ? '🔵' : '🟠');
                     if (stage.code === 'loaded') return dot + ' ' + stage.job.toUpperCase() + ' · PASSENGER ON BOARD';
                     if (stage.code === 'to_pickup') return dot + ' ' + stage.job.toUpperCase() + ' · GOING TO PICKUP';
