@@ -102,6 +102,52 @@ include ROOT_DIR . '/includes/header.php';
                 var UPLOAD_LATE_SECONDS = 25 * 60;
                 var editingId = null;
 
+                // State notification: one line with the action in progress, replaced on every change (gps-sw.js).
+                // Only shown when Android notifications are allowed; the page works the same without it.
+                var swUrl = '<?= BASE_URL ?>/gps-sw.js';
+                var logUrl = '<?= BASE_URL ?>/modules/GPS/';
+                var iconUrl = '<?= BASE_URL ?>/assets/android-chrome-192x192.png';
+                var lastNotice;
+
+                function noticeText() {
+                    if (!(state.session && state.session.open)) return null;
+                    var stage = state.stage;
+                    var dot = stage.job === 'Uber' ? '⚫' : (stage.job === 'Apex' ? '🔵' : '🟠');
+                    if (stage.code === 'loaded') return dot + ' ' + stage.job.toUpperCase() + ' · PASSENGER ON BOARD';
+                    if (stage.code === 'to_pickup') return dot + ' ' + stage.job.toUpperCase() + ' · GOING TO PICKUP';
+                    return '🟠 BETWEEN JOBS';
+                }
+
+                function updateNotice() {
+                    if (!('serviceWorker' in navigator) || !window.Notification || Notification.permission !== 'granted') return;
+                    var text = noticeText();
+                    if (text === lastNotice) return;
+                    lastNotice = text;
+                    navigator.serviceWorker.register(swUrl).then(function () {
+                        return navigator.serviceWorker.ready;
+                    }).then(function (registration) {
+                        if (text === null) {
+                            return registration.getNotifications({ tag: 'gps-state' }).then(function (list) {
+                                list.forEach(function (n) { n.close(); });
+                            });
+                        }
+                        return registration.showNotification(text, {
+                            tag: 'gps-state', silent: true, requireInteraction: true, renotify: false,
+                            icon: iconUrl, data: { url: logUrl }
+                        });
+                    }).catch(function (error) {
+                        lastNotice = undefined;
+                        if (window.logJsError) window.logJsError('warning', 'GPS state notification failed', { error: String(error) });
+                    });
+                }
+
+                /** Ask for notification permission on the first button press (needs a tap), then show the notice */
+                function askNoticePermission() {
+                    if (window.Notification && Notification.permission === 'default') {
+                        Notification.requestPermission().then(updateNotice);
+                    }
+                }
+
                 function pad(n) { return (n < 10 ? '0' : '') + n; }
 
                 /** "2026-11-26 14:05:09" -> "14:05:09" */
@@ -171,6 +217,7 @@ include ROOT_DIR . '/includes/header.php';
 
                     renderEvents();
                     renderRecent();
+                    updateNotice();
                 }
 
                 /** Compact list of notices, newest first, the same on every screen size */
@@ -323,6 +370,7 @@ include ROOT_DIR . '/includes/header.php';
 
                 $('[data-press]').on('click', function () {
                     var type = $(this).data('press');
+                    askNoticePermission();
                     if (type === 'start' && !confirm('Is GPSLogger running?')) return;
                     if (type === 'end' && !confirmEnd()) return;
                     send('press', { type: type });
