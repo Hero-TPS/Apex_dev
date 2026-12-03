@@ -1,12 +1,12 @@
 <?php
 // includes/gps_session.php
-// GPS logging sessions: the button presses made on services/gps_sessions.php while driving is being monitored.
+// GPS logging sessions: the button presses made on modules/GPS/index.php while driving is being monitored.
 // A session runs from "Start logging" to "End logging". Each press is stored as an event with the server time.
 // A job has three steps, in this order: go to pickup, pickup, drop off. Each job is for Uber or for Apex.
 // When a button is skipped or another job is started, the missing steps are filled in as "auto" events at the same
 // moment as the press that caused them, so every job in the report has a start, a pickup and a drop off.
 // Nothing here reads or changes other modules. The GPS points stay in gps_log and are matched by time later.
-// Used by: services/gps_sessions.php, services/api/gps_sessions.php, includes/header.php (banner)
+// Used by: modules/GPS/index.php, modules/GPS/api/index.php, includes/header.php (banner)
 // gpsSessionState() also needs includes/gps_import.php for the time of the last upload.
 
 /** Seconds within which the same button pressed again is taken as an accidental double tap */

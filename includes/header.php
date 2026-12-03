@@ -44,7 +44,7 @@
         }
         ?>
         <?php if ($gpsBannerSince !== null): ?>
-            <a class="at-gps-banner" href="<?= BASE_URL ?>/services/gps_sessions.php">📍 Logging today since <?= htmlspecialchars($gpsBannerSince) ?> · open GPS Log</a>
+            <a class="at-gps-banner" href="<?= BASE_URL ?>/modules/GPS/">📍 Logging today since <?= htmlspecialchars($gpsBannerSince) ?> · open GPS Log</a>
         <?php endif; ?>
 
         <main class="content">

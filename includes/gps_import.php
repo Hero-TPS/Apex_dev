@@ -21,7 +21,7 @@
  * 0.0 even while driving, so that value means "unknown", not "stopped".
  *
  * Needs migrations 20261121_1800_gps_log.sql, 20261123_1600_gps_log_import.sql and 20261125_2200_gps_import_files.sql.
- * Used by: services/gps_import.php, services/api/gps_import.php
+ * Used by: modules/GPS/report.php (upload status), modules/GPS/index.php, modules/GPS/api/index.php
  */
 
 /** The folder the phone uploads into. Its .htaccess keeps the files from being served over the web. */

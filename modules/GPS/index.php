@@ -1,18 +1,17 @@
 <?php
-// services/gps_sessions.php
+// modules/GPS/index.php
 
 $page_title = 'GPS Log';
 $page_subtitle = 'GPS Log';
 $show_breadcrumb = true;
 $hide_gps_banner = true;
 
-require_once __DIR__ . '/../config.php';
+require_once __DIR__ . '/../../config.php';
 require_once ROOT_DIR . '/includes/auth.php';
 require_once ROOT_DIR . '/includes/helpers.php';
 require_once ROOT_DIR . '/includes/gps_import.php';
 require_once ROOT_DIR . '/includes/gps_session.php';
 $breadcrumb = buildBreadcrumb([
-    ['label' => 'Services'],
     ['label' => 'GPS Log'],
 ]);
 
@@ -96,7 +95,7 @@ include ROOT_DIR . '/includes/header.php';
         <script>
             $(document).ready(function () {
                 var csrf = <?= json_encode($csrf) ?>;
-                var apiUrl = '<?= BASE_URL ?>/services/api/gps_sessions.php';
+                var apiUrl = '<?= BASE_URL ?>/modules/GPS/api/';
                 var state = <?= json_encode($state, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
                 var busy = false;
                 // Two missed uploads at GPSLogger's 10 minute interval, with a little slack

@@ -1,9 +1,9 @@
 <?php
-// services/api/gps_sessions.php
-// JSON API for services/gps_sessions.php (GPS Log buttons). POST only, login and CSRF token required.
+// modules/GPS/api/index.php
+// JSON API for modules/GPS/index.php (GPS Log buttons). POST only, login and CSRF token required.
 // Every action answers with the full page state, so the page draws itself from one code path.
 // Actions: state, press (type), undo, location (event_id, lat, lon, acc), edit_time (event_id, time), delete (event_id).
-require_once __DIR__ . '/../../config.php';
+require_once __DIR__ . '/../../../config.php';
 require_once ROOT_DIR . '/includes/auth_api.php';
 require_once ROOT_DIR . '/includes/helpers.php';
 require_once ROOT_DIR . '/includes/gps_import.php';

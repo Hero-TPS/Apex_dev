@@ -5,7 +5,7 @@
 // A session is cut into stretches by its button presses: going to a pickup and the trip with the passenger
 // count for that job (Uber or Apex), everything else is "between jobs" (slack time and driving after a drop off).
 // Distance is worked out from the GPS points of gps_log inside each stretch.
-// Used by: services/gps_report.php. Needs includes/gps_session.php for the event labels.
+// Used by: modules/GPS/report.php. Needs includes/gps_session.php for the event labels.
 
 /** Points with a worse accuracy than this many metres are ignored for distance */
 const GPS_REPORT_MAX_ACCURACY_M = 100;

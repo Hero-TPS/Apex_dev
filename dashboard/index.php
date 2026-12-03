@@ -105,6 +105,15 @@ include ROOT_DIR . '/includes/header.php';
         </div>
     </div>
 
+    <!-- GPS -->
+    <div class="menu-section">
+        <h3 class="menu-toggle" data-target="gps-section">📍 GPS</h3>
+        <div id="gps-section" class="menu-content">
+            <a href="<?= BASE_URL ?>/modules/GPS/" class="dashboard-button db-maintenance">GPS Log</a>
+            <a href="<?= BASE_URL ?>/modules/GPS/report.php" class="dashboard-button db-maintenance">GPS Report</a>
+        </div>
+    </div>
+
     <!-- Services -->
     <div class="menu-section">
         <h3 class="menu-toggle" data-target="services-section">⚙️ Services</h3>
@@ -114,9 +123,6 @@ include ROOT_DIR . '/includes/header.php';
             <a href="<?= BASE_URL ?>/services/cleanup.php" class="dashboard-button db-maintenance">Cleanup Tools</a>
             <a href="<?= BASE_URL ?>/services/drivers.php" class="dashboard-button db-maintenance">Drivers</a>
             <a href="<?= BASE_URL ?>/services/logs.php" class="dashboard-button db-maintenance">System Logs</a>
-            <a href="<?= BASE_URL ?>/services/gps_sessions.php" class="dashboard-button db-maintenance">GPS Log</a>
-            <a href="<?= BASE_URL ?>/services/gps_report.php" class="dashboard-button db-maintenance">GPS Report</a>
-            <a href="<?= BASE_URL ?>/services/gps_import.php" class="dashboard-button db-maintenance">GPS Import</a>
             <a href="<?= BASE_URL ?>/services/updates.php" class="dashboard-button db-maintenance">Database Updates<?= $pendingUpdates > 0 ? ' (' . $pendingUpdates . ')' : '' ?></a>
             <a href="<?= BASE_URL ?>/modules/WhatsApp/" class="dashboard-button db-maintenance">WhatsApp Messages</a>
         </div>

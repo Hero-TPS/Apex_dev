@@ -1,5 +1,5 @@
 <?php
-// services/gps_report.php
+// modules/GPS/report.php
 // GPS Report: a day (or a week of days) from the GPS sessions. For each trip it shows the time, km and fuel
 // spent going to the pickup, on the pickup trip, and between jobs. Read only, income is not used.
 // The figures come from includes/gps_report.php.
@@ -9,19 +9,37 @@ $page_subtitle = 'GPS Report';
 $show_breadcrumb = true;
 $hide_gps_banner = true;
 
-require_once __DIR__ . '/../config.php';
+require_once __DIR__ . '/../../config.php';
 require_once ROOT_DIR . '/includes/auth.php';
 require_once ROOT_DIR . '/includes/helpers.php';
 require_once ROOT_DIR . '/includes/gps_import.php';
 require_once ROOT_DIR . '/includes/gps_session.php';
 require_once ROOT_DIR . '/includes/gps_report.php';
 $breadcrumb = buildBreadcrumb([
-    ['label' => 'Services'],
+    ['label' => 'GPS', 'url' => BASE_URL . '/modules/GPS/'],
     ['label' => 'GPS Report'],
 ]);
 
 // Whatever the phone has uploaded is imported before reporting
-gpsImportOnDemand($pdo);
+$import = gpsImportOnDemand($pdo);
+$importFailed = ($import === null);
+
+/** "5 min ago", "2 h 10 min ago", "3 days ago" */
+function gpsImportAge(int $timestamp): string
+{
+    $seconds = max(0, time() - $timestamp);
+    if ($seconds < 60) {
+        return 'just now';
+    }
+    if ($seconds < 3600) {
+        return floor($seconds / 60) . ' min ago';
+    }
+    if ($seconds < 86400) {
+        return floor($seconds / 3600) . ' h ' . floor(($seconds % 3600) / 60) . ' min ago';
+    }
+    $days = (int) floor($seconds / 86400);
+    return $days . ($days === 1 ? ' day ago' : ' days ago');
+}
 
 $weekView = ($_GET['view'] ?? '') === 'week';
 $day = gpsReportDay($_GET['day'] ?? null);
@@ -38,7 +56,20 @@ try {
     logError('GPS', 'GPS Report could not be built', ['error' => $e->getMessage()]);
 }
 
-$self = BASE_URL . '/services/gps_report.php';
+// Upload status: what GPSLogger has put in the inbox and what is in the log
+$scan = gpsImportScan();
+$inboxExists = is_dir(gpsImportInboxDir());
+$importState = [];
+$logStats = null;
+try {
+    $importState = gpsImportState($pdo);
+    $logStats = $pdo->query("SELECT COUNT(*) AS points, MIN(recorded_at) AS first_at, MAX(recorded_at) AS last_at FROM gps_log")->fetch();
+} catch (PDOException $e) {
+    logError('GPS', 'GPS Report could not read the upload status', ['error' => $e->getMessage()]);
+}
+$keepDays = max(0, (int) getSystemVariable($pdo, 'gps_inbox_keep_days'));
+
+$self = BASE_URL . '/modules/GPS/report.php';
 $link = function (string $date, bool $week) use ($self): string {
     return htmlspecialchars($self . '?day=' . $date . ($week ? '&view=week' : ''));
 };
@@ -170,6 +201,63 @@ include ROOT_DIR . '/includes/header.php';
                 <?php endforeach; ?>
             <?php endif; ?>
         <?php endif; ?>
+
+        <details class="at-update-section">
+            <summary>Upload status<?= $importFailed ? ' ⚠️' : '' ?></summary>
+            <?php if ($importFailed): ?>
+                <div class="error-message">The GPS import could not run. Run the pending updates in Services → Database Updates.
+                    If that does not help, the reason is in Services → System Logs (category GPS).</div>
+            <?php endif; ?>
+            <p>GPSLogger uploads its CSV files to the <code>gps_inbox</code> folder by FTP. New points are imported
+                whenever a GPS page is opened.</p>
+            <?php if ($logStats !== null && (int) $logStats['points'] > 0): ?>
+                <p>Points in the log: <strong><?= number_format((int) $logStats['points']) ?></strong>
+                    · from <strong><?= $h(date('Y-m-d H:i', (int) $logStats['first_at'])) ?></strong>
+                    · latest <strong><?= $h(date('Y-m-d H:i', (int) $logStats['last_at'])) ?></strong>
+                    (<?= $h(gpsImportAge((int) $logStats['last_at'])) ?>)</p>
+            <?php else: ?>
+                <p>No points in the log yet.</p>
+            <?php endif; ?>
+            <?php if (!$inboxExists): ?>
+                <div class="error-message">The <code>gps_inbox</code> folder is missing on this server. Deploy the folder from the repo
+                    (it holds the <code>.htaccess</code> that keeps the files private).</div>
+            <?php elseif (empty($scan['csv'])): ?>
+                <p>No CSV files in the inbox. Imported files are deleted after
+                    <?= $keepDays > 0 ? $keepDays . ' day(s)' : 'never (kept forever)' ?>.</p>
+            <?php else: ?>
+                <table class="bookings-table">
+                    <thead><tr><th>File</th><th>Size</th><th>Uploaded</th><th>Status</th></tr></thead>
+                    <tbody>
+                    <?php foreach ($scan['csv'] as $file):
+                        $known = $importState[$file['name']] ?? null;
+                        if ($known === null) {
+                            $status = '⏳ Not read yet';
+                        } elseif ($known['last_error'] !== null) {
+                            $status = '⚠️ ' . $known['last_error'];
+                        } else {
+                            $status = '✅ Read ' . gpsImportAge((int) $known['imported_at']) . ', ' . (int) $known['row_count'] . ' rows';
+                        }
+                        ?>
+                        <tr>
+                            <td data-label="File"><?= $h($file['name']) ?></td>
+                            <td data-label="Size"><?= $h(number_format($file['size'] / 1024, 1)) ?> KB</td>
+                            <td data-label="Uploaded"><?= $h(date('Y-m-d H:i', $file['modified'])) ?></td>
+                            <td data-label="Status"><?= $h($status) ?></td>
+                        </tr>
+                    <?php endforeach; ?>
+                    </tbody>
+                </table>
+                <p><small>Imported files are deleted <?= $keepDays > 0 ? $keepDays . ' day(s) after their last change' : 'never' ?>
+                    (System Variables → GPS Inbox). Files with a problem are never deleted.</small></p>
+            <?php endif; ?>
+            <?php if (!empty($scan['other'])): ?>
+                <p>Other files in the inbox (not CSV, never imported or deleted; remove them by FTP):
+                    <?= $h(implode(', ', $scan['other'])) ?></p>
+            <?php endif; ?>
+            <p><strong>Setting up GPSLogger:</strong> log to CSV, interval 60 seconds, location "Allow all the time". Auto send by
+                FTP to the <code>gps_inbox</code> folder (usually <code>/htdocs/gps_inbox</code>), every 10 minutes. The folder is
+                private: opening a CSV file's address in a browser should give "403 Forbidden".</p>
+        </details>
 
         <details class="at-update-section">
             <summary>How these figures are worked out</summary>
