@@ -20,26 +20,10 @@ if ($monthsBack < 1) {
 $defaultMonthsBack = $monthsBack;
 $monthsBack = applyMonthsOverride($monthsBack);
 
-$months = [];
 $tz           = new DateTimeZone(TIME_ZONE);
 $today        = new DateTime('now', $tz);
 $firstOfMonth = new DateTime($today->format('Y-m-01'), $tz);
-for ($i = 1; $i < $monthsBack; $i++) {
-    $date  = clone $firstOfMonth;
-    $date->modify("-$i months");
-    $months[] = [
-        'year'  => (int) $date->format('Y'),
-        'month' => (int) $date->format('n'),
-    ];
-}
-usort($months, function ($a, $b) {
-    if ($a['year'] !== $b['year']) {
-        return $b['year'] - $a['year'];
-    }
-    return $b['month'] - $a['month'];
-});
 
-// Filter out any month whose last billing week's Sunday is still in the future.
 // A month is only "closed" once the Sunday of the last Mon–Sun week that started
 // within that month has fully passed.
 $isClosedMonth = function (array $m) use ($tz, $today): bool {
@@ -59,7 +43,21 @@ $isClosedMonth = function (array $m) use ($tz, $today): bool {
 
     return $closingSunday <= $today;
 };
-$months = array_values(array_filter($months, $isClosedMonth));
+
+// The most recent $monthsBack closed months, newest first. Months still open
+// are skipped, so the page always shows the full number of months.
+$months = [];
+for ($i = 1; count($months) < $monthsBack && $i <= $monthsBack + 2; $i++) {
+    $date = clone $firstOfMonth;
+    $date->modify("-$i months");
+    $candidate = [
+        'year'  => (int) $date->format('Y'),
+        'month' => (int) $date->format('n'),
+    ];
+    if ($isClosedMonth($candidate)) {
+        $months[] = $candidate;
+    }
+}
 
 $carRentalWeekly = (float) getSystemVariable($pdo, 'car_rental_price');
 
