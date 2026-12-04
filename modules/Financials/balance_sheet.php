@@ -42,7 +42,7 @@ usort($months, function ($a, $b) {
 // Filter out any month whose last billing week's Sunday is still in the future.
 // A month is only "closed" once the Sunday of the last Mon–Sun week that started
 // within that month has fully passed.
-$months = array_values(array_filter($months, function ($m) use ($tz, $today) {
+$isClosedMonth = function (array $m) use ($tz, $today): bool {
     $lastDay = new DateTime("{$m['year']}-{$m['month']}-01", $tz);
     $lastDay->modify('last day of this month');
 
@@ -58,9 +58,114 @@ $months = array_values(array_filter($months, function ($m) use ($tz, $today) {
     $closingSunday->setTime(23, 59, 59);
 
     return $closingSunday <= $today;
-}));
+};
+$months = array_values(array_filter($months, $isClosedMonth));
 
 $carRentalWeekly = (float) getSystemVariable($pdo, 'car_rental_price');
+
+// === LAST 12 MONTHS SUMMARY ===
+// The 12 most recent closed months, independent of the months-back setting.
+$yearMonths = [];
+$probe = clone $firstOfMonth;
+for ($i = 0; $i < 3 && count($yearMonths) === 0; $i++) {
+    $probe->modify('-1 month');
+    $candidate = ['year' => (int) $probe->format('Y'), 'month' => (int) $probe->format('n')];
+    if ($isClosedMonth($candidate)) {
+        $yearMonths[] = $candidate;
+    }
+}
+if ($yearMonths) {
+    for ($i = 1; $i < 12; $i++) {
+        $date = clone $probe;
+        $date->modify("-$i months");
+        $yearMonths[] = ['year' => (int) $date->format('Y'), 'month' => (int) $date->format('n')];
+    }
+}
+
+$yearSummary = null;
+if ($yearMonths) {
+    $latest   = $yearMonths[0];
+    $earliest = $yearMonths[count($yearMonths) - 1];
+
+    $yStart = new DateTime("{$earliest['year']}-{$earliest['month']}-01", $tz);
+    $yEnd   = new DateTime("{$latest['year']}-{$latest['month']}-01", $tz);
+    $yEnd->modify('last day of this month');
+    $yEndFull = clone $yEnd;
+    $yEndFull->setTime(23, 59, 59);
+    $yStartTs = $yStart->getTimestamp();
+    $yEndTs   = $yEndFull->getTimestamp();
+
+    $stmt = $pdo->prepare(
+        "SELECT UPPER(COALESCE(payment_method, 'CASH')) AS pay_method,
+                SUM(CASE WHEN driver_id IS NOT NULL THEN COALESCE(booking_fee, 0) ELSE cost END) AS total
+         FROM bookings
+         WHERE trip_date BETWEEN ? AND ?
+         GROUP BY pay_method
+         ORDER BY pay_method ASC"
+    );
+    $stmt->execute([$yStart->format('Y-m-d'), $yEnd->format('Y-m-d')]);
+    $ySummaryBookings = [];
+    foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+        $ySummaryBookings[$row['pay_method']] = (float) $row['total'];
+    }
+
+    $stmt = $pdo->prepare(
+        "SELECT total_income, cash_received
+         FROM uber_income
+         WHERE week_start BETWEEN ? AND ?"
+    );
+    $stmt->execute([$yStartTs, $yEndTs]);
+    $ySummaryUberEft  = 0.0;
+    $ySummaryUberCash = 0.0;
+    foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $u) {
+        $ySummaryUberEft  += max(0.0, (float) $u['total_income'] - (float) $u['cash_received']);
+        $ySummaryUberCash += (float) $u['cash_received'];
+    }
+
+    $stmt = $pdo->prepare(
+        "SELECT COALESCE(SUM(total_cost), 0)
+         FROM fuel_logs
+         WHERE log_timestamp BETWEEN ? AND ?"
+    );
+    $stmt->execute([$yStartTs, $yEndTs]);
+    $ySummaryFuel = (float) $stmt->fetchColumn();
+
+    $stmt = $pdo->prepare(
+        "SELECT COALESCE(uac.reason, 'Other') AS cost_reason, SUM(uac.amount) AS total
+         FROM uber_additional_costs uac
+         JOIN uber_income ui ON uac.uber_income_id = ui.id
+         WHERE ui.week_start BETWEEN ? AND ?
+         GROUP BY cost_reason
+         ORDER BY cost_reason ASC"
+    );
+    $stmt->execute([$yStartTs, $yEndTs]);
+    $ySummaryUberCosts = [];
+    foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+        $ySummaryUberCosts[$row['cost_reason']] = (float) $row['total'];
+    }
+
+    $yRentalWeeks = 0;
+    foreach ($yearMonths as $ym) {
+        $yRentalWeeks += getWeeksInMonth($ym['year'], $ym['month']);
+    }
+    $ySummaryCarRental = $yRentalWeeks * $carRentalWeekly;
+
+    $ySummaryTotalIncome   = array_sum($ySummaryBookings) + $ySummaryUberEft + $ySummaryUberCash;
+    $ySummaryTotalExpenses = $ySummaryFuel + array_sum($ySummaryUberCosts) + $ySummaryCarRental;
+
+    $yearSummary = [
+        'range'      => $yStart->format('M Y') . ' – ' . $yEnd->format('M Y'),
+        'bookings'   => $ySummaryBookings,
+        'uberEft'    => $ySummaryUberEft,
+        'uberCash'   => $ySummaryUberCash,
+        'fuel'       => $ySummaryFuel,
+        'uberCosts'  => $ySummaryUberCosts,
+        'carRental'  => $ySummaryCarRental,
+        'income'     => $ySummaryTotalIncome,
+        'expenses'   => $ySummaryTotalExpenses,
+        'net'        => $ySummaryTotalIncome - $ySummaryTotalExpenses,
+    ];
+}
 
 include ROOT_DIR . '/includes/header.php';
 ?>
@@ -73,6 +178,111 @@ include ROOT_DIR . '/includes/header.php';
         <h2>📊 Monthly Balance Sheet</h2>
         <button onclick="window.print()" class="bs-print-btn">🖨️ Print / Save as PDF</button>
     </div>
+
+    <?php if ($yearSummary): $ys = $yearSummary; ?>
+    <div class="bs-month-block bs-year-block">
+
+        <div class="bs-month-title">
+            <div class="bs-month-name">
+                Last 12 Months <span class="bs-year-range"><?= htmlspecialchars($ys['range']) ?></span>
+            </div>
+            <div class="bs-net <?= $ys['net'] >= 0 ? 'profit' : 'loss' ?>">
+                Net: R <?= number_format(abs($ys['net']), 2) ?> <?= $ys['net'] >= 0 ? '(Credit)' : '(Debit)' ?>
+            </div>
+        </div>
+
+        <div class="bs-summary-tables">
+
+            <table class="bs-summary-table">
+                <thead>
+                    <tr>
+                        <th colspan="2" class="bs-section-head bs-credit-head">INCOME SUMMARY</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php foreach ($ys['bookings'] as $yMethod => $yTotal): ?>
+                    <tr>
+                        <td>Bookings (<?= htmlspecialchars($yMethod) ?>)</td>
+                        <td class="bs-amt"><?= number_format($yTotal, 2) ?></td>
+                    </tr>
+                    <?php endforeach; ?>
+                    <?php if (round($ys['uberEft'], 2) > 0): ?>
+                    <tr>
+                        <td>Uber Payouts (EFT)</td>
+                        <td class="bs-amt"><?= number_format($ys['uberEft'], 2) ?></td>
+                    </tr>
+                    <?php endif; ?>
+                    <?php if (round($ys['uberCash'], 2) > 0): ?>
+                    <tr>
+                        <td>Uber Cash</td>
+                        <td class="bs-amt"><?= number_format($ys['uberCash'], 2) ?></td>
+                    </tr>
+                    <?php endif; ?>
+                    <?php if (empty($ys['bookings']) && round($ys['uberEft'], 2) <= 0 && round($ys['uberCash'], 2) <= 0): ?>
+                    <tr>
+                        <td colspan="2" class="bs-empty">No income recorded in the last 12 months.</td>
+                    </tr>
+                    <?php endif; ?>
+                </tbody>
+                <tfoot>
+                    <tr class="bs-total-row">
+                        <td class="bs-total-label">TOTAL INCOME</td>
+                        <td class="bs-amt bs-total-amt"><?= number_format($ys['income'], 2) ?></td>
+                    </tr>
+                </tfoot>
+            </table>
+
+            <table class="bs-summary-table">
+                <thead>
+                    <tr>
+                        <th colspan="2" class="bs-section-head bs-debit-head">EXPENSE SUMMARY</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php if (round($ys['fuel'], 2) > 0): ?>
+                    <tr>
+                        <td>Fuel Fill-ups</td>
+                        <td class="bs-amt"><?= number_format($ys['fuel'], 2) ?></td>
+                    </tr>
+                    <?php endif; ?>
+                    <?php foreach ($ys['uberCosts'] as $yReason => $yCostTotal): ?>
+                    <tr>
+                        <td>Vehicle Cost – <?= htmlspecialchars($yReason) ?></td>
+                        <td class="bs-amt"><?= number_format($yCostTotal, 2) ?></td>
+                    </tr>
+                    <?php endforeach; ?>
+                    <?php if (round($ys['carRental'], 2) > 0): ?>
+                    <tr>
+                        <td>Car Rental</td>
+                        <td class="bs-amt"><?= number_format($ys['carRental'], 2) ?></td>
+                    </tr>
+                    <?php endif; ?>
+                    <?php if (round($ys['fuel'], 2) <= 0 && empty($ys['uberCosts']) && round($ys['carRental'], 2) <= 0): ?>
+                    <tr>
+                        <td colspan="2" class="bs-empty">No expenses recorded in the last 12 months.</td>
+                    </tr>
+                    <?php endif; ?>
+                </tbody>
+                <tfoot>
+                    <tr class="bs-total-row">
+                        <td class="bs-total-label">TOTAL EXPENSES</td>
+                        <td class="bs-amt bs-total-amt"><?= number_format($ys['expenses'], 2) ?></td>
+                    </tr>
+                </tfoot>
+            </table>
+
+        </div><!-- .bs-summary-tables -->
+
+        <div class="bs-net-summary <?= $ys['net'] >= 0 ? 'profit' : 'loss' ?>">
+            <span class="bs-net-label">NET BALANCE · 12 MONTHS</span>
+            <span class="bs-net-value">
+                R <?= number_format(abs($ys['net']), 2) ?>
+                <?= $ys['net'] >= 0 ? 'CREDIT' : 'DEBIT' ?>
+            </span>
+        </div>
+
+    </div><!-- .bs-year-block -->
+    <?php endif; ?>
 
     <?php foreach ($months as $idx => $m):
 
@@ -156,9 +366,17 @@ include ROOT_DIR . '/includes/header.php';
             $weekNum++;
         }
 
+        // With a driver assigned, only the driver booking fee is our income (even an
+        // explicit R0 fee), never the full trip cost — same rule as helper.php.
+        foreach ($bookings as $bk => $b) {
+            $bookings[$bk]['income'] = !empty($b['driver_id'])
+                ? (float) ($b['booking_fee'] ?? 0)
+                : (float) $b['cost'];
+        }
+
         // === TOTALS ===
         $totalCredits = 0.0;
-        foreach ($bookings  as $b) { $totalCredits += (float) $b['cost'];         }
+        foreach ($bookings  as $b) { $totalCredits += $b['income'];               }
         foreach ($uberRows  as $u) { $totalCredits += (float) $u['total_income']; }
 
         $totalDebits = 0.0;
@@ -172,7 +390,7 @@ include ROOT_DIR . '/includes/header.php';
         $mSummaryBookings = [];
         foreach ($bookings as $b) {
             $mMethod = strtoupper($b['payment_method'] ?? 'CASH');
-            $mSummaryBookings[$mMethod] = ($mSummaryBookings[$mMethod] ?? 0.0) + (float) $b['cost'];
+            $mSummaryBookings[$mMethod] = ($mSummaryBookings[$mMethod] ?? 0.0) + $b['income'];
         }
         ksort($mSummaryBookings);
 
@@ -201,7 +419,7 @@ include ROOT_DIR . '/includes/header.php';
         $mSummaryTotalExpenses = $mSummaryFuel + array_sum($mSummaryUberCosts) + $mSummaryCarRental;
     ?>
 
-    <div class="bs-month-block<?= ($idx > 0) ? ' bs-page-break' : '' ?>">
+    <div class="bs-month-block<?= ($idx > 0 || $yearSummary) ? ' bs-page-break' : '' ?>">
 
         <!-- Month Title Bar -->
         <div class="bs-month-title">
@@ -312,13 +530,8 @@ include ROOT_DIR . '/includes/header.php';
             <tbody>
                 <?php foreach ($bookings as $b):
                     $method  = strtoupper($b['payment_method'] ?? 'cash');
-                    $hasDriver = !empty($b['driver_id']);
-                    $desc    = $hasDriver ? 'Driver booking fee' : 'Booked trip';
-                    // With a driver assigned, always use the commission — including
-                    // an explicit R0 fee — never fall back to the full trip cost.
-                    $amount  = $hasDriver
-                                   ? (float) ($b['booking_fee'] ?? 0)
-                                   : (float) $b['cost'];
+                    $desc    = !empty($b['driver_id']) ? 'Driver booking fee' : 'Booked trip';
+                    $amount  = $b['income'];
                 ?>
                 <tr>
                     <td><?= htmlspecialchars(date('d M Y', strtotime($b['trip_date']))) ?></td>

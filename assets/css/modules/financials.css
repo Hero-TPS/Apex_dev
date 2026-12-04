@@ -1,3 +1,4 @@
+/* assets/css/modules/financials.css */
 /* ========================
    Financials module
    Loaded via @import from the base styles.css
@@ -298,4 +299,17 @@
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
     width: 120px;
+}
+
+/* ---- Balance Sheet: Last 12 Months Block ---- */
+
+.bs-year-block .bs-month-title {
+    background: #1a252f;
+}
+
+.bs-year-range {
+    font-size: 13px;
+    font-weight: normal;
+    opacity: 0.75;
+    margin-left: 8px;
 }
