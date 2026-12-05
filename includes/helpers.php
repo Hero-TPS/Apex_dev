@@ -585,7 +585,7 @@ function calculateBookingFee(float $cost, float $pct): float
 
 // --- DISTANCES (Google Distance Matrix) ---
 // Every server-side distance lookup goes through requestDistanceMatrix(), so there is one place to change
-// if Google's API changes. Route lines for maps come from requestRoutePolyline() (Google Routes API).
+// if Google's API changes. Route lines for maps come from requestRoute() (Google Routes API).
 // The browser-side address suggestions and maps use GOOGLE_MAPS_BROWSER_KEY.
 
 /**
@@ -816,14 +816,16 @@ function calculateResolvedLegDistance(PDO $pdo, ?array $client, string $from, st
 }
 
 /**
- * The driving route between two resolved trip points (resolveTripPoint()), as a Google encoded polyline for
- * drawing on a map (assets/js/trip-map.js). Uses the Google Routes API with the server key, so that key's
- * project needs the Routes API enabled. A stale place id falls back to the typed text, as for distances.
- * Used by: tripLegCheck()
+ * The driving route between two resolved trip points (resolveTripPoint()), for drawing on a map
+ * (assets/js/trip-map.js): the Google encoded polyline plus the route's km and minutes. Uses the Google
+ * Routes API with the server key, so that key's project needs the Routes API enabled. Only basic fields are
+ * asked for and traffic is not used, so every call bills as "Compute Routes Essentials" (10 000 free a month).
+ * A stale place id falls back to the typed text, as for distances.
+ * Used by: requestRoutePolyline(), modules/Bookings/api/index.php (route_map)
  *
- * @return ?string  The encoded polyline, or null when Google gave no route (the map then leaves that leg out).
+ * @return ?array{polyline: string, km: ?float, minutes: ?int}  null when Google gave no route
  */
-function requestRoutePolyline(array $a, array $b, int $timeout = 8): ?string
+function requestRoute(array $a, array $b, int $timeout = 8): ?array
 {
     $waypoint = function (array $p, bool $usePlaceId): array {
         if ($usePlaceId && !empty($p['place_id'])) {
@@ -846,7 +848,7 @@ function requestRoutePolyline(array $a, array $b, int $timeout = 8): ?string
             'method'        => 'POST',
             'header'        => "Content-Type: application/json\r\n"
                              . 'X-Goog-Api-Key: ' . GOOGLE_API_KEY . "\r\n"
-                             . "X-Goog-FieldMask: routes.polyline.encodedPolyline\r\n",
+                             . "X-Goog-FieldMask: routes.polyline.encodedPolyline,routes.distanceMeters,routes.duration\r\n",
             'content'       => $body,
             'timeout'       => $timeout,
             'ignore_errors' => true,
@@ -856,21 +858,42 @@ function requestRoutePolyline(array $a, array $b, int $timeout = 8): ?string
         return is_array($data) ? $data : ['error' => ['message' => 'no answer from Google']];
     };
 
+    if (trim($a['query'] ?? '') === '' || trim($b['query'] ?? '') === '') {
+        return null;
+    }
     $data = $ask(true);
     $hasPlaceId = !empty($a['place_id']) || !empty($b['place_id']);
     if (empty($data['routes'][0]['polyline']['encodedPolyline']) && $hasPlaceId && !isset($data['error']['status'])) {
         $data = $ask(false);
     }
 
-    $line = $data['routes'][0]['polyline']['encodedPolyline'] ?? '';
-    if ($line === '' && isset($data['error'])) {
-        // Typically PERMISSION_DENIED until the Routes API is enabled for the server key
-        logWarning('DISTANCE', 'Route for the map refused by Google', [
-            'status'  => (string) ($data['error']['status'] ?? ''),
-            'message' => (string) ($data['error']['message'] ?? ''),
-        ]);
+    $route = $data['routes'][0] ?? [];
+    $line  = $route['polyline']['encodedPolyline'] ?? '';
+    if ($line === '') {
+        if (isset($data['error'])) {
+            // Typically PERMISSION_DENIED until the Routes API is enabled for the server key
+            logWarning('DISTANCE', 'Route for the map refused by Google', [
+                'status'  => (string) ($data['error']['status'] ?? ''),
+                'message' => (string) ($data['error']['message'] ?? ''),
+            ]);
+        }
+        return null;
     }
-    return $line !== '' ? $line : null;
+    return [
+        'polyline' => $line,
+        'km'       => isset($route['distanceMeters']) ? round($route['distanceMeters'] / 1000, 1) : null,
+        'minutes'  => isset($route['duration']) ? (int) round(((float) rtrim((string) $route['duration'], 's')) / 60) : null,
+    ];
+}
+
+/**
+ * Just the route line between two resolved trip points (see requestRoute()).
+ * Used by: tripLegCheck()
+ */
+function requestRoutePolyline(array $a, array $b, int $timeout = 8): ?string
+{
+    $route = requestRoute($a, $b, $timeout);
+    return $route ? $route['polyline'] : null;
 }
 
 /**

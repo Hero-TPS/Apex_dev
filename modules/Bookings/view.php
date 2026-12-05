@@ -1,5 +1,6 @@
 <?php
 // modules/Bookings/view.php
+// Show map: a tap-to-load route map, pickup (A) to destination (B), with the way back on round trips.
 
 $page_title = 'Booking Details';
 $page_subtitle = 'View Booking';
@@ -158,6 +159,12 @@ if (isset($_GET['id'])) {
             <?php if ($gpsPinSide === 'destination'): ?><span title="GPS marked">📍</span><?php endif; ?>
             <a href="<?= htmlspecialchars($wazeDestUrl) ?>" target="_blank"
                 class="map-link">Waze</a>
+        </div>
+        <!-- Route map: loaded only when tapped (assets/js/trip-map.js, Bookings API route_map) -->
+        <div class="detail-item full-width">
+            <button type="button" id="at-booking-map-btn" class="page-action-btn toggle">🗺️ Show map</button>
+            <div id="at-booking-map" class="at-trip-map" hidden></div>
+            <div id="at-booking-map-info" class="at-addr-note"></div>
         </div>
         <div class="detail-item">
             <strong>Cost:</strong> R <?= number_format((float) $booking['cost'], 2) ?>
@@ -550,9 +557,63 @@ if (isset($_GET['id'])) {
         </div>
     </div>
 
+    <script src="<?= BASE_URL ?>/assets/js/address-check.js"></script>
+    <script src="<?= BASE_URL ?>/assets/js/trip-map.js"></script>
     <script>
         $(document).ready(function () {
             var bookingId = <?= (int) $booking['id'] ?>;
+
+            // Show map: nothing is asked of Google until the button is tapped; the route is kept for the page view
+            (function () {
+                var $btn = $('#at-booking-map-btn'), $map = $('#at-booking-map'), $info = $('#at-booking-map-info');
+                var tripMap = null, loaded = false, open = false;
+                function line(r) {
+                    return r && r.km !== null ? r.km.toFixed(1) + ' km' + (r.minutes !== null ? ' · ~' + r.minutes + ' min' : '') : '';
+                }
+                $btn.on('click', function () {
+                    if (open) {
+                        open = false;
+                        $map.prop('hidden', true);
+                        $info.text('');
+                        $btn.text('🗺️ Show map');
+                        return;
+                    }
+                    open = true;
+                    $btn.text('🗺️ Hide map');
+                    if (loaded) {
+                        $map.prop('hidden', false);
+                        return;
+                    }
+                    AtAddress.init('<?= e(GOOGLE_MAPS_BROWSER_KEY) ?>');
+                    tripMap = tripMap || AtTripMap.create($map[0]);
+                    AtAddress.showNote($info, 'info', 'Loading the route…');
+                    $.ajax({
+                        type: 'GET',
+                        url: '<?= BASE_URL ?>/modules/Bookings/api/index.php',
+                        data: { action: 'route_map', id: bookingId },
+                        dataType: 'json',
+                        global: false,
+                        success: function (res) {
+                            if (!res || !res.success) {
+                                AtAddress.showNote($info, 'warn', (res && res.message) || 'The route could not be loaded.');
+                                return;
+                            }
+                            loaded = true;
+                            tripMap.setLegs([res.there.polyline], { back: res.back ? res.back.polyline : null });
+                            if (!open) { $map.prop('hidden', true); }
+                            var text = '📏 ' + line(res.there);
+                            if (res.back) { text += ' · back ' + line(res.back); }
+                            AtAddress.showNote($info, 'ok', text);
+                        },
+                        error: function (xhr) {
+                            AtAddress.showNote($info, 'warn', 'The route could not be loaded. Please try again.');
+                            if (window.logJsError) {
+                                window.logJsError('WARNING', 'Booking route map failed', { status: xhr.status, booking_id: bookingId });
+                            }
+                        }
+                    });
+                });
+            })();
             var hasDriver = <?= !empty($booking['driver_id']) ? 'true' : 'false' ?>;
             var modal = $('#deleteConfirmationModal');
 

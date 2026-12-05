@@ -84,6 +84,9 @@ try {
         case 'check_distance':
             handleCheckDistance();
             break;
+        case 'route_map':
+            handleRouteMap();
+            break;
         default:
             jsonResponse(['success' => false, 'message' => 'Unknown action: ' . ($action ?? 'none')], 400);
     }
@@ -1435,5 +1438,40 @@ function handleCheckDistance()
         'message' => $text['message'],
         'km'      => $result['km'],
         'limit'   => $limit,
+    ]);
+}
+
+/**
+ * Show map on the booking view: the driving route from the pickup to the destination as shown on the booking
+ * (swap-aware), with each end placed by the same rules as the saved distance (GPS pin, estate gate, saved
+ * Google place, typed text). A round trip or same-day round trip also gets the way back.
+ * Only asked for when the map button is tapped. GET: id
+ */
+function handleRouteMap()
+{
+    global $pdo;
+
+    $booking = getBookingById($pdo, intval($_GET['id'] ?? 0));
+    if (!$booking) {
+        jsonResponse(['success' => false, 'message' => 'Booking not found.'], 404);
+    }
+
+    $from   = $booking['was_swapped'] ? $booking['original_destination'] : $booking['original_pickup'];
+    $to     = $booking['was_swapped'] ? $booking['original_pickup'] : $booking['original_destination'];
+    $client = fetchClientForLocation($pdo, (int) $booking['contact_id']);
+    $a = resolveTripPoint($pdo, (string) $from, $client);
+    $b = resolveTripPoint($pdo, (string) $to, $client);
+
+    $there = requestRoute($a, $b);
+    if (!$there) {
+        jsonResponse(['success' => false, 'message' => 'Google could not find a driving route for this booking.']);
+    }
+    $back = (!empty($booking['is_round_trip']) || !empty($booking['is_same_day_return'])) ? requestRoute($b, $a) : null;
+
+    jsonResponse([
+        'success' => true,
+        'message' => '',
+        'there'   => $there,
+        'back'    => $back,
     ]);
 }
