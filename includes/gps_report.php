@@ -344,3 +344,117 @@ function gpsReportMonday(DateTime $day): DateTime
     }
     return $monday;
 }
+
+/** A stop on the GPS map: standing within this many metres... */
+const GPS_MAP_STOP_RADIUS_M = 50;
+/** ...for at least this many seconds */
+const GPS_MAP_STOP_SECONDS = 180;
+/** Points closer than this to the last kept point are left off the map line (keeps the answer small) */
+const GPS_MAP_MIN_STEP_M = 15;
+
+/**
+ * What the GPS Report map of one session shows (drawn by AtTripMap.track() in assets/js/trip-map.js):
+ *  - lines: the driven track cut into the same stretches as the report, each with its kind (uber_to_pickup,
+ *    uber_trip, apex_to_pickup, apex_trip, between), label and [[lat, lng], ...]; same point filters as the km
+ *  - presses: the buttons pressed by hand that have a phone position, with label and time
+ *  - stops: places where the car stood still (within GPS_MAP_STOP_RADIUS_M) for GPS_MAP_STOP_SECONDS or more
+ * No Google call is made: the map only draws points already in gps_log.
+ * Used by: modules/GPS/api/index.php (map). Returns null when the session does not exist.
+ */
+function gpsReportSessionMap(PDO $pdo, int $sessionId, ?int $now = null): ?array
+{
+    $report = gpsReportSession($pdo, $sessionId, $now);
+    if ($report === null) {
+        return null;
+    }
+    $segments = $report['segments'];
+    $lines = [];
+    foreach ($segments as $i => $segment) {
+        $kind = $segment['kind'] === 'between' ? 'between' : $segment['cat'] . '_' . $segment['kind'];
+        $lines[$i] = ['kind' => $kind, 'label' => $segment['label'], 'from' => date('H:i', $segment['from']), 'points' => []];
+    }
+
+    $stmt = $pdo->prepare(
+        "SELECT recorded_at, latitude, longitude, accuracy_m FROM gps_log
+         WHERE recorded_at BETWEEN ? AND ? ORDER BY recorded_at"
+    );
+    $stmt->execute([$report['start'], $report['end']]);
+    $index = 0;
+    $previous = null;   // last accepted point, for the speed filter
+    $kept = null;       // last point put on the line
+    $stops = [];
+    $run = null;        // standing still: ['lat', 'lon', 'from', 'to']
+    $closeRun = function () use (&$run, &$stops): void {
+        if ($run !== null && $run['to'] - $run['from'] >= GPS_MAP_STOP_SECONDS) {
+            $stops[] = [
+                'lat'     => round($run['lat'], 6),
+                'lng'     => round($run['lon'], 6),
+                'from'    => date('H:i', $run['from']),
+                'to'      => date('H:i', $run['to']),
+                'minutes' => (int) round(($run['to'] - $run['from']) / 60),
+            ];
+        }
+        $run = null;
+    };
+
+    foreach ($stmt as $point) {
+        if ($point['accuracy_m'] !== null && (float) $point['accuracy_m'] > GPS_REPORT_MAX_ACCURACY_M) {
+            continue;
+        }
+        $time = (int) $point['recorded_at'];
+        $lat = (float) $point['latitude'];
+        $lon = (float) $point['longitude'];
+        if ($previous !== null) {
+            $seconds = $time - $previous['time'];
+            $km = gpsReportDistanceKm($previous['lat'], $previous['lon'], $lat, $lon);
+            if ($seconds <= 0 || $km / ($seconds / 3600) > GPS_REPORT_MAX_SPEED_KMH) {
+                continue;
+            }
+        }
+        $previous = ['time' => $time, 'lat' => $lat, 'lon' => $lon];
+
+        while ($index < count($segments) - 1 && $time > $segments[$index]['to']) {
+            $index++;
+            // Each stretch starts where the last one ended, so the line has no gaps
+            if ($kept !== null) {
+                $lines[$index]['points'][] = [$kept['lat'], $kept['lon']];
+            }
+        }
+        if (!$segments) {
+            break;
+        }
+
+        if ($kept === null || gpsReportDistanceKm($kept['lat'], $kept['lon'], $lat, $lon) * 1000 >= GPS_MAP_MIN_STEP_M) {
+            $lines[$index]['points'][] = [round($lat, 5), round($lon, 5)];
+            $kept = ['lat' => round($lat, 5), 'lon' => round($lon, 5)];
+        }
+
+        if ($run !== null && gpsReportDistanceKm($run['lat'], $run['lon'], $lat, $lon) * 1000 <= GPS_MAP_STOP_RADIUS_M) {
+            $run['to'] = $time;
+        } else {
+            $closeRun();
+            $run = ['lat' => $lat, 'lon' => $lon, 'from' => $time, 'to' => $time];
+        }
+    }
+    $closeRun();
+
+    $presses = [];
+    foreach (gpsSessionEvents($pdo, $sessionId) as $event) {
+        if ($event['source'] !== 'press' || $event['latitude'] === null || $event['longitude'] === null) {
+            continue;
+        }
+        $presses[] = [
+            'lat'   => (float) $event['latitude'],
+            'lng'   => (float) $event['longitude'],
+            'label' => gpsSessionLabel($event['event_type']),
+            'time'  => substr($event['occurred_at'], 11, 5),
+            'type'  => $event['event_type'],
+        ];
+    }
+
+    return [
+        'lines'   => array_values(array_filter($lines, fn($l) => count($l['points']) > 1)),
+        'presses' => $presses,
+        'stops'   => $stops,
+    ];
+}

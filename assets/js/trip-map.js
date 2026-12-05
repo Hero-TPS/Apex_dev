@@ -3,11 +3,14 @@
 // The route of each leg arrives from the server as a Google encoded polyline (requestRoutePolyline() in
 // includes/helpers.php), so the map always shows the same route the km were measured on.
 // Needs assets/js/address-check.js first: it loads the Google Maps script (AtAddress.init / whenReady).
-// Used by: modules/DistanceCalculator/index.php, modules/Bookings/view.php
+// Used by: modules/DistanceCalculator/index.php, modules/Bookings/view.php, modules/GPS/report.php
 //
 //   var map = AtTripMap.create(element, { onLegClick: function (index) { ... } });
 //   map.setLegs([encodedPolylineOrNull, ...]);   // leg i runs from pin i to pin i + 1
 //   map.setLegs([there], { back: encoded });     // round trip: the way back as a lighter line, no extra pin
+//
+// AtTripMap.track(element, data) draws a driven GPS track instead (modules/GPS/report.php): coloured
+// stretches, a dot at every button press and a pause marker at every stop (gpsReportSessionMap()).
 //   map.highlight(index);                        // -1 shows the whole route again
 (function (window, $) {
     'use strict';
@@ -146,5 +149,73 @@
         };
     }
 
-    window.AtTripMap = { create: create, letter: letter, colour: pinColour, colours: COLOURS };
+    // GPS track colours, the same as the row edges of the GPS Report (gps.css); going to a pickup is lighter
+    var TRACK = {
+        uber_to_pickup: { color: '#34495e', opacity: 0.5 },
+        uber_trip:      { color: '#34495e', opacity: 0.95 },
+        apex_to_pickup: { color: '#3498db', opacity: 0.5 },
+        apex_trip:      { color: '#3498db', opacity: 0.95 },
+        between:        { color: '#f39c12', opacity: 0.85 }
+    };
+
+    // Draw a driven track: data = { lines: [{kind, label, from, points: [[lat, lng], ...]}],
+    // presses: [{lat, lng, label, time}], stops: [{lat, lng, from, to, minutes}] }. Tapping a dot shows what it is.
+    function track(el, data) {
+        if (!window.AtAddress || !AtAddress.mapsAvailable()) { $(el).prop('hidden', true); return; }
+        AtAddress.whenReady(function () {
+            $(el).prop('hidden', false);
+            var map = new google.maps.Map(el, {
+                mapTypeControl: false, streetViewControl: false, gestureHandling: 'cooperative', clickableIcons: false
+            });
+            var info = new google.maps.InfoWindow();
+            var bounds = new google.maps.LatLngBounds();
+            var any = false;
+            function ll(p) { return { lat: p[0], lng: p[1] }; }
+            function tell(marker, text) {
+                marker.addListener('click', function () {
+                    info.setContent($('<div>').text(text).html());
+                    info.open({ map: map, anchor: marker });
+                });
+            }
+
+            (data.lines || []).forEach(function (line) {
+                var style = TRACK[line.kind] || TRACK.between;
+                var path = line.points.map(ll);
+                path.forEach(function (p) { bounds.extend(p); any = true; });
+                var poly = new google.maps.Polyline({
+                    path: path, map: map, strokeColor: style.color, strokeOpacity: style.opacity, strokeWeight: 5
+                });
+                poly.addListener('click', function (e) {
+                    info.setContent($('<div>').text(line.from + ' ' + line.label).html());
+                    info.setPosition(e.latLng);
+                    info.open({ map: map });
+                });
+            });
+
+            (data.stops || []).forEach(function (stop) {
+                var m = new google.maps.Marker({
+                    position: { lat: stop.lat, lng: stop.lng }, map: map, zIndex: 5,
+                    label: { text: '⏸', fontSize: '11px' },
+                    icon: { path: google.maps.SymbolPath.CIRCLE, scale: 9, fillColor: '#fff', fillOpacity: 1, strokeColor: '#7f8c8d', strokeWeight: 2 }
+                });
+                tell(m, 'Stood still ' + stop.from + ' to ' + stop.to + ' (' + stop.minutes + ' min)');
+                bounds.extend(m.getPosition()); any = true;
+            });
+
+            (data.presses || []).forEach(function (press) {
+                var colour = /uber/.test(press.type) ? TRACK.uber_trip.color : (/apex/.test(press.type) ? TRACK.apex_trip.color : '#27ae60');
+                if (press.type === 'end') { colour = COLOURS.end; }
+                var m = new google.maps.Marker({
+                    position: { lat: press.lat, lng: press.lng }, map: map, zIndex: 10,
+                    icon: { path: google.maps.SymbolPath.CIRCLE, scale: 7, fillColor: colour, fillOpacity: 1, strokeColor: '#fff', strokeWeight: 2 }
+                });
+                tell(m, press.time + ' ' + press.label);
+                bounds.extend(m.getPosition()); any = true;
+            });
+
+            if (any) { map.fitBounds(bounds, 30); } else { $(el).prop('hidden', true); }
+        });
+    }
+
+    window.AtTripMap = { create: create, track: track, letter: letter, colour: pinColour, colours: COLOURS };
 })(window, jQuery);

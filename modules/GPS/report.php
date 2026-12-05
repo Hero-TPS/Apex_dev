@@ -2,7 +2,8 @@
 // modules/GPS/report.php
 // GPS Report: a day (or a week of days) from the GPS sessions. For each trip it shows the time, km and fuel
 // spent going to the pickup, on the pickup trip, and between jobs. Read only, income is not used.
-// The figures come from includes/gps_report.php.
+// The figures come from includes/gps_report.php. Each session has a Show map button: the driven track by
+// stretch, the button presses and the stops, drawn from gps_log (no Google route calls, one map load per tap).
 
 $page_title = 'GPS Report';
 $page_subtitle = 'GPS Report';
@@ -209,6 +210,11 @@ include ROOT_DIR . '/includes/header.php';
                     <h3>Session <?= $h(substr($s['session']['started_at'], 11, 5)) ?> to
                         <?= $s['open'] ? 'now (still logging)' : $h(substr($s['session']['ended_at'], 11, 5)) ?></h3>
                     <p><?= $time($s['seconds']) ?> · <?= $km($s['km']) ?> · <?= (int) $s['points'] ?> GPS points</p>
+                    <?php if ($s['points'] > 1): ?>
+                        <button type="button" class="page-action-btn toggle at-gps-map-btn" data-session="<?= (int) $s['session']['id'] ?>">🗺️ Show map</button>
+                        <div class="at-trip-map at-gps-map" hidden></div>
+                        <div class="at-addr-note at-gps-map-info"></div>
+                    <?php endif; ?>
                     <div class="at-gps-card at-gps-timeline">
                         <?php foreach ($s['segments'] as $seg): if ($seg['to'] - $seg['from'] < 1) { continue; }
                             $class = $seg['kind'] === 'between' ? 'at-gps-between-row' : ($seg['cat'] === 'uber' ? 'at-gps-uber-row' : 'at-gps-apex-row'); ?>
@@ -245,8 +251,49 @@ include ROOT_DIR . '/includes/header.php';
         <?php endif; ?>
 
         <div id="gpsIncomeMessage"></div>
+        <script src="<?= BASE_URL ?>/assets/js/address-check.js"></script>
+        <script src="<?= BASE_URL ?>/assets/js/trip-map.js"></script>
         <script>
             $(function () {
+                // Show map per session: loaded on the first tap only, then just shown and hidden
+                $('.at-gps-map-btn').on('click', function () {
+                    var $btn = $(this), $map = $btn.next('.at-gps-map'), $info = $map.next('.at-gps-map-info');
+                    if ($btn.data('open')) {
+                        $btn.data('open', false).text('🗺️ Show map');
+                        $map.prop('hidden', true);
+                        $info.prop('hidden', true);
+                        return;
+                    }
+                    $btn.data('open', true).text('🗺️ Hide map');
+                    $info.prop('hidden', false);
+                    if ($btn.data('loaded')) {
+                        $map.prop('hidden', false);
+                        return;
+                    }
+                    AtAddress.init(<?= json_encode(GOOGLE_MAPS_BROWSER_KEY) ?>);
+                    AtAddress.showNote($info, 'info', 'Loading the map…');
+                    $.ajax({
+                        type: 'POST',
+                        url: '<?= BASE_URL ?>/modules/GPS/api/index.php?action=map',
+                        data: { csrf: <?= json_encode($csrf) ?>, session_id: $btn.data('session') },
+                        dataType: 'json',
+                        success: function (res) {
+                            if (!res || !res.success) {
+                                AtAddress.showNote($info, 'warn', (res && res.message) || 'The map could not be loaded.');
+                                return;
+                            }
+                            $btn.data('loaded', true);
+                            AtTripMap.track($map[0], res);
+                            AtAddress.showNote($info, 'info', res.lines.length
+                                ? 'Dark: Uber · blue: Apex · orange: between jobs · lighter: going to the pickup. Dots: button presses · ⏸ stood still ' + <?= (int) round(GPS_MAP_STOP_SECONDS / 60) ?> + ' min or more. Tap one to see what it is.'
+                                : 'No usable GPS points for this session.');
+                        },
+                        error: function () {
+                            AtAddress.showNote($info, 'warn', 'The map could not be loaded. Please try again.');
+                        }
+                    });
+                });
+
                 $('.at-gps-income-row').on('submit', function (event) {
                     event.preventDefault();
                     var form = $(this);
