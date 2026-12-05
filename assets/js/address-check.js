@@ -109,8 +109,11 @@
         });
     }
 
+    // Only the level class changes, so a page's own classes on the note (such as at-distcalc-note) are kept
     function showNote($el, level, text) {
-        $el.attr('class', 'at-addr-note' + (level ? ' at-addr-' + level : '')).text(text || '');
+        $el.removeClass('at-addr-ok at-addr-info at-addr-warn at-addr-fail')
+            .addClass('at-addr-note' + (level ? ' at-addr-' + level : ''))
+            .text(text || '');
     }
 
     // The client address field: a textarea with a Google search box above it, a status line and a Check button.

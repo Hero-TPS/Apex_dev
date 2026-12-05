@@ -11,6 +11,8 @@
  *          under Calculate Route draws the driving route as soon as legs are checked, and the results are
  *          compact leg rows; tapping a row (or a leg on the map) highlights that leg. Calculate Route hands
  *          its checked legs to the page, so nothing is asked of Google twice.
+ * @version 1.8.1 — After Calculate Route the result rows and totals follow live edits of the addresses,
+ *          rebuilt by the page script from the same leg answers as the notes and the map.
  */
 
 $page_title = 'Trip Distance Calculator';
@@ -190,7 +192,10 @@ $(document).ready(function () {
     var container = $('#at-distcalc-stops-container');
     // leg key → server answer, so unchanged legs are not asked again. Starts with the legs Calculate Route checked.
     var cache = <?= json_encode((object) $checkedLegs, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
-    var legRows = $('.at-distcalc-leg[data-leg]');
+    var $legs = $('.at-distcalc-legs');   // the result rows, only there after Calculate Route
+    var ratePerKm = <?= json_encode((float) getSystemVariable($pdo, 'rate_per_km')) ?>;
+    var selected = -1;
+    var shown = {};      // leg key → last answer for this page view, failed ones included (for the result rows)
     var tripMap = AtTripMap.create(document.getElementById('at-distcalc-map'), {
         onLegClick: function (i) { selectRow(i); }
     });
@@ -234,6 +239,8 @@ $(document).ready(function () {
         function redraw() {
             if (mySeq !== seq) { return; }
             tripMap.setLegs(keys.map(function (key) { return cache[key] ? (cache[key].polyline || null) : null; }));
+            selected = -1;   // the map has just been redrawn without a highlighted leg
+            renderRows(filled, keys);
         }
         redraw();
 
@@ -253,13 +260,16 @@ $(document).ready(function () {
                     global: false,
                     success: function (res) {
                         if (res && res.success && res.level !== 'fail') { cache[key] = res; }
+                        shown[key] = res || {};
                         if (mySeq !== seq) { return; }
                         AtAddress.showNote(to.$note, res.level || 'info', res.message || '');
                         redraw();
                     },
                     error: function (xhr) {
+                        shown[key] = { level: 'warn', message: 'The distance check could not be completed.', km: null };
                         if (mySeq !== seq) { return; }
                         AtAddress.showNote(to.$note, 'warn', 'The distance check could not be completed.');
+                        redraw();
                         if (window.logJsError) {
                             window.logJsError('WARNING', 'Distance calculator leg check failed', { status: xhr.status, page_url: window.location.href });
                         }
@@ -325,12 +335,51 @@ $(document).ready(function () {
     wire(document.getElementById('final_destination'));
     previousStops.forEach(function (s) { addStopRow(s.text, s.place_id); });
 
+    function esc(t) { return $('<div>').text(t == null ? '' : String(t)).html(); }
+    function formatMinutes(m) {
+        return m >= 60 ? Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0') : m + ' min';
+    }
+
+    // Rebuild the result rows from the current addresses, so they follow every edit after Calculate Route.
+    // A leg still being checked shows "Checking…"; the totals count only the legs that have a distance.
+    function renderRows(filled, keys) {
+        if (!$legs.length) { return; }
+        if (selected >= keys.length) { selected = -1; }
+        var html = '', totalKm = 0, totalMin = 0, anyKm = false;
+        keys.forEach(function (key, i) {
+            var res = cache[key] || shown[key];
+            var ok = res && res.km !== null && res.km !== undefined;
+            var cls = 'at-distcalc-leg' + (res && !ok && res.level === 'fail' ? ' at-distcalc-leg-error' : '') + (i === selected ? ' at-distcalc-leg-selected' : '');
+            var nums = ok ? Number(res.km).toFixed(1) + ' km' + (res.minutes !== null ? ' · ' + res.minutes + ' min' : '') : (res ? '' : 'Checking…');
+            html += '<div class="' + cls + '" data-leg="' + i + '">' +
+                '<div class="at-distcalc-leg-name">' + AtTripMap.letter(i) + ' → ' + AtTripMap.letter(i + 1) +
+                    '<small>' + esc(filled[i].text + ' → ' + filled[i + 1].text) + '</small></div>' +
+                '<div class="at-distcalc-leg-nums">' + esc(nums) + '</div>';
+            if (res && (res.level === 'fail' || res.level === 'warn')) {
+                html += '<div class="' + (res.level === 'fail' ? 'at-distcalc-error-badge' : 'at-distcalc-warn-badge') + '">' + esc(res.message) + '</div>';
+            }
+            html += '</div>';
+            if (ok) { anyKm = true; totalKm += Number(res.km); totalMin += parseInt(res.minutes || 0, 10); }
+        });
+        if (anyKm) {
+            html += '<div class="at-distcalc-leg at-distcalc-leg-total"><div class="at-distcalc-leg-name">Total</div>' +
+                '<div class="at-distcalc-leg-nums">' + totalKm.toFixed(1) + ' km · ' + formatMinutes(totalMin) + '</div></div>';
+            if (ratePerKm > 0) {
+                html += '<div class="at-distcalc-leg at-distcalc-leg-total"><div class="at-distcalc-leg-name">Estimated cost' +
+                    '<small>@ R' + ratePerKm.toFixed(2) + '/km</small></div>' +
+                    '<div class="at-distcalc-leg-nums">R' + (totalKm * ratePerKm).toFixed(2) + '</div></div>';
+            }
+        }
+        $legs.html(html);
+    }
+
     // Tapping a leg row highlights that leg on the map; tapping it again shows the whole route
     function selectRow(i) {
-        legRows.removeClass('at-distcalc-leg-selected');
-        if (i >= 0) { legRows.filter('[data-leg="' + i + '"]').addClass('at-distcalc-leg-selected'); }
+        selected = i;
+        $legs.find('.at-distcalc-leg[data-leg]').removeClass('at-distcalc-leg-selected');
+        if (i >= 0) { $legs.find('.at-distcalc-leg[data-leg="' + i + '"]').addClass('at-distcalc-leg-selected'); }
     }
-    legRows.on('click', function () {
+    $legs.on('click', '.at-distcalc-leg[data-leg]', function () {
         var i = $(this).hasClass('at-distcalc-leg-selected') ? -1 : parseInt($(this).data('leg'), 10);
         selectRow(i);
         tripMap.highlight(i);
