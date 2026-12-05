@@ -15,7 +15,11 @@
 (function (window, $) {
     'use strict';
 
-    var COLOURS = { start: '#27ae60', stop: '#3498db', end: '#c0392b', route: '#3498db', highlight: '#f39c12', back: '#8e44ad' };
+    // Site colours: Apex blue (dark for a trip, light for going to a pickup or a way back), Uber red,
+    // between jobs orange. Green is kept free for itineraries, except on the letter pins. Booking and calculator
+    // maps are always Apex trips, so their route is Apex blue. Letter pins: A green, stops blue, last red.
+    var APEX = '#1f4e9c', APEX_LIGHT = '#7fb0ea', UBER = '#c0392b', UBER_LIGHT = '#f1948a', BETWEEN = '#f39c12';
+    var COLOURS = { start: '#27ae60', stop: '#3498db', end: '#c0392b', route: APEX, highlight: BETWEEN, back: APEX_LIGHT };
 
     function letter(i) {
         return i < 26 ? String.fromCharCode(65 + i) : String(i + 1);
@@ -95,7 +99,7 @@
             if (back) {
                 try {
                     backLine = new google.maps.Polyline({
-                        path: decode(back), map: map, strokeColor: COLOURS.back, strokeOpacity: 0.55, strokeWeight: 5, zIndex: 0,
+                        path: decode(back), map: map, strokeColor: COLOURS.back, strokeOpacity: 0.9, strokeWeight: 5, zIndex: 0,
                         clickable: false
                     });
                 } catch (err) { backLine = null; }
@@ -149,13 +153,13 @@
         };
     }
 
-    // GPS track colours, the same as the row edges of the GPS Report (gps.css); going to a pickup is lighter
+    // GPS track colours, the same as the row edges of the GPS Report (gps.css)
     var TRACK = {
-        uber_to_pickup: { color: '#34495e', opacity: 0.5 },
-        uber_trip:      { color: '#34495e', opacity: 0.95 },
-        apex_to_pickup: { color: '#3498db', opacity: 0.5 },
-        apex_trip:      { color: '#3498db', opacity: 0.95 },
-        between:        { color: '#f39c12', opacity: 0.85 }
+        uber_to_pickup: { color: UBER_LIGHT, opacity: 0.95 },
+        uber_trip:      { color: UBER, opacity: 0.95 },
+        apex_to_pickup: { color: APEX_LIGHT, opacity: 0.95 },
+        apex_trip:      { color: APEX, opacity: 0.95 },
+        between:        { color: BETWEEN, opacity: 0.9 }
     };
 
     // Draw a driven track: data = { lines: [{kind, label, from, points: [[lat, lng], ...]}],
@@ -203,8 +207,7 @@
             });
 
             (data.presses || []).forEach(function (press) {
-                var colour = /uber/.test(press.type) ? TRACK.uber_trip.color : (/apex/.test(press.type) ? TRACK.apex_trip.color : '#27ae60');
-                if (press.type === 'end') { colour = COLOURS.end; }
+                var colour = /uber/.test(press.type) ? TRACK.uber_trip.color : (/apex/.test(press.type) ? TRACK.apex_trip.color : '#2c3e50');
                 var m = new google.maps.Marker({
                     position: { lat: press.lat, lng: press.lng }, map: map, zIndex: 10,
                     icon: { path: google.maps.SymbolPath.CIRCLE, scale: 7, fillColor: colour, fillOpacity: 1, strokeColor: '#fff', strokeWeight: 2 }

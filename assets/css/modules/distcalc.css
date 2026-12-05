@@ -109,7 +109,7 @@
   gap: 4px 10px;
   padding: 8px 10px;
   border-bottom: 1px solid #eee;
-  border-left: 4px solid #3498db;
+  border-left: 4px solid #1f4e9c;   /* Apex blue, as the route on the map */
   font-size: 14px;
 }
 .at-distcalc-leg[data-leg] {

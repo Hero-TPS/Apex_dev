@@ -268,8 +268,8 @@
     font-size: 12px;
 }
 
-.at-gps-uber-row { border-left-color: #34495e; }
-.at-gps-apex-row { border-left-color: #3498db; }
+.at-gps-uber-row { border-left-color: #c0392b; }   /* Uber red, as on the GPS map */
+.at-gps-apex-row { border-left-color: #1f4e9c; }   /* Apex blue, as on the GPS map */
 .at-gps-between-row { border-left-color: #f39c12; }
 .at-gps-total-row { border-left-color: #27ae60; background: #f1faf4; }
 .at-gps-day-row:hover { background: #f7f7f7; }

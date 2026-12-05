@@ -287,7 +287,7 @@ include ROOT_DIR . '/includes/header.php';
                             $btn.data('loaded', true);
                             AtTripMap.track($map[0], res);
                             AtAddress.showNote($info, 'info', res.lines.length
-                                ? 'Dark: Uber · blue: Apex · orange: between jobs · lighter: going to the pickup. Dots: button presses · ⏸ stood still ' + <?= (int) round(GPS_MAP_STOP_SECONDS / 60) ?> + ' min or more. Tap one to see what it is.'
+                                ? 'Red: Uber · blue: Apex · orange: between jobs · lighter shade: going to the pickup. Dots: button presses (black: start and end) · ⏸ stood still ' + <?= (int) round(GPS_MAP_STOP_SECONDS / 60) ?> + ' min or more. Tap one to see what it is.'
                                 : 'No usable GPS points for this session.');
                         },
                         error: function (xhr, textStatus) {
