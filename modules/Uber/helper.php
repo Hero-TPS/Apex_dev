@@ -175,14 +175,14 @@ function uberCostsHavePaidOn(PDO $pdo): bool
  * the week it was paid in ("w/e" + that week's Sunday). exact_date says which.
  *
  * @param PDO $pdo
- * @return array<int, array<int, array{id: int, amount: float, week_display: string, date_display: string, exact_date: bool}>>
+ * @return array<int, array<int, array{id: int, uber_income_id: int, amount: float, week_display: string, date_display: string, exact_date: bool}>>
  *     Keyed by repair id, each list oldest first.
  */
 function getUberRepairPayments(PDO $pdo): array
 {
     $paidOnSql = uberCostsHavePaidOn($pdo) ? 'uac.paid_on' : 'NULL AS paid_on';
     $rows = $pdo->query("
-        SELECT uac.id, uac.repair_id, uac.amount, $paidOnSql, ui.week_start
+        SELECT uac.id, uac.uber_income_id, uac.repair_id, uac.amount, $paidOnSql, ui.week_start
         FROM uber_additional_costs uac
         JOIN uber_income ui ON uac.uber_income_id = ui.id
         WHERE uac.repair_id IS NOT NULL
@@ -200,8 +200,9 @@ function getUberRepairPayments(PDO $pdo): array
 
         $exact = $row['paid_on'] !== null && $row['paid_on'] !== '';
         $result[(int) $row['repair_id']][] = [
-            'id'           => (int) $row['id'],
-            'amount'       => (float) $row['amount'],
+            'id'             => (int) $row['id'],
+            'uber_income_id' => (int) $row['uber_income_id'],
+            'amount'         => (float) $row['amount'],
             'week_display' => $start->format('d M Y') . ' – ' . $end->format('d M Y'),
             'date_display' => $exact
                 ? (new DateTime($row['paid_on'], $tz))->format('d M Y')

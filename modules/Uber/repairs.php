@@ -160,7 +160,8 @@ include ROOT_DIR . '/includes/header.php';
                             <ul class="at-repair-payments-list">
                                 <?php foreach ($repairPayments as $payment): ?>
                                     <li>
-                                        <span><?= htmlspecialchars($payment['date_display']) ?></span>
+                                        <a href="<?= BASE_URL ?>/modules/Uber/edit.php?id=<?= (int) $payment['uber_income_id'] ?>"
+                                            title="Week of <?= htmlspecialchars($payment['week_display']) ?>"><?= htmlspecialchars($payment['date_display']) ?></a>
                                         <strong>R<?= number_format($payment['amount'], 2) ?></strong>
                                     </li>
                                 <?php endforeach; ?>

@@ -392,7 +392,8 @@
     margin: 0 0 12px;
 }
 
-.at-repair-unlinked .at-repair-payments-list a {
+.at-repair-unlinked .at-repair-payments-list a,
+.at-repair-payments-row .at-repair-payments-list a {
     font-weight: 600;
 }
 
