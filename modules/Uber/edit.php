@@ -49,9 +49,9 @@ $repair_options = getUberRepairOptions($pdo);
     function buildRepairOptions(selected = '') {
         const usable = repairs.filter(r => r.status === 'open' || String(r.id) === String(selected));
         if (usable.length === 0) {
-            return '<option value="">No open repairs — add one under Vehicle Repairs</option>';
+            return '<option value="">No open repairs — add it under Repairs Owed first</option>';
         }
-        let options = '<option value="">Select repair (optional)</option>';
+        let options = '<option value="">Pays off which repair? *</option>';
         usable.forEach(r => {
             const label = r.status === 'open'
                 ? `${r.description} — R${r.remaining.toFixed(2)} left`
@@ -59,6 +59,21 @@ $repair_options = getUberRepairOptions($pdo);
             options += `<option value="${r.id}" ${String(r.id) === String(selected) ? 'selected' : ''}>${escapeHtml(label)}</option>`;
         });
         return options;
+    }
+
+    // Every Vehicle Repairs payment must say which repair it pays off. Marks the rows
+    // that do not and returns true when there are any, so saving can be stopped.
+    function markUnlinkedRepairRows() {
+        let missing = false;
+        $('.cost-row').each(function () {
+            const reason = $(this).find('select[name="cost_reasons[]"]').val();
+            const amount = parseFloat($(this).find('input[name="cost_amounts[]"]').val()) || 0;
+            const repairSelect = $(this).find('select[name="cost_repair_ids[]"]');
+            const isMissing = reason === 'Vehicle Repairs' && amount > 0 && !repairSelect.val();
+            repairSelect.toggleClass('at-cost-repair-missing', isMissing);
+            missing = missing || isMissing;
+        });
+        return missing;
     }
 
     function buildReasonOptions(selected = '') {
@@ -151,7 +166,7 @@ $repair_options = getUberRepairOptions($pdo);
                         <div class="metric-row"><span>Card Income (Total Income − Cash)</span><span>R <span id="shortfallCardIncome">0.00</span></span></div>
                         <div class="metric-row"><span>Car Rental (weekly)</span><span>R <span id="shortfallCarRental">${r.financials.car_rental.toFixed(2)}</span></span></div>
                         <div class="metric-row"><span>Fines (Additional Costs)</span><span>R <span id="shortfallFines">0.00</span></span></div>
-                        <div class="metric-row"><span>Vehicle Repairs (Additional Costs)</span><span>R <span id="shortfallRepairs">0.00</span></span></div>
+                        <div class="metric-row"><span>Repair payments (Additional Costs)</span><span>R <span id="shortfallRepairs">0.00</span></span></div>
                         <div class="metric-row"><span>Net This Week</span><strong>R <span id="shortfallNet">0.00</span></strong></div>
 
                         <div class="form-group">
@@ -179,9 +194,9 @@ $repair_options = getUberRepairOptions($pdo);
             }
         });
 
-        // Show the repair select only on "Vehicle Repairs" rows, and warn when a
-        // repair is being paid more than is still owing. Warning only — saving is
-        // never blocked.
+        // Show the repair select only on "Vehicle Repairs" rows, show what each chosen
+        // repair has left after this payment, and warn when it is being paid more than
+        // is still owing. Overpaying only warns; a missing repair blocks saving (see submit).
         function updateRepairRows() {
             const entered = {};
             $('.cost-row').each(function() {
@@ -193,11 +208,12 @@ $repair_options = getUberRepairOptions($pdo);
                     paidOnLabel.removeClass('hidden');
                     const repairId = repairSelect.val();
                     if (repairId) {
+                        repairSelect.removeClass('at-cost-repair-missing');
                         const amount = parseFloat($(this).find('input[name="cost_amounts[]"]').val()) || 0;
                         entered[repairId] = (entered[repairId] || 0) + amount;
                     }
                 } else {
-                    repairSelect.addClass('hidden').val('');
+                    repairSelect.addClass('hidden').removeClass('at-cost-repair-missing').val('');
                     paidOnLabel.addClass('hidden').find('input').val('');
                 }
             });
@@ -210,9 +226,10 @@ $repair_options = getUberRepairOptions($pdo);
                 if (entered[id] > allowed + 0.004) {
                     notes.append($('<p>').addClass('at-repair-warning')
                         .text(`⚠️ ${repair.description}: R${entered[id].toFixed(2)} entered, but only R${allowed.toFixed(2)} is still owing.`));
-                } else if (repair.weekly !== null) {
+                } else {
+                    const weekly = repair.weekly !== null ? ` (suggested weekly R${repair.weekly.toFixed(2)})` : '';
                     notes.append($('<p>').addClass('at-help-text')
-                        .text(`Suggested weekly for ${repair.description}: R${repair.weekly.toFixed(2)}`));
+                        .text(`🔧 ${repair.description}: R${(allowed - entered[id]).toFixed(2)} left after this${weekly}`));
                 }
             });
         }
@@ -262,6 +279,10 @@ $repair_options = getUberRepairOptions($pdo);
         // Submit
         $(document).on('submit', '#edit-uber-form', function(e) {
             e.preventDefault();
+            if (markUnlinkedRepairRows()) {
+                alert('❌ Choose which repair each Vehicle Repairs payment pays off. If it is a new repair, add it under Repairs Owed first.');
+                return;
+            }
             const formData = $(this).serialize() + '&action=update';
 
             $.ajax({

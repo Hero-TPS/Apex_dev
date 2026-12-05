@@ -381,6 +381,21 @@
     flex: 1 1 100%;
 }
 
+/* Repair not chosen on a "Vehicle Repairs" payment — saving is blocked until it is */
+.at-cost-repair-select.at-cost-repair-missing {
+    border: 2px solid #c0392b;
+    background: #fdecea;
+}
+
+/* Repairs Owed page: what the page is for, and Vehicle Repairs payments with no repair chosen */
+.at-repair-intro {
+    margin: 0 0 12px;
+}
+
+.at-repair-unlinked .at-repair-payments-list a {
+    font-weight: 600;
+}
+
 .at-repair-warning {
     margin: 6px 0;
     padding: 8px 10px;

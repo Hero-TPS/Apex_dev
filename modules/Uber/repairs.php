@@ -1,8 +1,9 @@
 <?php
 // modules/Uber/repairs.php
-// Vehicle repairs: the total due for each repair and how much has been paid off
-// through the weekly Additional Costs (reason "Vehicle Repairs").
-$page_title = 'Vehicle Repairs';
+// Repairs Owed: the total due for each vehicle repair and how much has been paid off
+// through the weekly Additional Costs (reason "Vehicle Repairs"). This page is only
+// the debt; the weekly payments are what count in Net, the balance and Financials.
+$page_title = 'Repairs Owed';
 $page_subtitle = 'Repair balances';
 $show_breadcrumb = true;
 
@@ -13,15 +14,17 @@ require_once __DIR__ . '/helper.php';
 
 $breadcrumb = buildBreadcrumb([
     ['label' => 'Uber', 'url' => BASE_URL . '/modules/Uber/'],
-    ['label' => 'Vehicle Repairs'],
+    ['label' => 'Repairs Owed'],
 ]);
 
 $loadError = false;
 $repairs = [];
 $payments = [];
+$unlinked = [];
 try {
     $repairs = getUberRepairs($pdo);
     $payments = getUberRepairPayments($pdo);
+    $unlinked = getUberUnlinkedRepairPayments($pdo);
 } catch (PDOException $e) {
     $loadError = true;
     logError('UBER_REPAIRS', 'Failed to load vehicle repairs', ['error' => $e->getMessage()]);
@@ -47,13 +50,34 @@ $today = (new DateTime('now', new DateTimeZone(TIME_ZONE)))->format('Y-m-d');
 include ROOT_DIR . '/includes/header.php';
 ?>
 
-<h2>🔧 Vehicle Repairs</h2>
+<h2>🔧 Repairs Owed</h2>
+<p class="at-help-text at-repair-intro">
+    Each repair here is what you owe for it. Adding one does not change any weekly figures.
+    You pay it off on the weekly Uber entry: add an Additional Cost with the reason
+    "Vehicle Repairs" and choose the repair it pays off. That payment is what counts in
+    the week's Net, your balance and Financials.
+</p>
 
 <?php if (!$loadError): ?>
     <button type="button" class="page-action-btn save" id="addRepairBtn">➕ Add Repair</button>
 <?php endif; ?>
 
 <div id="notification-area"></div>
+
+<?php if (!$loadError && !empty($unlinked)): ?>
+    <div class="at-repair-warning at-repair-unlinked">
+        <strong>⚠️ <?= count($unlinked) ?> Vehicle Repairs payment<?= count($unlinked) === 1 ? '' : 's' ?> with no repair chosen</strong>
+        <p>These count in the weekly figures but do not lower any repair. Edit the week and choose the repair (add it here first if it is missing).</p>
+        <ul class="at-repair-payments-list">
+            <?php foreach ($unlinked as $payment): ?>
+                <li>
+                    <a href="<?= BASE_URL ?>/modules/Uber/edit.php?id=<?= (int) $payment['uber_income_id'] ?>">Week of <?= htmlspecialchars($payment['week_display']) ?></a>
+                    <strong>R<?= number_format($payment['amount'], 2) ?></strong>
+                </li>
+            <?php endforeach; ?>
+        </ul>
+    </div>
+<?php endif; ?>
 
 <?php if ($loadError): ?>
     <div class="error-message">Could not load vehicle repairs. If this is the first time, run the pending updates under Services → Database Updates.</div>

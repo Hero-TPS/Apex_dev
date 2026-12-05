@@ -214,6 +214,37 @@ function getUberRepairPayments(PDO $pdo): array
 }
 
 /**
+ * "Vehicle Repairs" Additional Cost rows that are not linked to any repair —
+ * mostly payments saved before a repair had to be chosen. They count in the
+ * weekly figures but do not lower any repair's balance.
+ *
+ * @return array<int, array{uber_income_id: int, amount: float, week_display: string}>  Oldest week first
+ */
+function getUberUnlinkedRepairPayments(PDO $pdo): array
+{
+    $stmt = $pdo->query("
+        SELECT uac.uber_income_id, uac.amount, ui.week_start
+        FROM uber_additional_costs uac
+        JOIN uber_income ui ON ui.id = uac.uber_income_id
+        WHERE uac.reason = 'Vehicle Repairs' AND uac.repair_id IS NULL
+        ORDER BY ui.week_start ASC, uac.id ASC
+    ");
+
+    $tz = new DateTimeZone(TIME_ZONE);
+    $result = [];
+    foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+        $monday = (new DateTime('@' . (int) $row['week_start']))->setTimezone($tz);
+        $result[] = [
+            'uber_income_id' => (int) $row['uber_income_id'],
+            'amount'         => (float) $row['amount'],
+            'week_display'   => $monday->format('d M Y'),
+        ];
+    }
+
+    return $result;
+}
+
+/**
  * Repairs in the shape the weekly Add/Edit forms need for their repair
  * dropdown (all statuses — the forms decide which ones to offer).
  *

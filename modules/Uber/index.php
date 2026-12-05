@@ -48,8 +48,6 @@ $currentWeekSunday->setTime(23, 59, 59);
 
 include ROOT_DIR . '/includes/header.php';
 
-$carRentalPrice = (float) getSystemVariable($pdo, 'car_rental_price');
-
 // Computed once for the whole page — every month's "Balance" row looks
 // up its own entry from this rather than recomputing.
 $balanceWalk = calculateUberBalanceWalk($pdo);
@@ -194,8 +192,19 @@ if ($lastOverrideId !== null) {
         $shortfallCostStmt->execute([$startUnix, $endUnix]);
         $finesAndRepairs = (float) $shortfallCostStmt->fetchColumn();
 
+        // Car rental per week, each priced as it stood that week (override, else the
+        // historical rate) — the same rule as the weekly rows and the balance
+        $rentalStmt = $pdo->prepare(
+            "SELECT week_start, rental_override FROM uber_income WHERE week_start BETWEEN ? AND ?"
+        );
+        $rentalStmt->execute([$startUnix, $endUnix]);
+        $monthRental = 0.0;
+        foreach ($rentalStmt->fetchAll(PDO::FETCH_ASSOC) as $week) {
+            $monthRental += resolveCarRentalForWeek($pdo, $week['rental_override'], resolveUberWeekSunday($week));
+        }
+
         $cardIncome = $row['total_income'] - $row['cash_received'];
-        $totalNet   = $cardIncome - ($carRentalPrice * $row['week_count']) - $finesAndRepairs;
+        $totalNet   = $cardIncome - $monthRental - $finesAndRepairs;
         $monthLabel = date('F Y', mktime(0, 0, 0, $m['month'], 1, $m['year']));
 
         // === BALANCE (last resolved week in this month, if any) ===

@@ -182,6 +182,11 @@ function handleAdd()
             jsonResponse(['success' => false, 'message' => 'Total income must be greater than zero'], 400);
         }
 
+        $repairError = findUnlinkedRepairPayment($pdo, $reasons, $amounts, $repairIds);
+        if ($repairError !== null) {
+            jsonResponse(['success' => false, 'message' => $repairError], 400);
+        }
+
         $tz = new DateTimeZone(TIME_ZONE);
         $dt = new DateTime($weekMonday, $tz);
         $dt->setTime(0, 0, 0);
@@ -247,6 +252,11 @@ function handleUpdate()
 
         if ($id <= 0 || $totalIncome <= 0) {
             jsonResponse(['success' => false, 'message' => 'Invalid data'], 400);
+        }
+
+        $repairError = findUnlinkedRepairPayment($pdo, $reasons, $amounts, $repairIds);
+        if ($repairError !== null) {
+            jsonResponse(['success' => false, 'message' => $repairError], 400);
         }
 
         $pdo->beginTransaction();
@@ -435,6 +445,41 @@ function handleSetRentalOverride()
 }
 
 // ========== HELPERS ==========
+
+/**
+ * Every "Vehicle Repairs" cost row is a payment towards a repair on the Repairs Owed
+ * page, so it must say which one. Returns a message for the first row that does not
+ * (no repair chosen, or a repair that no longer exists), or null when all are fine.
+ * Rows that will not be saved (no reason or no amount) are ignored, as in saveAdditionalCosts().
+ */
+function findUnlinkedRepairPayment(PDO $pdo, array $reasons, array $amounts, array $repairIds): ?string
+{
+    $wanted = [];
+    foreach ($reasons as $i => $reason) {
+        if (trim($reason) !== 'Vehicle Repairs' || floatval($amounts[$i] ?? 0) <= 0) {
+            continue;
+        }
+        $repairId = intval($repairIds[$i] ?? 0);
+        if ($repairId <= 0) {
+            return 'Choose which repair each Vehicle Repairs payment pays off. If it is a new repair, add it under Repairs Owed first.';
+        }
+        $wanted[] = $repairId;
+    }
+
+    if (empty($wanted)) {
+        return null;
+    }
+
+    $wanted = array_values(array_unique($wanted));
+    $placeholders = implode(',', array_fill(0, count($wanted), '?'));
+    $stmt = $pdo->prepare("SELECT COUNT(*) FROM uber_vehicle_repairs WHERE id IN ($placeholders)");
+    $stmt->execute($wanted);
+    if ((int) $stmt->fetchColumn() !== count($wanted)) {
+        return 'One of the chosen repairs no longer exists. Reload the page and choose again.';
+    }
+
+    return null;
+}
 
 /**
  * Save a week's Additional Cost rows. $repairIds and $paidOnDates are parallel
