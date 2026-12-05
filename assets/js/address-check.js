@@ -1,5 +1,6 @@
 // assets/js/address-check.js
 // Shared address checking for the intranet (client address, Services destinations).
+// Also loads the Google Maps script for the trip maps (assets/js/trip-map.js), through whenReady().
 // Two ways to check an address:
 //   1. Google Places suggestions: picking one stores the exact Google place (place id and point).
 //   2. A server check ("Check address"): asks Google whether it can find the typed text at all.
@@ -37,7 +38,7 @@
         if (!mapsKey) { mapsState = 'failed'; return; }
         mapsState = 'loading';
         var s = document.createElement('script');
-        s.src = 'https://maps.googleapis.com/maps/api/js?key=' + encodeURIComponent(mapsKey) + '&libraries=places&callback=atAddressMapsLoaded';
+        s.src = 'https://maps.googleapis.com/maps/api/js?key=' + encodeURIComponent(mapsKey) + '&libraries=places,geometry&callback=atAddressMapsLoaded';
         s.async = true;
         s.onerror = function () {
             mapsState = 'failed';
@@ -87,6 +88,11 @@
     }
 
     function mapsAvailable() { return mapsState !== 'failed'; }
+
+    // Run fn once the Google Maps script is ready (used by assets/js/trip-map.js). Never runs if it failed.
+    function whenReady(fn) {
+        if (mapsState === 'ready') { fn(); } else if (mapsState !== 'failed') { waiting.push(fn); }
+    }
 
     // Server check: can Google find this address? (No distance is involved.)
     // done(result) gets {success, level (ok, warn, fail), message, matched}.
@@ -182,6 +188,7 @@
         init: init,
         attachSearch: attachSearch,
         mapsAvailable: mapsAvailable,
+        whenReady: whenReady,
         serverCheck: serverCheck,
         showNote: showNote,
         bindClientAddress: bindClientAddress

@@ -294,28 +294,15 @@ try {
         // Trip Distance Calculator: one leg, checked as soon as both ends are entered. Same rules as booking
         // distances: a Google place picked from the suggestions is used exactly, a saved destination name uses
         // its saved location, anything else is used as typed. GET: from, to, from_place_id, to_place_id
-        $from = trim($_GET['from'] ?? '');
-        $to   = trim($_GET['to'] ?? '');
-        if ($from === '' || $to === '') {
-            $response = ['success' => true, 'level' => 'info', 'message' => '', 'km' => null, 'minutes' => null];
-        } else {
-            $result = calculateResolvedLegDistance(
-                $pdo, null, $from, $to,
-                cleanGooglePlaceId($_GET['from_place_id'] ?? ''),
-                cleanGooglePlaceId($_GET['to_place_id'] ?? '')
-            );
-            $text = distanceCheckMessage($result, $from, $to, getDistanceWarningKm($pdo), 'from the previous address');
-            if ($text['level'] === 'ok' && $result['minutes'] !== null) {
-                $text['message'] .= ' · ~' . (int) $result['minutes'] . ' min';
-            }
-            $response = [
-                'success' => true,
-                'level'   => $text['level'],
-                'message' => $text['message'],
-                'km'      => $result['km'],
-                'minutes' => $result['minutes'],
-            ];
-        }
+        // The answer also carries the route line (polyline) for the calculator's map.
+        $response = tripLegCheck(
+            $pdo,
+            (string) ($_GET['from'] ?? ''),
+            (string) ($_GET['to'] ?? ''),
+            cleanGooglePlaceId($_GET['from_place_id'] ?? ''),
+            cleanGooglePlaceId($_GET['to_place_id'] ?? ''),
+            getDistanceWarningKm($pdo)
+        );
 
     } else {
         $response['message'] = 'Unsupported action or method';

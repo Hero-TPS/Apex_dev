@@ -585,7 +585,8 @@ function calculateBookingFee(float $cost, float $pct): float
 
 // --- DISTANCES (Google Distance Matrix) ---
 // Every server-side distance lookup goes through requestDistanceMatrix(), so there is one place to change
-// if Google's API changes. The browser-side address suggestions (DistanceCalculator) use GOOGLE_MAPS_BROWSER_KEY.
+// if Google's API changes. Route lines for maps come from requestRoutePolyline() (Google Routes API).
+// The browser-side address suggestions and maps use GOOGLE_MAPS_BROWSER_KEY.
 
 /**
  * One Distance Matrix request between two places. Each side is either free text or "place_id:XYZ".
@@ -812,6 +813,97 @@ function calculateResolvedLegDistance(PDO $pdo, ?array $client, string $from, st
     $a = resolveTripPoint($pdo, $from, $client, $fromPlaceId);
     $b = resolveTripPoint($pdo, $to, $client, $toPlaceId);
     return calculateLegDistance($a['query'], $b['query'], $a['place_id'], $b['place_id'], $timeout);
+}
+
+/**
+ * The driving route between two resolved trip points (resolveTripPoint()), as a Google encoded polyline for
+ * drawing on a map (assets/js/trip-map.js). Uses the Google Routes API with the server key, so that key's
+ * project needs the Routes API enabled. A stale place id falls back to the typed text, as for distances.
+ * Used by: tripLegCheck()
+ *
+ * @return ?string  The encoded polyline, or null when Google gave no route (the map then leaves that leg out).
+ */
+function requestRoutePolyline(array $a, array $b, int $timeout = 8): ?string
+{
+    $waypoint = function (array $p, bool $usePlaceId): array {
+        if ($usePlaceId && !empty($p['place_id'])) {
+            return ['placeId' => $p['place_id']];
+        }
+        if (preg_match('/^\s*(-?\d{1,3}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)\s*$/', $p['query'], $m)) {
+            return ['location' => ['latLng' => ['latitude' => (float) $m[1], 'longitude' => (float) $m[2]]]];
+        }
+        return ['address' => $p['query']];
+    };
+
+    $ask = function (bool $usePlaceId) use ($a, $b, $waypoint, $timeout): array {
+        $body = json_encode([
+            'origin'      => $waypoint($a, $usePlaceId),
+            'destination' => $waypoint($b, $usePlaceId),
+            'travelMode'  => 'DRIVE',
+            'regionCode'  => 'za',
+        ]);
+        $context = stream_context_create(['http' => [
+            'method'        => 'POST',
+            'header'        => "Content-Type: application/json\r\n"
+                             . 'X-Goog-Api-Key: ' . GOOGLE_API_KEY . "\r\n"
+                             . "X-Goog-FieldMask: routes.polyline.encodedPolyline\r\n",
+            'content'       => $body,
+            'timeout'       => $timeout,
+            'ignore_errors' => true,
+        ]]);
+        $json = @file_get_contents('https://routes.googleapis.com/directions/v2:computeRoutes', false, $context);
+        $data = $json === false ? null : json_decode($json, true);
+        return is_array($data) ? $data : ['error' => ['message' => 'no answer from Google']];
+    };
+
+    $data = $ask(true);
+    $hasPlaceId = !empty($a['place_id']) || !empty($b['place_id']);
+    if (empty($data['routes'][0]['polyline']['encodedPolyline']) && $hasPlaceId && !isset($data['error']['status'])) {
+        $data = $ask(false);
+    }
+
+    $line = $data['routes'][0]['polyline']['encodedPolyline'] ?? '';
+    if ($line === '' && isset($data['error'])) {
+        // Typically PERMISSION_DENIED until the Routes API is enabled for the server key
+        logWarning('DISTANCE', 'Route for the map refused by Google', [
+            'status'  => (string) ($data['error']['status'] ?? ''),
+            'message' => (string) ($data['error']['message'] ?? ''),
+        ]);
+    }
+    return $line !== '' ? $line : null;
+}
+
+/**
+ * One leg of a multi-stop route, checked and ready to show: the distance note (as on bookings), the km and
+ * minutes, and the route line for the map. Same rules as booking distances (resolveTripPoint()).
+ * Used by: modules/DistanceCalculator/index.php (Calculate Route), services/api/locations.php (check_leg)
+ *
+ * @return array{success: bool, level: string, message: string, km: ?float, minutes: ?int, polyline: ?string}
+ *         level is ok, warn, fail or info (info = one end is still empty)
+ */
+function tripLegCheck(PDO $pdo, string $from, string $to, ?string $fromPlaceId, ?string $toPlaceId, float $warningKm): array
+{
+    $from = trim($from);
+    $to   = trim($to);
+    if ($from === '' || $to === '') {
+        return ['success' => true, 'level' => 'info', 'message' => '', 'km' => null, 'minutes' => null, 'polyline' => null];
+    }
+    $a = resolveTripPoint($pdo, $from, null, $fromPlaceId);
+    $b = resolveTripPoint($pdo, $to, null, $toPlaceId);
+    $result = calculateLegDistance($a['query'], $b['query'], $a['place_id'], $b['place_id']);
+    $text = distanceCheckMessage($result, $from, $to, $warningKm, 'from the previous address');
+    if ($text['level'] === 'ok' && $result['minutes'] !== null) {
+        $text['message'] .= ' · ~' . (int) $result['minutes'] . ' min';
+    }
+    $ok = $result['status'] === 'ok' && $result['km'] !== null;
+    return [
+        'success'  => true,
+        'level'    => $text['level'],
+        'message'  => $text['message'],
+        'km'       => $ok ? $result['km'] : null,
+        'minutes'  => $ok ? $result['minutes'] : null,
+        'polyline' => $ok ? requestRoutePolyline($a, $b) : null,
+    ];
 }
 
 /**

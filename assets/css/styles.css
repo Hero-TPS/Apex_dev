@@ -1093,3 +1093,37 @@ body:not(.home-page) .floating-menu-toggle {
     color: #888;
     margin: 2px 0 10px;
 }
+
+/* ========================
+   Trip map (assets/js/trip-map.js), shared by every page with a route map.
+   .at-map-pin is the letter pin shown next to an address; its colour is set by the page script
+   (A green, stops blue, last red), the same as the pins on the map.
+======================== */
+.at-trip-map {
+    height: 320px;
+    margin: 15px 0;
+    border-radius: 8px;
+    overflow: hidden;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+    background: #e8eadf;
+}
+.at-trip-map[hidden] {
+    display: none;
+}
+
+.at-map-pin {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: #3498db;
+    color: #fff;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1;
+}
+.at-map-pin[hidden] {
+    display: none;
+}
