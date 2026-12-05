@@ -717,6 +717,42 @@ function resolveReturnPickupTime(bool $sameDay, $raw, string $startTime): ?strin
 }
 
 /**
+ * A booking's end, from its start and its duration in hours. Works in whole minutes, because
+ * DateTime::modify() misreads a decimal such as '+1.5 hours' (it adds 5 hours instead).
+ * Used by: modules/Bookings/api/index.php (add, update, check_overlap)
+ *
+ * @param string     $tripDate   'YYYY-MM-DD'
+ * @param string     $startTime  'HH:MM' or 'HH:MM:SS'
+ * @param float|string $hours    Duration in hours, e.g. 1.5
+ */
+function calculateBookingEnd(string $tripDate, string $startTime, $hours): DateTime
+{
+    $end = new DateTime($tripDate . ' ' . $startTime, new DateTimeZone(TIME_ZONE));
+    $minutes = (int) round((float) $hours * 60);
+    if ($minutes > 0) {
+        $end->add(new DateInterval('PT' . $minutes . 'M'));
+    }
+    return $end;
+}
+
+/**
+ * A booking's duration in hours, from its stored start and end times. An end earlier than the start
+ * runs past midnight. Used by: modules/Bookings/edit.php to preselect the Duration list.
+ */
+function calculateBookingDurationHours(string $startTime, string $endTime): float
+{
+    $start = strtotime('1970-01-01 ' . $startTime . ' UTC');
+    $end = strtotime('1970-01-01 ' . $endTime . ' UTC');
+    if ($start === false || $end === false) {
+        return 0.0;
+    }
+    if ($end < $start) {
+        $end += 86400;
+    }
+    return ($end - $start) / 3600;
+}
+
+/**
  * Duration of a same-day round trip that has a return time: from the outbound start to the return
  * pickup, plus half an hour, rounded up to the next value in the Durations list. When even the longest
  * value is too short, the longest is used and 'capped' is true. Null when there is no return time or no

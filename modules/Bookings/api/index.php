@@ -340,8 +340,7 @@ function handleAddBooking()
 
         // Calculate end_time
         $start = new DateTime($trip_date . ' ' . $start_time, new DateTimeZone(TIME_ZONE));
-        $end = clone $start;
-        $end->modify("+" . (float) $duration . " hours");
+        $end = calculateBookingEnd($trip_date, $start_time, $duration);
         $end_time = $end->format('H:i:s');
 
         // Add new destination to list if requested
@@ -494,8 +493,7 @@ function handleCheckOverlap()
 
         // Same calculation used when saving a booking
         $start = new DateTime($trip_date . ' ' . $start_time, new DateTimeZone(TIME_ZONE));
-        $end = clone $start;
-        $end->modify("+" . (float) $duration . " hours");
+        $end = calculateBookingEnd($trip_date, $start_time, $duration);
 
         $response['overlaps'] = getOverlapsForCandidateSlot(
             $pdo,
@@ -695,8 +693,7 @@ function handleUpdateBooking()
             }
 
             $start_datetime = new DateTime($trip_date . ' ' . $start_time, new DateTimeZone(TIME_ZONE));
-            $end_datetime = clone $start_datetime;
-            $end_datetime->add(new DateInterval('PT' . ($duration * 60) . 'M'));
+            $end_datetime = calculateBookingEnd($trip_date, $start_time, $duration);
             $end_time_formatted = $end_datetime->format('H:i:s');
 
             // Fetch current data for change detection

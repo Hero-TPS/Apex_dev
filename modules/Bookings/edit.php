@@ -28,10 +28,7 @@ if (isset($_GET['id'])) {
             $booking = getBookingById($pdo, $bookingId);
 
             if ($booking) {
-                $start_t = new DateTime($booking['start_time']);
-                $end_t = new DateTime($booking['end_time']);
-                $interval = $start_t->diff($end_t);
-                $booking['duration'] = $interval->h + ($interval->i / 60);
+                $booking['duration'] = calculateBookingDurationHours((string) $booking['start_time'], (string) $booking['end_time']);
 
                 // 'cost' is the combined total actually charged (base fare +
                 // after-hours surcharge, if any) — used as-is everywhere else
