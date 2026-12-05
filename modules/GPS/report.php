@@ -228,10 +228,12 @@ include ROOT_DIR . '/includes/header.php';
                                 $jobFuel = $rates['rand'] !== null ? $job['km'] * $rates['rand'] : null;
                                 ?>
                                 <form class="at-gps-income-row <?= $class ?>" data-job="<?= (int) $job['id'] ?>">
-                                    <label class="at-gps-income-label">Income (R)
-                                        <input type="number" inputmode="decimal" step="0.01" min="0" name="amount" class="at-gps-income-input"
+                                    <div class="at-gps-income-line">
+                                        <label class="at-gps-income-label" for="income-<?= (int) $job['id'] ?>">Income R</label>
+                                        <input type="number" inputmode="decimal" step="0.01" min="0" name="amount" id="income-<?= (int) $job['id'] ?>" class="at-gps-income-input"
                                             value="<?= $job['income'] !== null ? $h(number_format($job['income'], 2, '.', '')) : '' ?>">
-                                    </label>
+                                        <button type="submit" class="action-btn <?= $job['income'] !== null ? 'edit-btn' : 'at-gps-save-btn' ?>"><?= $job['income'] !== null ? 'Update' : 'Save' ?></button>
+                                    </div>
                                     <?php if ($job['income'] !== null && $jobFuel !== null):
                                         $profit = $job['income'] - $jobFuel; ?>
                                         <div class="at-gps-income-result"><b>Profit <?= $h($money($profit)) ?></b>
@@ -239,7 +241,6 @@ include ROOT_DIR . '/includes/header.php';
                                     <?php else: ?>
                                         <div class="at-gps-income-result"><?= $h($time($job['seconds'])) ?> · <?= $h($km($job['km'])) ?></div>
                                     <?php endif; ?>
-                                    <button type="submit" class="action-btn <?= $job['income'] !== null ? 'edit-btn' : 'at-gps-save-btn' ?>"><?= $job['income'] !== null ? 'Update' : 'Save' ?></button>
                                 </form>
                             <?php endif; ?>
                         <?php endforeach; ?>

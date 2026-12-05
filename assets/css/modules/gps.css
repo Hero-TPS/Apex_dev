@@ -274,7 +274,7 @@
 .at-gps-total-row { border-left-color: #27ae60; background: #f1faf4; }
 .at-gps-day-row:hover { background: #f7f7f7; }
 
-/* GPS Report: income typed in per trip. Stacked: amount, then the result, then a small standard action button */
+/* GPS Report: income typed in per trip. Label, field and a small standard action button on one line, the result under it */
 .at-gps-income-row {
     display: flex;
     flex-direction: column;
@@ -286,17 +286,22 @@
     background: #fafafa;
 }
 
-.at-gps-income-label {
+.at-gps-income-line {
     display: flex;
-    flex-direction: column;
-    gap: 4px;
+    align-items: center;
+    gap: 8px;
     width: 100%;
+}
+
+.at-gps-income-label {
     font-weight: 600;
     font-size: 13px;
+    white-space: nowrap;
 }
 
 .at-gps-income-input {
-    width: 100%;
+    flex: 1;
+    min-width: 0;
     padding: 8px;
     font-size: 16px;
     border: 1px solid #ccc;
