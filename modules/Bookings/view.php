@@ -593,6 +593,7 @@ if (isset($_GET['id'])) {
                         data: { action: 'route_map', id: bookingId },
                         dataType: 'json',
                         global: false,
+                        timeout: 30000,
                         success: function (res) {
                             if (!res || !res.success) {
                                 AtAddress.showNote($info, 'warn', (res && res.message) || 'The route could not be loaded.');
@@ -605,10 +606,10 @@ if (isset($_GET['id'])) {
                             if (res.back) { text += ' · back ' + line(res.back); }
                             AtAddress.showNote($info, 'ok', text);
                         },
-                        error: function (xhr) {
-                            AtAddress.showNote($info, 'warn', 'The route could not be loaded. Please try again.');
+                        error: function (xhr, textStatus) {
+                            AtAddress.showNote($info, 'warn', 'The route could not be loaded (' + (textStatus === 'timeout' ? 'no answer from the server in 30 s' : textStatus + ' ' + xhr.status) + '). Please try again.');
                             if (window.logJsError) {
-                                window.logJsError('WARNING', 'Booking route map failed', { status: xhr.status, booking_id: bookingId });
+                                window.logJsError('WARNING', 'Booking route map failed', { status: xhr.status, text_status: textStatus, response: (xhr.responseText || '').slice(0, 300), booking_id: bookingId });
                             }
                         }
                     });

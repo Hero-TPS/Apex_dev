@@ -277,6 +277,8 @@ include ROOT_DIR . '/includes/header.php';
                         url: '<?= BASE_URL ?>/modules/GPS/api/index.php?action=map',
                         data: { csrf: <?= json_encode($csrf) ?>, session_id: $btn.data('session') },
                         dataType: 'json',
+                        global: false,
+                        timeout: 30000,
                         success: function (res) {
                             if (!res || !res.success) {
                                 AtAddress.showNote($info, 'warn', (res && res.message) || 'The map could not be loaded.');
@@ -288,8 +290,11 @@ include ROOT_DIR . '/includes/header.php';
                                 ? 'Dark: Uber · blue: Apex · orange: between jobs · lighter: going to the pickup. Dots: button presses · ⏸ stood still ' + <?= (int) round(GPS_MAP_STOP_SECONDS / 60) ?> + ' min or more. Tap one to see what it is.'
                                 : 'No usable GPS points for this session.');
                         },
-                        error: function () {
-                            AtAddress.showNote($info, 'warn', 'The map could not be loaded. Please try again.');
+                        error: function (xhr, textStatus) {
+                            AtAddress.showNote($info, 'warn', 'The map could not be loaded (' + (textStatus === 'timeout' ? 'no answer from the server in 30 s' : textStatus + ' ' + xhr.status) + '). Please try again.');
+                            if (window.logJsError) {
+                                window.logJsError('WARNING', 'GPS Report map failed', { status: xhr.status, text_status: textStatus, response: (xhr.responseText || '').slice(0, 300) });
+                            }
                         }
                     });
                 });
