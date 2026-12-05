@@ -117,9 +117,18 @@ $summaryCard = function (array $totals, int $seconds, float $kmTotal, string $to
             $time($t['seconds']) . ' · ' . $km($t['km']), $fuel($t['km']));
     }
     $row('at-gps-total-row', $totalName, 'moving ' . $time(array_sum(array_column($totals, 'moving_seconds'))),
-        $time($seconds) . ' · ' . $km($kmTotal), $fuel($kmTotal));
+        $time($seconds) . ' · ' . $km($kmTotal), '');
+    echo '</div>';
+
+    // Fuel of the whole period under its own heading
+    echo '<h3>Fuel</h3><div class="at-gps-card">';
+    $row('at-gps-between-row', 'Total fuel', $km($kmTotal) . ' driven', $rates['rand'] !== null ? $money($kmTotal * $rates['rand']) : '—',
+        $rates['litres'] !== null ? number_format($kmTotal * $rates['litres'], 1) . ' l' : '');
+    echo '</div>';
+
     // Income typed in per trip: income and profit (income less the fuel of those trips) per job type,
-    // then all income less all fuel of the period
+    // then total income and total profit (income less all fuel of the period, between jobs included)
+    echo '<h3>Income and profit</h3><div class="at-gps-card">';
     $incomeTotal = 0.0;
     $pricedTrips = 0;
     $allTrips = 0;
@@ -129,11 +138,11 @@ $summaryCard = function (array $totals, int $seconds, float $kmTotal, string $to
         $pricedTrips += $i['priced'];
         $allTrips += $i['jobs'];
         $profit = $rates['rand'] !== null ? $money($i['income'] - $i['km'] * $rates['rand']) : '—';
-        $row($cat === 'uber' ? 'at-gps-uber-row' : 'at-gps-apex-row', $name . ' income', $i['priced'] . ' of ' . $i['jobs'] . ' trips',
+        $row($cat === 'uber' ? 'at-gps-uber-row' : 'at-gps-apex-row', $name, $i['priced'] . ' of ' . $i['jobs'] . ' trips have income',
             $money($i['income']), 'profit ' . $profit);
     }
-    $row('at-gps-total-row', 'Income less all fuel', $pricedTrips . ' of ' . $allTrips . ' trips have income',
-        $money($incomeTotal), $rates['rand'] !== null ? $money($incomeTotal - $kmTotal * $rates['rand']) : '—');
+    $row('at-gps-total-row', 'Total', $pricedTrips . ' of ' . $allTrips . ' trips have income',
+        $money($incomeTotal), $rates['rand'] !== null ? 'profit ' . $money($incomeTotal - $kmTotal * $rates['rand']) : '');
     echo '</div>';
 };
 
@@ -182,7 +191,9 @@ include ROOT_DIR . '/includes/header.php';
                     <a class="at-gps-row at-gps-day-row" href="<?= $link($d['day']->format('Y-m-d'), false) ?>">
                         <div class="at-gps-row-name"><?= $h($d['day']->format('D j M')) ?><?php if ($d['sessions']): ?>
                             <small>to pickup <?= $km($t['uber_to_pickup']['km'] + $t['apex_to_pickup']['km']) ?> · trips <?= $km($t['uber_trip']['km'] + $t['apex_trip']['km']) ?> · between <?= $km($t['between']['km']) ?></small><?php endif; ?></div>
-                        <div class="at-gps-row-nums"><?php if ($d['sessions']): ?><b><?= $h($time($d['seconds'])) ?> · <?= $h($km($d['km'])) ?></b><br><?= $h($fuel($d['km'])) ?><?php else: ?><b>—</b><?php endif; ?></div>
+                        <div class="at-gps-row-nums"><?php if ($d['sessions']): ?><b><?= $h($time($d['seconds'])) ?> · <?= $h($km($d['km'])) ?></b><br>Fuel <?= $h($fuel($d['km'])) ?><?php
+                            $dayIncome = $d['income']['uber']['income'] + $d['income']['apex']['income'];
+                            if ($dayIncome > 0): ?><br>Income <?= $h($money($dayIncome)) ?><?= $rates['rand'] !== null ? ' · profit ' . $h($money($dayIncome - $d['km'] * $rates['rand'])) : '' ?><?php endif; ?><?php else: ?><b>—</b><?php endif; ?></div>
                     </a>
                 <?php endforeach; ?>
             </div>
@@ -220,8 +231,7 @@ include ROOT_DIR . '/includes/header.php';
                                         <?php if ($job['income'] !== null && $jobFuel !== null):
                                             $profit = $job['income'] - $jobFuel; ?>
                                             <b>Profit <?= $h($money($profit)) ?></b><br>
-                                            <?= $job['seconds'] > 0 ? $h($money($profit / ($job['seconds'] / 3600))) . '/h' : '' ?>
-                                            · <?= $job['km'] > 0 ? $h($money($profit / $job['km'])) . '/km' : '' ?>
+                                            Fuel <?= $h($money($jobFuel)) ?> · <?= $h(number_format($job['km'] * $rates['litres'], 1)) ?> l
                                         <?php else: ?>
                                             <?= $h($time($job['seconds'])) ?> · <?= $h($km($job['km'])) ?>
                                         <?php endif; ?>
@@ -329,8 +339,8 @@ include ROOT_DIR . '/includes/header.php';
                     <?= GPS_REPORT_MAX_ACCURACY_M ?> m and jumps above <?= GPS_REPORT_MAX_SPEED_KMH ?> km/h are ignored.</li>
                 <li>Moving is the time between points that are at most <?= GPS_REPORT_MAX_GAP_SECONDS ?> s apart at
                     <?= GPS_REPORT_MIN_MOVING_KMH ?> km/h or more. Time minus moving is time standing still.</li>
-                <li>Income is typed in per trip (going to the pickup and the pickup trip together). Profit is income less the fuel of those two
-                    stretches. Between-jobs fuel is not part of a trip's profit, only of "Income less all fuel".</li>
+                <li>Income is typed in per trip (going to the pickup and the pickup trip together). A trip's profit is its income less the fuel of those two
+                    stretches. Between-jobs fuel is not part of a trip's profit. The total profit of a day or week is all income less all fuel.</li>
                 <li>Fuel is the distance times your average use of the fuel logs of the last <?= GPS_REPORT_FUEL_WEEKS ?> weeks<?php
                     if ($rates['rand'] !== null): ?> (R<?= number_format($rates['rand'], 2) ?> and <?= number_format($rates['litres'] * 100, 1) ?> l per 100 km)<?php endif; ?>.
                     It is an estimate, not a reading.</li>
