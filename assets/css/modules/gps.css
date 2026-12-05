@@ -273,3 +273,27 @@
 .at-gps-between-row { border-left-color: #f39c12; }
 .at-gps-total-row { border-left-color: #27ae60; background: #f1faf4; }
 .at-gps-day-row:hover { background: #f7f7f7; }
+
+/* GPS Report: income typed in per trip */
+.at-gps-income-row {
+    background: #fafafa;
+    margin: 0;
+}
+
+.at-gps-income-label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: 1;
+    font-weight: 600;
+    font-size: 14px;
+}
+
+.at-gps-income-input {
+    width: 100%;
+    max-width: 110px;
+    padding: 8px;
+    font-size: 16px;
+    border: 1px solid #ccc;
+    border-radius: 6px;
+}

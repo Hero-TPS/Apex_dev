@@ -20,6 +20,11 @@ $breadcrumb = buildBreadcrumb([
     ['label' => 'GPS Report'],
 ]);
 
+if (empty($_SESSION['gps_session_csrf'])) {
+    $_SESSION['gps_session_csrf'] = bin2hex(random_bytes(16));
+}
+$csrf = $_SESSION['gps_session_csrf'];
+
 // Whatever the phone has uploaded is imported before reporting
 $import = gpsImportOnDemand($pdo);
 $importFailed = ($import === null);
@@ -83,6 +88,7 @@ $time = function (int $seconds): string {
     return $minutes < 60 ? $minutes . ' min' : intdiv($minutes, 60) . ' h ' . str_pad((string) ($minutes % 60), 2, '0', STR_PAD_LEFT);
 };
 $km = fn(float $value): string => number_format($value, 1) . ' km';
+$money = fn(float $value): string => 'R' . number_format($value, 2);
 $fuel = function (float $kmValue) use ($rates): string {
     if ($rates['rand'] === null) {
         return '—';
@@ -101,7 +107,7 @@ $row = function (string $class, string $name, string $small, string $main, strin
 };
 
 /** The five groups plus the total, used for a day and for a week */
-$summaryCard = function (array $totals, int $seconds, float $kmTotal, string $totalName) use ($row, $time, $km, $fuel): void {
+$summaryCard = function (array $totals, int $seconds, float $kmTotal, string $totalName, array $income) use ($row, $time, $km, $fuel, $rates, $money): void {
     $classes = ['uber_to_pickup' => 'at-gps-uber-row', 'uber_trip' => 'at-gps-uber-row', 'apex_to_pickup' => 'at-gps-apex-row',
         'apex_trip' => 'at-gps-apex-row', 'between' => 'at-gps-between-row'];
     echo '<div class="at-gps-card">';
@@ -112,6 +118,22 @@ $summaryCard = function (array $totals, int $seconds, float $kmTotal, string $to
     }
     $row('at-gps-total-row', $totalName, 'moving ' . $time(array_sum(array_column($totals, 'moving_seconds'))),
         $time($seconds) . ' · ' . $km($kmTotal), $fuel($kmTotal));
+    // Income typed in per trip: income and profit (income less the fuel of those trips) per job type,
+    // then all income less all fuel of the period
+    $incomeTotal = 0.0;
+    $pricedTrips = 0;
+    $allTrips = 0;
+    foreach (['uber' => 'Uber', 'apex' => 'Apex'] as $cat => $name) {
+        $i = $income[$cat];
+        $incomeTotal += $i['income'];
+        $pricedTrips += $i['priced'];
+        $allTrips += $i['jobs'];
+        $profit = $rates['rand'] !== null ? $money($i['income'] - $i['km'] * $rates['rand']) : '—';
+        $row($cat === 'uber' ? 'at-gps-uber-row' : 'at-gps-apex-row', $name . ' income', $i['priced'] . ' of ' . $i['jobs'] . ' trips',
+            $money($i['income']), 'profit ' . $profit);
+    }
+    $row('at-gps-total-row', 'Income less all fuel', $pricedTrips . ' of ' . $allTrips . ' trips have income',
+        $money($incomeTotal), $rates['rand'] !== null ? $money($incomeTotal - $kmTotal * $rates['rand']) : '—');
     echo '</div>';
 };
 
@@ -150,7 +172,7 @@ include ROOT_DIR . '/includes/header.php';
 
         <?php if ($weekView): ?>
             <h3>Week summary</h3>
-            <?php $summaryCard($data['totals'], $data['seconds'], $data['km'], 'Whole week'); ?>
+            <?php $summaryCard($data['totals'], $data['seconds'], $data['km'], 'Whole week', $data['income']); ?>
 
             <h3>Days</h3>
             <div class="at-gps-card">
@@ -170,7 +192,7 @@ include ROOT_DIR . '/includes/header.php';
                 <p class="at-update-empty">No logging session started on this day.</p>
             <?php else: ?>
                 <h3>Day summary</h3>
-                <?php $summaryCard($data['totals'], $data['seconds'], $data['km'], 'Whole day'); ?>
+                <?php $summaryCard($data['totals'], $data['seconds'], $data['km'], 'Whole day', $data['income']); ?>
 
                 <?php foreach ($data['sessions'] as $s): ?>
                     <h3>Session <?= $h(substr($s['session']['started_at'], 11, 5)) ?> to
@@ -184,11 +206,62 @@ include ROOT_DIR . '/includes/header.php';
                                 <div class="at-gps-row-name"><?= $h($seg['label']) ?></div>
                                 <div class="at-gps-row-nums"><?= $h($time($seg['to'] - $seg['from'])) ?> · <?= $h($km($seg['km'])) ?><br><?= $h($fuel($seg['km'])) ?></div>
                             </div>
+                            <?php if ($seg['job_last'] && isset($s['jobs'][$seg['job_id']])):
+                                $job = $s['jobs'][$seg['job_id']];
+                                $jobFuel = $rates['rand'] !== null ? $job['km'] * $rates['rand'] : null;
+                                ?>
+                                <form class="at-gps-row at-gps-income-row <?= $class ?>" data-job="<?= (int) $job['id'] ?>">
+                                    <label class="at-gps-income-label">Income R
+                                        <input type="number" inputmode="decimal" step="0.01" min="0" name="amount" class="at-gps-income-input"
+                                            value="<?= $job['income'] !== null ? $h(number_format($job['income'], 2, '.', '')) : '' ?>">
+                                    </label>
+                                    <button type="submit" class="page-action-btn save at-gps-small">Save</button>
+                                    <div class="at-gps-row-nums">
+                                        <?php if ($job['income'] !== null && $jobFuel !== null):
+                                            $profit = $job['income'] - $jobFuel; ?>
+                                            <b>Profit <?= $h($money($profit)) ?></b><br>
+                                            <?= $job['seconds'] > 0 ? $h($money($profit / ($job['seconds'] / 3600))) . '/h' : '' ?>
+                                            · <?= $job['km'] > 0 ? $h($money($profit / $job['km'])) . '/km' : '' ?>
+                                        <?php else: ?>
+                                            <?= $h($time($job['seconds'])) ?> · <?= $h($km($job['km'])) ?>
+                                        <?php endif; ?>
+                                    </div>
+                                </form>
+                            <?php endif; ?>
                         <?php endforeach; ?>
                     </div>
                 <?php endforeach; ?>
             <?php endif; ?>
         <?php endif; ?>
+
+        <div id="gpsIncomeMessage"></div>
+        <script>
+            $(function () {
+                $('.at-gps-income-row').on('submit', function (event) {
+                    event.preventDefault();
+                    var form = $(this);
+                    form.find('button').prop('disabled', true);
+                    $.ajax({
+                        type: 'POST',
+                        url: '<?= BASE_URL ?>/modules/GPS/api/index.php?action=income',
+                        data: { csrf: <?= json_encode($csrf) ?>, job_id: form.data('job'), amount: form.find('input').val() },
+                        dataType: 'json',
+                        success: function (response) {
+                            if (response.success) {
+                                location.reload();
+                                return;
+                            }
+                            $('#gpsIncomeMessage').empty().append($('<div>').addClass('error-message').text(response.message));
+                            form.find('button').prop('disabled', false);
+                        },
+                        error: function () {
+                            $('#gpsIncomeMessage').empty().append($('<div>').addClass('error-message').text('Request failed. Reload the page and try again.'));
+                            form.find('button').prop('disabled', false);
+                        }
+                    });
+                });
+            });
+        </script>
 
         <details class="at-update-section">
             <summary>Upload status<?= $importFailed ? ' ⚠️' : '' ?></summary>
@@ -256,6 +329,8 @@ include ROOT_DIR . '/includes/header.php';
                     <?= GPS_REPORT_MAX_ACCURACY_M ?> m and jumps above <?= GPS_REPORT_MAX_SPEED_KMH ?> km/h are ignored.</li>
                 <li>Moving is the time between points that are at most <?= GPS_REPORT_MAX_GAP_SECONDS ?> s apart at
                     <?= GPS_REPORT_MIN_MOVING_KMH ?> km/h or more. Time minus moving is time standing still.</li>
+                <li>Income is typed in per trip (going to the pickup and the pickup trip together). Profit is income less the fuel of those two
+                    stretches. Between-jobs fuel is not part of a trip's profit, only of "Income less all fuel".</li>
                 <li>Fuel is the distance times your average use of the fuel logs of the last <?= GPS_REPORT_FUEL_WEEKS ?> weeks<?php
                     if ($rates['rand'] !== null): ?> (R<?= number_format($rates['rand'], 2) ?> and <?= number_format($rates['litres'] * 100, 1) ?> l per 100 km)<?php endif; ?>.
                     It is an estimate, not a reading.</li>

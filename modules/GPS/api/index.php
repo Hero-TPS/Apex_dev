@@ -2,12 +2,14 @@
 // modules/GPS/api/index.php
 // JSON API for modules/GPS/index.php (GPS Log buttons). POST only, login and CSRF token required.
 // Every action answers with the full page state, so the page draws itself from one code path.
-// Actions: state, press (type), undo, location (event_id, lat, lon, acc), edit_time (event_id, time), delete (event_id).
+// Actions: state, press (type), undo, location (event_id, lat, lon, acc), edit_time (event_id, time), delete (event_id),
+// income (job_id = the trip's go-to-pickup event id, amount; an empty amount clears it) for the GPS Report.
 require_once __DIR__ . '/../../../config.php';
 require_once ROOT_DIR . '/includes/auth_api.php';
 require_once ROOT_DIR . '/includes/helpers.php';
 require_once ROOT_DIR . '/includes/gps_import.php';
 require_once ROOT_DIR . '/includes/gps_session.php';
+require_once ROOT_DIR . '/includes/gps_report.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     jsonResponse(['success' => false, 'message' => 'Unsupported method.'], 405);
@@ -57,6 +59,15 @@ try {
 
         case 'delete':
             $result = gpsSessionDeleteEvent($pdo, $eventId);
+            break;
+
+        case 'income':
+            $raw = trim(str_replace(',', '.', (string) ($_POST['amount'] ?? '')));
+            if ($raw !== '' && !is_numeric($raw)) {
+                $result = ['ok' => false, 'message' => 'Type the income as a number, for example 250.'];
+                break;
+            }
+            $result = gpsReportSetIncome($pdo, (int) ($_POST['job_id'] ?? 0), $raw === '' ? null : (float) $raw);
             break;
 
         default:

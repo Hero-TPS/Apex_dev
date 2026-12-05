@@ -1,7 +1,8 @@
 <?php
 // includes/gps_report.php
 // Reports on the GPS log: a day (or a week of days) with time, km and fuel for going to pickups, for the pickup
-// trips and for the time between jobs. Read only, nothing here changes any table. Income is not used.
+// trips and for the time between jobs. Read only, except gpsReportSetIncome(), which saves the income typed in for a trip
+// (table gps_job_income). Income is used only for profit per trip and the summaries; it comes from nowhere else.
 // A session is cut into stretches by its button presses: going to a pickup and the trip with the passenger
 // count for that job (Uber or Apex), everything else is "between jobs" (slack time and driving after a drop off).
 // Distance is worked out from the GPS points of gps_log inside each stretch.
@@ -50,10 +51,11 @@ function gpsReportSession(PDO $pdo, int $sessionId, ?int $now = null): ?array
     $cat = 'between';
     $kind = 'between';
     $label = 'Between jobs';
+    $jobId = null;
     foreach (gpsSessionEvents($pdo, $sessionId) as $event) {
         $at = max($start, min($end, strtotime($event['occurred_at'])));
         if ($at > $cursor) {
-            $segments[] = ['cat' => $cat, 'kind' => $kind, 'label' => $label, 'from' => $cursor, 'to' => $at];
+            $segments[] = ['cat' => $cat, 'kind' => $kind, 'label' => $label, 'job_id' => $jobId, 'from' => $cursor, 'to' => $at];
             $cursor = $at;
         }
         $parsed = gpsSessionParseType($event['event_type']);
@@ -61,7 +63,11 @@ function gpsReportSession(PDO $pdo, int $sessionId, ?int $now = null): ?array
             $cat = 'between';
             $kind = 'between';
             $label = 'Between jobs';
+            $jobId = null;
         } else {
+            if ($parsed['step'] === 1) {
+                $jobId = (int) $event['id'];
+            }
             $cat = $parsed['job'];
             $kind = $parsed['step'] === 1 ? 'to_pickup' : 'trip';
             $job = GPS_SESSION_JOBS[$parsed['job']];
@@ -69,10 +75,10 @@ function gpsReportSession(PDO $pdo, int $sessionId, ?int $now = null): ?array
         }
     }
     if ($end > $cursor) {
-        $segments[] = ['cat' => $cat, 'kind' => $kind, 'label' => $label, 'from' => $cursor, 'to' => $end];
+        $segments[] = ['cat' => $cat, 'kind' => $kind, 'label' => $label, 'job_id' => $jobId, 'from' => $cursor, 'to' => $end];
     }
     foreach ($segments as &$segment) {
-        $segment += ['km' => 0.0, 'moving_seconds' => 0, 'points' => 0];
+        $segment += ['km' => 0.0, 'moving_seconds' => 0, 'points' => 0, 'job_last' => false];
     }
     unset($segment);
 
@@ -112,6 +118,27 @@ function gpsReportSession(PDO $pdo, int $sessionId, ?int $now = null): ?array
         $previous = ['time' => $time, 'lat' => (float) $point['latitude'], 'lon' => (float) $point['longitude']];
     }
 
+    // Jobs: the stretch going to the pickup and the pickup trip together, with the income typed in for them
+    $jobs = [];
+    foreach ($segments as $i => $segment) {
+        if ($segment['job_id'] === null) {
+            continue;
+        }
+        $id = $segment['job_id'];
+        $jobs[$id] ??= ['id' => $id, 'cat' => $segment['cat'], 'from' => $segment['from'], 'seconds' => 0, 'km' => 0.0, 'income' => null];
+        $jobs[$id]['seconds'] += $segment['to'] - $segment['from'];
+        $jobs[$id]['km'] += $segment['km'];
+        $lastIndex[$id] = $i;
+    }
+    foreach ($lastIndex ?? [] as $i) {
+        $segments[$i]['job_last'] = true;
+    }
+    if ($jobs) {
+        foreach (gpsReportIncomes($pdo, array_keys($jobs)) as $id => $amount) {
+            $jobs[$id]['income'] = $amount;
+        }
+    }
+
     $totals = gpsReportEmptyTotals();
     foreach ($segments as $segment) {
         $key = $segment['kind'] === 'between' ? 'between' : $segment['cat'] . '_' . $segment['kind'];
@@ -129,8 +156,59 @@ function gpsReportSession(PDO $pdo, int $sessionId, ?int $now = null): ?array
         'km'       => array_sum(array_column($totals, 'km')),
         'seconds'  => $end - $start,
         'segments' => $segments,
+        'jobs'     => $jobs,
         'totals'   => $totals,
     ];
+}
+
+/**
+ * Income typed in for jobs, as [go event id => amount]. Empty when gps_job_income does not exist yet
+ * (migration 20261205_1230_gps_job_income.sql), so the report still loads before the update has run.
+ */
+function gpsReportIncomes(PDO $pdo, array $goEventIds): array
+{
+    $ids = array_values(array_map('intval', $goEventIds));
+    if (!$ids) {
+        return [];
+    }
+    try {
+        $stmt = $pdo->prepare('SELECT go_event_id, amount FROM gps_job_income WHERE go_event_id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')');
+        $stmt->execute($ids);
+    } catch (PDOException $e) {
+        return [];
+    }
+    $incomes = [];
+    foreach ($stmt as $row) {
+        $incomes[(int) $row['go_event_id']] = (float) $row['amount'];
+    }
+    return $incomes;
+}
+
+/**
+ * Save or clear the income of one job. $goEventId must be a "go to pickup" event. A null amount clears it.
+ * Returns ['ok' => bool, 'message' => string].
+ */
+function gpsReportSetIncome(PDO $pdo, int $goEventId, ?float $amount, ?int $now = null): array
+{
+    $stmt = $pdo->prepare('SELECT event_type FROM gps_events WHERE id = ?');
+    $stmt->execute([$goEventId]);
+    $type = $stmt->fetchColumn();
+    $parsed = $type === false ? null : gpsSessionParseType((string) $type);
+    if ($parsed === null || $parsed['step'] !== 1) {
+        return ['ok' => false, 'message' => 'That trip no longer exists. Reload the page.'];
+    }
+    if ($amount === null) {
+        $pdo->prepare('DELETE FROM gps_job_income WHERE go_event_id = ?')->execute([$goEventId]);
+        return ['ok' => true, 'message' => 'Income cleared.'];
+    }
+    if ($amount < 0 || $amount > 1000000) {
+        return ['ok' => false, 'message' => 'That amount is not valid.'];
+    }
+    $pdo->prepare(
+        'INSERT INTO gps_job_income (go_event_id, amount, updated_at) VALUES (?, ?, ?)
+         ON DUPLICATE KEY UPDATE amount = VALUES(amount), updated_at = VALUES(updated_at)'
+    )->execute([$goEventId, round($amount, 2), date('Y-m-d H:i:s', $now ?? time())]);
+    return ['ok' => true, 'message' => 'Income saved.'];
 }
 
 /** The groups the reports add up: going to a pickup and the trip, for each job, and between jobs */
@@ -149,6 +227,15 @@ function gpsReportEmptyTotals(): array
         $totals[$key] = ['seconds' => 0, 'km' => 0.0, 'moving_seconds' => 0];
     }
     return $totals;
+}
+
+/** Income sums per job type: trips, trips with income typed in, that income, and the km of those trips */
+function gpsReportEmptyIncome(): array
+{
+    return [
+        'uber' => ['jobs' => 0, 'priced' => 0, 'income' => 0.0, 'km' => 0.0],
+        'apex' => ['jobs' => 0, 'priced' => 0, 'income' => 0.0, 'km' => 0.0],
+    ];
 }
 
 /** Add the totals of one session to a running total */
@@ -202,16 +289,26 @@ function gpsReportDayData(PDO $pdo, DateTime $day): array
     $totals = gpsReportEmptyTotals();
     $sessions = [];
     $seconds = 0;
+    $income = gpsReportEmptyIncome();
     foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $id) {
         $report = gpsReportSession($pdo, (int) $id);
         $sessions[] = $report;
         $seconds += $report['seconds'];
         gpsReportAddTotals($totals, $report['totals']);
+        foreach ($report['jobs'] as $job) {
+            $income[$job['cat']]['jobs']++;
+            if ($job['income'] !== null) {
+                $income[$job['cat']]['priced']++;
+                $income[$job['cat']]['income'] += $job['income'];
+                $income[$job['cat']]['km'] += $job['km'];
+            }
+        }
     }
     return [
         'day'      => $day,
         'sessions' => $sessions,
         'totals'   => $totals,
+        'income'   => $income,
         'seconds'  => $seconds,
         'km'       => array_sum(array_column($totals, 'km')),
     ];
@@ -222,14 +319,20 @@ function gpsReportWeekData(PDO $pdo, DateTime $monday): array
 {
     $days = [];
     $sum = gpsReportEmptyTotals();
+    $income = gpsReportEmptyIncome();
     $seconds = 0;
     for ($i = 0; $i < 7; $i++) {
         $data = gpsReportDayData($pdo, (clone $monday)->modify("+$i days"));
         $days[] = $data;
         $seconds += $data['seconds'];
         gpsReportAddTotals($sum, $data['totals']);
+        foreach ($data['income'] as $cat => $row) {
+            foreach ($row as $field => $value) {
+                $income[$cat][$field] += $value;
+            }
+        }
     }
-    return ['days' => $days, 'totals' => $sum, 'seconds' => $seconds, 'km' => array_sum(array_column($sum, 'km'))];
+    return ['days' => $days, 'totals' => $sum, 'income' => $income, 'seconds' => $seconds, 'km' => array_sum(array_column($sum, 'km'))];
 }
 
 /** Monday 00:00 of the week that contains the given day */
