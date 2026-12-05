@@ -1,9 +1,15 @@
 // assets/js/breadcrumb.js
-// Breadcrumb dropdowns (Home ▾ and the section ▾): open in place on tap, close on a tap outside,
-// Escape, or the phone's Back button. Markup comes from buildBreadcrumb() in includes/helpers.php.
+// Breadcrumb dropdowns. Markup comes from buildBreadcrumb() / navRenderHomeMenu() in includes/.
+// - Section ▾: opens in place on click or tap.
+// - Home: on a computer, hovering opens the full menu and hovering a section flies its pages out
+//   (CSS), while clicking Home or a section follows the link. On a touch screen, tapping Home opens
+//   the menu and tapping a section opens its pages underneath.
+// Any open list closes on a tap outside, Escape, or the phone's Back button.
 // Loaded site-wide via includes/header.php.
 (function () {
     'use strict';
+
+    var hoverDevice = window.matchMedia('(hover: hover) and (pointer: fine)');
 
     // While a dropdown is open, a history entry is added so Back closes it instead of leaving the page.
     var historyPushed = false;
@@ -12,7 +18,29 @@
         return document.querySelector('.bc-drop.bc-open');
     }
 
-    // The page container clips overflow, so keep the open list inside it (and on screen); it scrolls if longer.
+    // The Home menu is position: fixed (so the page container can't clip it); place it at its button.
+    function placeHomeMenu(drop) {
+        var menu = drop.querySelector('.bc-menu');
+        var toggle = drop.querySelector('.bc-toggle');
+        if (!menu || !toggle) {
+            return;
+        }
+        var rect = toggle.getBoundingClientRect();
+        var up = !!drop.closest('.breadcrumb-footer');
+        drop.classList.toggle('bc-up', up);
+        menu.style.left = Math.max(rect.left, 8) + 'px';
+        if (up) {
+            menu.style.top = 'auto';
+            menu.style.bottom = (window.innerHeight - rect.top + 4) + 'px';
+            menu.style.maxHeight = hoverDevice.matches ? '' : Math.max(rect.top - 12, 150) + 'px';
+        } else {
+            menu.style.bottom = 'auto';
+            menu.style.top = (rect.bottom + 4) + 'px';
+            menu.style.maxHeight = hoverDevice.matches ? '' : Math.max(window.innerHeight - rect.bottom - 12, 150) + 'px';
+        }
+    }
+
+    // The page container clips overflow, so keep a section list inside it (and on screen); it scrolls if longer.
     function fitMenu(drop, menu) {
         var bar = drop.closest('.breadcrumb');
         var box = drop.closest('.container') || document.body;
@@ -34,7 +62,11 @@
         if (menu) {
             menu.hidden = !open;
             if (open) {
-                fitMenu(drop, menu);
+                if (drop.classList.contains('bc-home')) {
+                    placeHomeMenu(drop);
+                } else {
+                    fitMenu(drop, menu);
+                }
             }
         }
         if (toggle) {
@@ -60,6 +92,11 @@
         var toggle = e.target.closest('.bc-toggle');
         if (toggle) {
             var drop = toggle.closest('.bc-drop');
+            // On a computer Home opens on hover, so a click goes to the Dashboard.
+            if (drop.classList.contains('bc-home') && hoverDevice.matches) {
+                return;
+            }
+            e.preventDefault();
             var wasOpen = drop.classList.contains('bc-open');
             var current = openDrop();
             if (current && current !== drop) {
@@ -73,6 +110,24 @@
             if (!historyPushed) {
                 history.pushState({ bcDropdown: true }, '');
                 historyPushed = true;
+            }
+            return;
+        }
+
+        // Touch: a section in the Home menu opens its pages underneath (one section at a time).
+        var secToggle = e.target.closest('.bc-sec-toggle');
+        if (secToggle && !hoverDevice.matches) {
+            e.preventDefault();
+            var sec = secToggle.closest('.bc-sec');
+            var willOpen = !sec.classList.contains('bc-sec-open');
+            sec.parentNode.querySelectorAll('.bc-sec-open').forEach(function (other) {
+                other.classList.remove('bc-sec-open');
+                other.querySelector('.bc-sec-toggle').setAttribute('aria-expanded', 'false');
+            });
+            sec.classList.toggle('bc-sec-open', willOpen);
+            secToggle.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+            if (willOpen) {
+                sec.scrollIntoView({ block: 'nearest' });
             }
             return;
         }
@@ -92,6 +147,25 @@
             closeAll(false);
         }
     });
+
+    // Computer: place the Home menu each time the mouse comes onto Home (CSS shows it on hover).
+    document.querySelectorAll('.bc-home').forEach(function (drop) {
+        drop.addEventListener('mouseenter', function () {
+            if (hoverDevice.matches) {
+                placeHomeMenu(drop);
+            }
+        });
+    });
+
+    // Keep an open Home menu attached to its button when the page scrolls or the screen turns.
+    function reposition() {
+        var drop = openDrop();
+        if (drop && drop.classList.contains('bc-home')) {
+            placeHomeMenu(drop);
+        }
+    }
+    window.addEventListener('scroll', reposition, { passive: true });
+    window.addEventListener('resize', reposition);
 
     document.addEventListener('keydown', function (e) {
         if (e.key === 'Escape') {

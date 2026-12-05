@@ -95,6 +95,7 @@ label {
 
 /* Breadcrumb dropdowns (Home ▾ and the section ▾) — markup from buildBreadcrumb(), behaviour in assets/js/breadcrumb.js */
 .bc-toggle {
+  box-sizing: border-box;
   font: inherit;
   color: #0066cc;
   background: #eef4ff;
@@ -173,6 +174,105 @@ label {
   content: "✓";
   margin-left: auto;
   color: #27ae60;
+}
+
+/* Home menu: every section with its pages. Positioned (fixed) by breadcrumb.js so the page container can't clip it. */
+.bc-home .bc-menu {
+  position: fixed;
+  right: auto;
+  width: 260px;
+  max-width: calc(100vw - 24px);
+}
+.bc-sec {
+  display: block;
+  position: relative;
+}
+.bc-sec-arrow {
+  margin-left: auto;
+  padding-left: 10px;
+  color: #999;
+}
+.bc-sec-arrow::after {
+  content: "▾";
+}
+.bc-sec-current > .bc-sec-toggle {
+  font-weight: 600;
+}
+.bc-sub {
+  display: none;
+}
+
+/* Touch screens: tap a section to open its pages underneath. */
+@media (hover: none), (pointer: coarse) {
+  .bc-home .bc-menu {
+    width: auto;
+    overflow-y: auto;
+  }
+  .bc-sec-open > .bc-sub {
+    display: block;
+    background: #f7f9fc;
+  }
+  .bc-sec-open > .bc-sec-toggle .bc-sec-arrow::after {
+    content: "▴";
+  }
+  .breadcrumb .bc-sub a {
+    padding-left: 36px;
+  }
+}
+
+/* Computer with a mouse: hover Home to open, hover a section to fly its pages out sideways. */
+@media (hover: hover) and (pointer: fine) {
+  .bc-home:hover > .bc-menu {
+    display: block;
+  }
+  .bc-home .bc-menu {
+    overflow: visible;
+    max-height: none;
+  }
+  .bc-home .bc-menu::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: -10px;
+    height: 10px;
+  }
+  .bc-home.bc-up .bc-menu::before {
+    top: auto;
+    bottom: -10px;
+  }
+  .breadcrumb .bc-menu .bc-sec-toggle {
+    min-height: 44px;
+  }
+  .bc-sec-arrow::after {
+    content: "›";
+  }
+  .breadcrumb .bc-menu .bc-sec:hover > .bc-sec-toggle {
+    background: #0066cc;
+    color: #fff;
+  }
+  .bc-sec:hover > .bc-sec-toggle .bc-sec-arrow {
+    color: #fff;
+  }
+  .bc-sec:hover > .bc-sub {
+    display: block;
+    position: absolute;
+    left: 100%;
+    top: -1px;
+    width: 230px;
+    background: #fff;
+    border: 1px solid #ddd;
+    border-radius: 10px;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
+    overflow: hidden;
+  }
+  .bc-up .bc-sec:hover > .bc-sub {
+    top: auto;
+    bottom: -1px;
+  }
+  .breadcrumb .bc-menu a {
+    min-height: 44px;
+  }
 }
 
 /* ========================

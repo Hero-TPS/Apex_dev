@@ -1077,8 +1077,8 @@ function e(?string $string): string
 
 /**
  * Build the breadcrumb HTML for the $breadcrumb variable: Home ▾ › Section ▾ › ... › Current page.
- * "Home" opens a dropdown of the Dashboard and every section; the section opens a dropdown of
- * its pages (from navSections() in includes/nav.php), with the current page ticked.
+ * "Home" opens the full menu (Dashboard and every section with its pages, see navRenderHomeMenu());
+ * the section opens a dropdown of its pages (from navSections() in includes/nav.php), with the current page ticked.
  * The section is found from the page's URL, so a first item that just names the section
  * (e.g. 'Uber' or 'Services') is replaced by the section dropdown.
  * Must be called after config.php is loaded (BASE_URL required for 'url' values).
@@ -1096,16 +1096,8 @@ function buildBreadcrumb(array $items): string
     [$sectionKey, $currentUrl] = navFindCurrent($sections);
     $sep = '<span class="bc-sep" aria-hidden="true">›</span>';
 
-    // Home dropdown: the Dashboard, then each section's main page.
-    $homeLinks = [['label' => '🏠 Dashboard', 'url' => BASE_URL . '/dashboard/index.php']];
-    foreach ($sections as $key => $section) {
-        $homeLinks[] = [
-            'label'   => $section['icon'] . ' ' . $section['label'],
-            'url'     => BASE_URL . $section['main'],
-            'current' => $key === $sectionKey,
-        ];
-    }
-    $parts = [navRenderDropdown('Home', $homeLinks)];
+    // Home dropdown: the Dashboard, then every section with its pages.
+    $parts = [navRenderHomeMenu($sections, $sectionKey, $currentUrl)];
 
     if ($sectionKey !== null) {
         $section = $sections[$sectionKey];

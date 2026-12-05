@@ -1,7 +1,7 @@
 <?php
 // includes/nav.php
 // The intranet's page list: each section and its pages, in Dashboard order.
-// Read by buildBreadcrumb() (includes/helpers.php) for the Home and section dropdowns,
+// Read by buildBreadcrumb() (includes/helpers.php) for the Home menu and section dropdowns,
 // so a page added here shows up in the breadcrumb dropdowns on its own.
 // The Dashboard and the ☰ menu still keep their own copies of these links.
 
@@ -184,6 +184,44 @@ function navRenderDropdown(string $toggleLabel, array $links, ?string $heading =
         $html .= '<a href="' . htmlspecialchars($link['url'], ENT_QUOTES, 'UTF-8') . '"'
             . (!empty($link['current']) ? ' class="bc-here" aria-current="page"' : '') . '>'
             . htmlspecialchars($link['label'], ENT_QUOTES, 'UTF-8') . '</a>';
+    }
+    return $html . '</span></span>';
+}
+
+/**
+ * Render the Home dropdown: the Dashboard, then every section with its pages nested under it.
+ * On a computer, hovering Home opens it and hovering a section flies its pages out sideways;
+ * clicking Home or a section goes to the Dashboard or the section's main page.
+ * On a touch screen, tapping Home opens it and tapping a section opens its pages underneath
+ * (the current section starts open). Behaviour in assets/js/breadcrumb.js.
+ * Used by: buildBreadcrumb()
+ */
+function navRenderHomeMenu(array $sections, ?string $sectionKey, ?string $currentUrl): string
+{
+    $esc = function (string $s): string {
+        return htmlspecialchars($s, ENT_QUOTES, 'UTF-8');
+    };
+
+    $html = '<span class="bc-drop bc-home">'
+        . '<a href="' . $esc(BASE_URL . '/dashboard/index.php') . '" class="bc-toggle" aria-expanded="false" aria-haspopup="true">'
+        . 'Home<span class="bc-caret" aria-hidden="true">▾</span></a>'
+        . '<span class="bc-menu" hidden>'
+        . '<a href="' . $esc(BASE_URL . '/dashboard/index.php') . '">🏠 Dashboard</a>';
+
+    foreach ($sections as $key => $section) {
+        $isCurrent = $key === $sectionKey;
+        $html .= '<span class="bc-sec' . ($isCurrent ? ' bc-sec-open bc-sec-current' : '') . '">'
+            . '<a href="' . $esc(BASE_URL . $section['main']) . '" class="bc-sec-toggle" aria-expanded="' . ($isCurrent ? 'true' : 'false') . '">'
+            . $esc($section['icon'] . ' ' . $section['label'])
+            . '<span class="bc-sec-arrow" aria-hidden="true"></span></a>'
+            . '<span class="bc-sub">';
+        foreach ($section['pages'] as $page) {
+            $here = $page['url'] === $currentUrl;
+            $html .= '<a href="' . $esc(BASE_URL . $page['url']) . '"'
+                . ($here ? ' class="bc-here" aria-current="page"' : '') . '>'
+                . $esc($page['label']) . '</a>';
+        }
+        $html .= '</span></span>';
     }
     return $html . '</span></span>';
 }
