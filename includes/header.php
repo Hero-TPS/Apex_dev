@@ -19,6 +19,7 @@
     <script>window.APP_BASE_URL = "<?= BASE_URL ?>";</script>
     <script src="<?= BASE_URL ?>/assets/js/error-logging.js"></script>
     <script src="<?= BASE_URL ?>/assets/js/whatsapp-menu.js" defer></script>
+    <script src="<?= BASE_URL ?>/assets/js/breadcrumb.js" defer></script>
 </head>
 
 <body>
@@ -51,7 +52,6 @@
             <!-- Breadcrumb Navigation -->
             <?php if (isset($show_breadcrumb) && $show_breadcrumb): ?>
                 <div class="breadcrumb">
-                    <a href="<?= BASE_URL ?>/dashboard/index.php">Home</a>
                     <?php echo isset($breadcrumb) ? $breadcrumb : ''; ?>
                 </div>
             <?php endif; ?>

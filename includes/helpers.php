@@ -961,27 +961,73 @@ function e(?string $string): string
 }
 
 /**
- * Build a breadcrumb HTML string for use with the $breadcrumb variable.
- * Generates linked segments for parent pages and plain text for the current page.
+ * Build the breadcrumb HTML for the $breadcrumb variable: Home ▾ › Section ▾ › ... › Current page.
+ * "Home" opens a dropdown of the Dashboard and every section; the section opens a dropdown of
+ * its pages (from navSections() in includes/nav.php), with the current page ticked.
+ * The section is found from the page's URL, so a first item that just names the section
+ * (e.g. 'Uber' or 'Services') is replaced by the section dropdown.
  * Must be called after config.php is loaded (BASE_URL required for 'url' values).
- * Used by: all pages with $show_breadcrumb = true
+ * Used by: all pages with $show_breadcrumb = true (output by includes/header.php and footer.php)
  *
  * @param array $items  Each item: ['label' => '...'] for the current page,
  *                      or ['label' => '...', 'url' => '...'] for a parent segment.
- * @return string       HTML string starting with ' > ', for appending after "Home".
+ * @return string       Full breadcrumb HTML, starting with the Home dropdown.
  */
 function buildBreadcrumb(array $items): string
 {
-    $parts = [];
+    require_once __DIR__ . '/nav.php';
+
+    $sections = navSections();
+    [$sectionKey, $currentUrl] = navFindCurrent($sections);
+    $sep = '<span class="bc-sep" aria-hidden="true">›</span>';
+
+    // Home dropdown: the Dashboard, then each section's main page.
+    $homeLinks = [['label' => '🏠 Dashboard', 'url' => BASE_URL . '/dashboard/index.php']];
+    foreach ($sections as $key => $section) {
+        $homeLinks[] = [
+            'label'   => $section['icon'] . ' ' . $section['label'],
+            'url'     => BASE_URL . $section['main'],
+            'current' => $key === $sectionKey,
+        ];
+    }
+    $parts = [navRenderDropdown('Home', $homeLinks)];
+
+    if ($sectionKey !== null) {
+        $section = $sections[$sectionKey];
+        $links = [];
+        foreach ($section['pages'] as $page) {
+            $links[] = [
+                'label'   => $page['label'],
+                'url'     => BASE_URL . $page['url'],
+                'current' => $page['url'] === $currentUrl,
+            ];
+        }
+        $toggle = htmlspecialchars($section['icon'] . ' ' . $section['label'], ENT_QUOTES, 'UTF-8');
+        $parts[] = navRenderDropdown($toggle, $links, $section['label']);
+
+        // The section dropdown stands in for a first item that only names the section.
+        if (!empty($items) && strcasecmp(trim($items[0]['label']), $section['label']) === 0) {
+            array_shift($items);
+        }
+        // A section's own list page (e.g. Uber with no further items) shows its menu name.
+        if (empty($items) && $currentUrl !== null) {
+            foreach ($section['pages'] as $page) {
+                if ($page['url'] === $currentUrl) {
+                    $items[] = ['label' => $page['label']];
+                }
+            }
+        }
+    }
+
     foreach ($items as $item) {
         if (!empty($item['url'])) {
             $parts[] = '<a href="' . htmlspecialchars($item['url'], ENT_QUOTES, 'UTF-8') . '">'
                 . htmlspecialchars($item['label'], ENT_QUOTES, 'UTF-8') . '</a>';
         } else {
-            $parts[] = htmlspecialchars($item['label'], ENT_QUOTES, 'UTF-8');
+            $parts[] = '<span class="bc-current">' . htmlspecialchars($item['label'], ENT_QUOTES, 'UTF-8') . '</span>';
         }
     }
-    return ' > ' . implode(' > ', $parts);
+    return implode($sep, $parts);
 }
 
 /**

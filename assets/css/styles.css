@@ -57,23 +57,122 @@ label {
 .required { color: #e74c3c; }
 
 .breadcrumb {
-  font-size: 0.9em;
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  font-size: 0.95em;
   color: #555;
   margin-bottom: 10px;
-  padding: 8px 0;
+  padding: 4px 0;
 }
 .breadcrumb a {
   color: #0066cc;
   text-decoration: none;
 }
-.breadcrumb a:hover {
+.breadcrumb > a:hover {
   text-decoration: underline;
+}
+.breadcrumb > a,
+.breadcrumb .bc-current {
+  padding: 8px 4px;
+}
+.breadcrumb .bc-current {
+  color: #333;
+  font-weight: 600;
+}
+.breadcrumb .bc-sep {
+  color: #aaa;
+  padding: 0 2px;
 }
 .breadcrumb-footer {
   margin-top: 20px;
   padding-top: 10px;
   border-top: 1px solid #eee;
   color: #666;
+}
+
+/* Breadcrumb dropdowns (Home ▾ and the section ▾) — markup from buildBreadcrumb(), behaviour in assets/js/breadcrumb.js */
+.bc-toggle {
+  font: inherit;
+  color: #0066cc;
+  background: #eef4ff;
+  border: 1px solid #cfe0ff;
+  border-radius: 6px;
+  padding: 7px 10px;
+  min-height: 40px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.bc-caret {
+  display: inline-block;
+  font-size: 0.85em;
+  transition: transform 0.15s;
+}
+.bc-open .bc-toggle {
+  background: #0066cc;
+  border-color: #0066cc;
+  color: #fff;
+}
+.bc-open .bc-caret {
+  transform: rotate(180deg);
+}
+.bc-menu {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  max-width: 420px;
+  max-height: 70vh;
+  overflow-y: auto;
+  background: #fff;
+  border: 1px solid #ddd;
+  border-radius: 10px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
+  z-index: 1000;
+}
+.bc-menu:not([hidden]) {
+  display: block;
+}
+.breadcrumb-footer .bc-menu {
+  top: auto;
+  bottom: 100%;
+}
+.bc-menu-head {
+  display: block;
+  font-size: 12px;
+  color: #888;
+  padding: 8px 14px 4px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.breadcrumb .bc-menu a {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  padding: 0 14px;
+  font-size: 16px;
+  color: #222;
+  border-bottom: 1px solid #f0f0f0;
+}
+.breadcrumb .bc-menu a:last-child {
+  border-bottom: 0;
+}
+.breadcrumb .bc-menu a:hover {
+  background: #f5f8ff;
+  text-decoration: none;
+}
+.breadcrumb .bc-menu a.bc-here {
+  background: #f1faf4;
+  font-weight: 600;
+}
+.breadcrumb .bc-menu a.bc-here::after {
+  content: "✓";
+  margin-left: auto;
+  color: #27ae60;
 }
 
 /* ========================
