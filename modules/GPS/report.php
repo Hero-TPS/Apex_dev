@@ -227,21 +227,19 @@ include ROOT_DIR . '/includes/header.php';
                                 $job = $s['jobs'][$seg['job_id']];
                                 $jobFuel = $rates['rand'] !== null ? $job['km'] * $rates['rand'] : null;
                                 ?>
-                                <form class="at-gps-row at-gps-income-row <?= $class ?>" data-job="<?= (int) $job['id'] ?>">
-                                    <label class="at-gps-income-label">Income R
+                                <form class="at-gps-income-row <?= $class ?>" data-job="<?= (int) $job['id'] ?>">
+                                    <label class="at-gps-income-label">Income (R)
                                         <input type="number" inputmode="decimal" step="0.01" min="0" name="amount" class="at-gps-income-input"
                                             value="<?= $job['income'] !== null ? $h(number_format($job['income'], 2, '.', '')) : '' ?>">
                                     </label>
-                                    <button type="submit" class="page-action-btn save at-gps-small">Save</button>
-                                    <div class="at-gps-row-nums">
-                                        <?php if ($job['income'] !== null && $jobFuel !== null):
-                                            $profit = $job['income'] - $jobFuel; ?>
-                                            <b>Profit <?= $h($money($profit)) ?></b><br>
-                                            Fuel <?= $h($money($jobFuel)) ?> · <?= $h(number_format($job['km'] * $rates['litres'], 1)) ?> l
-                                        <?php else: ?>
-                                            <?= $h($time($job['seconds'])) ?> · <?= $h($km($job['km'])) ?>
-                                        <?php endif; ?>
-                                    </div>
+                                    <?php if ($job['income'] !== null && $jobFuel !== null):
+                                        $profit = $job['income'] - $jobFuel; ?>
+                                        <div class="at-gps-income-result"><b>Profit <?= $h($money($profit)) ?></b>
+                                            · Fuel <?= $h($money($jobFuel)) ?> · <?= $h(number_format($job['km'] * $rates['litres'], 1)) ?> l</div>
+                                    <?php else: ?>
+                                        <div class="at-gps-income-result"><?= $h($time($job['seconds'])) ?> · <?= $h($km($job['km'])) ?></div>
+                                    <?php endif; ?>
+                                    <button type="submit" class="action-btn <?= $job['income'] !== null ? 'edit-btn' : 'at-gps-save-btn' ?>"><?= $job['income'] !== null ? 'Update' : 'Save' ?></button>
                                 </form>
                             <?php endif; ?>
                         <?php endforeach; ?>
