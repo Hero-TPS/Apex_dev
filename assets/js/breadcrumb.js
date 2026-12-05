@@ -88,12 +88,17 @@
         }
     }
 
+    // A tap or pen counts as touch even on a device that also reports a mouse.
+    function isTouchClick(e) {
+        return e.pointerType ? e.pointerType !== 'mouse' : !hoverDevice.matches;
+    }
+
     document.addEventListener('click', function (e) {
         var toggle = e.target.closest('.bc-toggle');
         if (toggle) {
             var drop = toggle.closest('.bc-drop');
             // On a computer Home opens on hover, so a click goes to the Dashboard.
-            if (drop.classList.contains('bc-home') && hoverDevice.matches) {
+            if (drop.classList.contains('bc-home') && !isTouchClick(e)) {
                 return;
             }
             e.preventDefault();
@@ -116,7 +121,7 @@
 
         // Touch: a section in the Home menu opens its pages underneath (one section at a time).
         var secToggle = e.target.closest('.bc-sec-toggle');
-        if (secToggle && !hoverDevice.matches) {
+        if (secToggle && isTouchClick(e)) {
             e.preventDefault();
             var sec = secToggle.closest('.bc-sec');
             var willOpen = !sec.classList.contains('bc-sec-open');

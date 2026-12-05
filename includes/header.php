@@ -10,16 +10,22 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php //echo isset($page_title) ? htmlspecialchars($page_title) . ' - ' : ''; ?>
     <?php //echo htmlspecialchars(BUSINESS_NAME); ?>
-    <link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/styles.css">
+    <?php
+    // Version each local file by its change time, so phones load a new copy after a deploy instead of a cached old one.
+    $assetVersion = function (string $path): string {
+        return $path . '?v=' . (@filemtime(ROOT_DIR . $path) ?: '0');
+    };
+    ?>
+    <link rel="stylesheet" href="<?= BASE_URL . $assetVersion('/assets/css/styles.css') ?>">
     <link rel="icon" href="<?= BASE_URL ?>/assets/favicon.ico" sizes="any">
     <link rel="apple-touch-icon" href="<?= BASE_URL ?>/assets/apple-touch-icon.png">
     <?php include ROOT_DIR . '/includes/app_manifest.php'; ?>
     <script src="https://ajax.googleapis.com/ajax/libs/jquery/3.5.1/jquery.min.js" crossorigin="anonymous"></script>
     <!--        <script src="assets/js/jquery-3.7.1.min.js"></script>-->
     <script>window.APP_BASE_URL = "<?= BASE_URL ?>";</script>
-    <script src="<?= BASE_URL ?>/assets/js/error-logging.js"></script>
-    <script src="<?= BASE_URL ?>/assets/js/whatsapp-menu.js" defer></script>
-    <script src="<?= BASE_URL ?>/assets/js/breadcrumb.js" defer></script>
+    <script src="<?= BASE_URL . $assetVersion('/assets/js/error-logging.js') ?>"></script>
+    <script src="<?= BASE_URL . $assetVersion('/assets/js/whatsapp-menu.js') ?>" defer></script>
+    <script src="<?= BASE_URL . $assetVersion('/assets/js/breadcrumb.js') ?>" defer></script>
 </head>
 
 <body>
