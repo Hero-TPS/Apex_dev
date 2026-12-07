@@ -375,3 +375,40 @@
     color: #2c3e50;
     margin-bottom: 8px;
 }
+
+/* ========================
+   Bookings index: day view (modules/Bookings/index.php)
+======================== */
+
+.at-day-nav {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 12px 0;
+}
+
+.at-day-label {
+    position: relative;
+    flex: 1;
+    text-align: center;
+    line-height: 1.2;
+    cursor: pointer;
+}
+
+.at-day-label strong { display: block; font-size: 17px; }
+.at-day-label small { color: #777; font-size: 13px; }
+
+/* Invisible date input over the label, so tapping the date opens the phone's date picker */
+.at-day-picker {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    cursor: pointer;
+}
+
+.at-view-all {
+    margin: 16px 0;
+    text-align: center;
+}

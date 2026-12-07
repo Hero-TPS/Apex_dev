@@ -49,7 +49,23 @@ function handleList()
         $tz   = new DateTimeZone(TIME_ZONE);
         $today = (new DateTime('now', $tz))->format('Y-m-d');
 
-        if ($show === 'all') {
+        if ($show === 'day') {
+            // One day's tentative bookings, for the day view on the Bookings index
+            $day = DateTime::createFromFormat('!Y-m-d', $_GET['date'] ?? '', $tz);
+            if (!$day) {
+                jsonResponse(['success' => false, 'message' => 'Invalid date.']);
+            }
+            $stmt = $pdo->prepare("
+                SELECT p.*, c.name AS client_name, c.phone AS client_phone, c.language AS client_language, d.name AS driver_name
+                FROM prebookings p
+                JOIN contacts c ON p.contact_id = c.id
+                LEFT JOIN drivers d ON p.driver_id = d.id
+                WHERE p.converted_booking_id IS NULL
+                  AND p.trip_date = ?
+                ORDER BY p.start_time ASC
+            ");
+            $stmt->execute([$day->format('Y-m-d')]);
+        } elseif ($show === 'all') {
             $stmt = $pdo->query("
                 SELECT p.*, c.name AS client_name, c.phone AS client_phone, c.language AS client_language, d.name AS driver_name
                 FROM prebookings p

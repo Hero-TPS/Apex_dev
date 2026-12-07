@@ -114,7 +114,28 @@ function handleGetBookings()
         $show = $_GET['show'] ?? 'upcoming';
         $bookings = [];
 
-        if ($show === 'all') {
+        if ($show === 'day') {
+            // One day's bookings (completed ones too), for the day view on the Bookings index
+            $day = DateTime::createFromFormat('!Y-m-d', $_GET['date'] ?? '', new DateTimeZone(TIME_ZONE));
+            if (!$day) {
+                jsonResponse(['success' => false, 'message' => 'Invalid date.']);
+            }
+            $sql = "
+                SELECT 
+                    b.*,
+                    c.name AS client_name, c.phone AS client_phone,
+                    c.pickup_lat AS client_pickup_lat, c.pickup_lng AS client_pickup_lng,
+                    d.name AS driver_name, d.phone AS driver_phone
+                FROM bookings b
+                JOIN contacts c ON b.contact_id = c.id
+                LEFT JOIN drivers d ON b.driver_id = d.id
+                WHERE b.trip_date = ?
+                ORDER BY b.start_time ASC
+            ";
+            $stmt = $pdo->prepare($sql);
+            $stmt->execute([$day->format('Y-m-d')]);
+            $bookings = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        } elseif ($show === 'all') {
             $sql = "
                 SELECT 
                     b.*,

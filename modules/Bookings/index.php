@@ -12,13 +12,27 @@ include ROOT_DIR . '/includes/header.php';
 ?>
 
 <!-- Dynamic Heading -->
-<h2 id="bookings-heading">Upcoming Bookings</h2>
+<h2 id="bookings-heading">Bookings</h2>
 
-<!-- Toggle Button -->
-<button id="toggleBookingsBtn" class="page-action-btn primary">Show All</button>
+<!-- Day view: one day at a time (default today), Prev / Next and a date picker -->
+<div id="dayNav" class="at-day-nav">
+    <button type="button" id="prevDayBtn" class="page-action-btn back">← Prev</button>
+    <label class="at-day-label" title="Pick a date">
+        <strong id="dayLabel"></strong>
+        <small id="dayDate"></small>
+        <input type="date" id="dayPicker" class="at-day-picker" aria-label="Pick a date">
+    </label>
+    <button type="button" id="nextDayBtn" class="page-action-btn back">Next →</button>
+</div>
+
+<!-- List view (the "View all bookings" list): back to the day view and the Upcoming / All toggle -->
+<div id="listTools" style="display: none;">
+    <button type="button" id="dayViewBtn" class="page-action-btn back">← Day view</button>
+    <button id="toggleBookingsBtn" class="page-action-btn primary">Show All</button>
+</div>
 
 <!-- Client search (filters the rows below) and jump to the first upcoming booking -->
-<div class="at-bookings-tools">
+<div class="at-bookings-tools" id="searchTools" style="display: none;">
     <input type="search" id="clientSearch" class="at-bookings-search" placeholder="🔍 Search client…" autocomplete="off">
     <button type="button" id="jumpUpcomingBtn" class="page-action-btn" style="display: none;">⬇ Jump to upcoming</button>
 </div>
@@ -54,10 +68,15 @@ include ROOT_DIR . '/includes/header.php';
 
 <!-- No Bookings Message -->
 <div id="no-bookings-message" class="no-bookings" style="display: none;">
-    <h3>📋 No bookings found</h3>
+    <h3 id="no-bookings-heading">📋 No bookings found</h3>
     <p>
         <a href="<?= BASE_URL ?>/modules/Bookings/add.php" class="page-action-btn primary">+ Create a Booking</a>
     </p>
+</div>
+
+<!-- Day view: opens the full list -->
+<div id="viewAllWrap" class="at-view-all">
+    <button type="button" id="viewAllBtn" class="page-action-btn primary">View all bookings</button>
 </div>
 
 <!-- Delete Confirmation Modal -->
@@ -80,6 +99,11 @@ include ROOT_DIR . '/includes/header.php';
         var modal = $('#deleteConfirmationModal');
         var bookingIdToDelete = null;
         var showAll = false;
+        // 'day' (one day, the default) or 'list' (the full upcoming / all list); kept in the address so
+        // coming back from a booking returns to the same day or list
+        var params = new URLSearchParams(window.location.search);
+        var mode = params.get('view') === 'list' ? 'list' : 'day';
+        var currentDay = /^\d{4}-\d{2}-\d{2}$/.test(params.get('date') || '') ? params.get('date') : localToday();
         var overlapsById = {};
         var clientSearch = $('#clientSearch');
 
@@ -169,7 +193,7 @@ include ROOT_DIR . '/includes/header.php';
             $.ajax({
                 type: 'GET',
                 url: '<?= BASE_URL ?>/modules/Bookings/api/index.php',
-                data: { show: showAll ? 'all' : 'upcoming' },
+                data: listParams(),
                 dataType: 'json',
                 success: function (response) {
                     tableBody.empty();
@@ -237,10 +261,11 @@ include ROOT_DIR . '/includes/header.php';
                         noBookingsMessage.hide();
 
                         applyClientFilter();
-                        if (showAll && $.trim(clientSearch.val()) === '') {
+                        if (mode === 'list' && showAll && $.trim(clientSearch.val()) === '') {
                             jumpToUpcoming();
                         }
                     } else {
+                        $('#no-bookings-heading').text(mode === 'day' ? '📋 No bookings on this day' : '📋 No bookings found');
                         noBookingsMessage.show();
                         $('.bookings-table').hide();
                     }
@@ -323,8 +348,80 @@ include ROOT_DIR . '/includes/header.php';
             return false;
         }
 
-        loadBookings();
-        loadPrebookings();
+        // What the two list APIs are asked for: one day, or the upcoming / all list
+        function listParams() {
+            if (mode === 'day') {
+                return { show: 'day', date: currentDay };
+            }
+            return { show: showAll ? 'all' : 'upcoming' };
+        }
+
+        function parseDay(ymd) {
+            var p = ymd.split('-');
+            return new Date(+p[0], +p[1] - 1, +p[2]);
+        }
+
+        function formatDay(d) {
+            var pad = function (n) { return (n < 10 ? '0' : '') + n; };
+            return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+        }
+
+        function shiftDay(days) {
+            var d = parseDay(currentDay);
+            d.setDate(d.getDate() + days);
+            currentDay = formatDay(d);
+            showView();
+        }
+
+        // Day heading: Today / Tomorrow / Yesterday, or the weekday, with the full date under it
+        function renderDayLabel() {
+            var d = parseDay(currentDay);
+            var diff = Math.round((d - parseDay(localToday())) / 86400000);
+            var names = { '-1': 'Yesterday', '0': 'Today', '1': 'Tomorrow' };
+            var fullDate = d.toLocaleDateString('en-ZA', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+            $('#dayLabel').text(names[diff] || d.toLocaleDateString('en-ZA', { weekday: 'long' }));
+            $('#dayDate').text(fullDate);
+            $('#dayPicker').val(currentDay);
+        }
+
+        // Shows the day view or the list view and loads its rows
+        function showView() {
+            var isDay = mode === 'day';
+            $('#dayNav, #viewAllWrap').toggle(isDay);
+            $('#listTools, #searchTools').toggle(!isDay);
+            $('#jumpUpcomingBtn').toggle(!isDay && showAll);
+            if (isDay) {
+                renderDayLabel();
+                $('#bookings-heading').text('Bookings');
+                clientSearch.val('');
+            } else {
+                $('#bookings-heading').text(showAll ? 'All Bookings' : 'Upcoming Bookings');
+            }
+            var query = isDay ? (currentDay === localToday() ? '' : '?date=' + currentDay) : '?view=list';
+            history.replaceState(null, '', window.location.pathname + query);
+            loadBookings();
+            loadPrebookings();
+        }
+
+        showView();
+
+        $('#prevDayBtn').on('click', function () { shiftDay(-1); });
+        $('#nextDayBtn').on('click', function () { shiftDay(1); });
+        $('#dayPicker').on('change', function () {
+            if (this.value) {
+                currentDay = this.value;
+                showView();
+            }
+        });
+        $('#viewAllBtn').on('click', function () {
+            mode = 'list';
+            showView();
+            window.scrollTo(0, 0);
+        });
+        $('#dayViewBtn').on('click', function () {
+            mode = 'day';
+            showView();
+        });
 
         clientSearch.on('input', applyClientFilter);
 
@@ -336,11 +433,8 @@ include ROOT_DIR . '/includes/header.php';
 
         $('#toggleBookingsBtn').on('click', function () {
             showAll = !showAll;
-            $('#jumpUpcomingBtn').toggle(showAll);
             $(this).text(showAll ? 'Show Upcoming Only' : 'Show All Bookings');
-            $('#bookings-heading').text(showAll ? 'All Bookings' : 'Upcoming Bookings');
-            loadBookings();
-            loadPrebookings();
+            showView();
         });
 
         // Status toggle
@@ -363,7 +457,7 @@ include ROOT_DIR . '/includes/header.php';
                 success: function (res) {
                     if (res.success) {
                         // If marking as completed and viewing "Upcoming Only"
-                        if (newStatus === 'completed' && !showAll) {
+                        if (newStatus === 'completed' && mode === 'list' && !showAll) {
                             // Fade out and remove the row
                             row.fadeOut(400, function () {
                                 $(this).remove();
@@ -378,7 +472,7 @@ include ROOT_DIR . '/includes/header.php';
                             showNotification('✓ Booking marked as completed', 'success');
                         }
                         // If marking as completed and viewing "All Bookings"
-                        else if (newStatus === 'completed' && showAll) {
+                        else if (newStatus === 'completed') {
                             // Just update the button state
                             button
                                 .text('Undo Done')
@@ -558,7 +652,7 @@ include ROOT_DIR . '/includes/header.php';
             $.ajax({
                 type: 'GET',
                 url: '<?= BASE_URL ?>/modules/Prebookings/api/index.php',
-                data: { action: 'list', show: showAll ? 'all' : 'upcoming' },
+                data: $.extend({ action: 'list' }, listParams()),
                 dataType: 'json',
                 success: function (res) {
                     if (!res.success || res.prebookings.length === 0) return;
