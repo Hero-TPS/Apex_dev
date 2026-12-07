@@ -256,6 +256,9 @@ include ROOT_DIR . '/includes/header.php';
                                 '</td>' +
                                 '</tr>';
                             tableBody.append(row);
+                            if (mode === 'day' && booking.status === 'completed') {
+                                collapseDone($('#booking-row-' + booking.id));
+                            }
                         });
                         $('.bookings-table').show();
                         noBookingsMessage.hide();
@@ -301,6 +304,32 @@ include ROOT_DIR . '/includes/header.php';
                 }
             });
         }
+
+        // Day view: a done booking shrinks to one line above its row, so the next trip is near the top.
+        // Tapping the line shows or hides the full row.
+        function collapseDone($row) {
+            var id = String($row.attr('id')).replace('booking-row-', '');
+            $row.prev('.at-done-line').remove();
+            var time = $row.children('td').eq(1).clone().children().remove().end().text();
+            var client = $row.children('td').eq(2).clone().children().remove().end().text();
+            $row.addClass('at-done-collapsed').removeClass('at-done-open').before(
+                '<tr class="at-done-line" data-for="' + id + '" data-name="' + escapeHtml(String($row.data('name') || '')) + '">' +
+                '<td colspan="10">✓ ' + escapeHtml($.trim(time)) + ' · ' + escapeHtml($.trim(client)) +
+                ' <span class="at-done-hint">done ▾</span></td></tr>'
+            );
+        }
+
+        function expandDone($row) {
+            $row.prev('.at-done-line').remove();
+            $row.removeClass('at-done-collapsed at-done-open');
+        }
+
+        tableBody.on('click', '.at-done-line', function () {
+            var $row = $('#booking-row-' + $(this).data('for'));
+            var open = !$row.hasClass('at-done-open');
+            $row.toggleClass('at-done-open', open);
+            $(this).find('.at-done-hint').text(open ? 'done ▴' : 'done ▾');
+        });
 
         // A row the client search has not hidden
         function isRowShown() {
@@ -482,6 +511,9 @@ include ROOT_DIR . '/includes/header.php';
 
                             // Add visual indicator to the row
                             row.addClass('booking-completed');
+                            if (mode === 'day') {
+                                collapseDone(row);
+                            }
 
                             showNotification('✓ Booking marked as completed', 'success');
                         }
@@ -495,6 +527,7 @@ include ROOT_DIR . '/includes/header.php';
 
                             // Remove completed styling
                             row.removeClass('booking-completed');
+                            expandDone(row);
 
                             showNotification('✓ Booking status changed to confirmed', 'success');
                         }
@@ -623,6 +656,7 @@ include ROOT_DIR . '/includes/header.php';
                 dataType: 'json',
                 success: function (response) {
                     if (response.success) {
+                        $('.at-done-line[data-for="' + bookingIdToDelete + '"]').remove();
                         $('#booking-row-' + bookingIdToDelete).fadeOut('slow', function () {
                             $(this).remove();
                             if (tableBody.find('tr').length === 0) {

@@ -412,3 +412,23 @@
     margin: 16px 0;
     text-align: center;
 }
+
+/* Day view: a done booking shows as one line; tapping it shows the full row under it */
+.bookings-table tr.at-done-collapsed:not(.at-done-open) { display: none !important; }
+.bookings-table .at-done-line td {
+    background: #eafaf1;
+    color: #1e8449;
+    font-size: 13px;
+    padding: 6px 10px;
+    cursor: pointer;
+}
+.bookings-table .at-done-line td:before { content: none !important; }
+.at-done-hint { float: right; color: #7f8c8d; }
+@media screen and (max-width: 768px) {
+    .bookings-table .at-done-line td {
+        display: block;
+        box-sizing: border-box;
+        background: #eafaf1 !important;
+    }
+    .bookings-table tr.at-done-line { margin-bottom: 8px; }
+}
