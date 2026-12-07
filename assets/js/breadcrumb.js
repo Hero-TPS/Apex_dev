@@ -5,6 +5,7 @@
 //   (CSS), while clicking Home or a section follows the link. On a touch screen, tapping Home opens
 //   the menu and tapping a section opens its pages underneath.
 // Any open list closes on a tap outside, Escape, or the phone's Back button.
+// The breadcrumb is sticky (CSS); it gets bc-stuck while pinned to the top of the screen, for its shadow.
 // Loaded site-wide via includes/header.php.
 (function () {
     'use strict';
@@ -26,18 +27,9 @@
             return;
         }
         var rect = toggle.getBoundingClientRect();
-        var up = !!drop.closest('.breadcrumb-footer');
-        drop.classList.toggle('bc-up', up);
         menu.style.left = Math.max(rect.left, 8) + 'px';
-        if (up) {
-            menu.style.top = 'auto';
-            menu.style.bottom = (window.innerHeight - rect.top + 4) + 'px';
-            menu.style.maxHeight = hoverDevice.matches ? '' : Math.max(rect.top - 12, 150) + 'px';
-        } else {
-            menu.style.bottom = 'auto';
-            menu.style.top = (rect.bottom + 4) + 'px';
-            menu.style.maxHeight = hoverDevice.matches ? '' : Math.max(window.innerHeight - rect.bottom - 12, 150) + 'px';
-        }
+        menu.style.top = (rect.bottom + 4) + 'px';
+        menu.style.maxHeight = hoverDevice.matches ? '' : Math.max(window.innerHeight - rect.bottom - 12, 150) + 'px';
     }
 
     // The page container clips overflow, so keep a section list inside it (and on screen); it scrolls if longer.
@@ -49,9 +41,7 @@
         }
         var barRect = bar.getBoundingClientRect();
         var boxRect = box.getBoundingClientRect();
-        var space = bar.classList.contains('breadcrumb-footer')
-            ? barRect.top - Math.max(boxRect.top, 0)
-            : Math.min(boxRect.bottom, window.innerHeight) - barRect.bottom;
+        var space = Math.min(boxRect.bottom, window.innerHeight) - barRect.bottom;
         menu.style.maxHeight = Math.max(space - 8, 150) + 'px';
     }
 
@@ -162,8 +152,18 @@
         });
     });
 
+    // Shadow under the breadcrumb only while it is pinned to the top (page scrolled past where it sits).
+    var bar = document.querySelector('.breadcrumb');
+    function markStuck() {
+        if (bar) {
+            bar.classList.toggle('bc-stuck', bar.getBoundingClientRect().top <= 0 && window.scrollY > 0);
+        }
+    }
+    markStuck();
+
     // Keep an open Home menu attached to its button when the page scrolls or the screen turns.
     function reposition() {
+        markStuck();
         var drop = openDrop();
         if (drop && drop.classList.contains('bc-home')) {
             placeHomeMenu(drop);

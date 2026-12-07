@@ -1082,7 +1082,7 @@ function e(?string $string): string
  * The section is found from the page's URL, so a first item that just names the section
  * (e.g. 'Uber' or 'Services') is replaced by the section dropdown.
  * Must be called after config.php is loaded (BASE_URL required for 'url' values).
- * Used by: all pages with $show_breadcrumb = true (output by includes/header.php and footer.php)
+ * Used by: all pages with $show_breadcrumb = true (output by includes/header.php)
  *
  * @param array $items  Each item: ['label' => '...'] for the current page,
  *                      or ['label' => '...', 'url' => '...'] for a parent segment.

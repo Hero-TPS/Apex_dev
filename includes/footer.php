@@ -42,13 +42,6 @@
         });
     </script>
 
-<!-- Breadcrumb at Bottom -->
-<?php if (isset($show_breadcrumb) && $show_breadcrumb): ?>
-    <div class="breadcrumb breadcrumb-footer">
-        <?php echo isset($breadcrumb) ? $breadcrumb : ''; ?>
-    </div>
-<?php endif; ?>
-
 </main>
 </div>   
 </body>
