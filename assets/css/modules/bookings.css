@@ -460,3 +460,9 @@
     }
     .bookings-table tr.at-done-line { margin-bottom: 8px; }
 }
+
+/* Day view: add a booking on the day shown (date filled in on the form) */
+.at-day-add {
+    margin: 0 0 12px;
+    text-align: center;
+}

@@ -24,6 +24,9 @@ include ROOT_DIR . '/includes/header.php';
     </label>
     <button type="button" id="nextDayBtn" class="page-action-btn back">Next →</button>
 </div>
+<div id="dayAddWrap" class="at-day-add">
+    <a id="dayAddBtn" href="<?= BASE_URL ?>/modules/Bookings/add.php" class="page-action-btn save">+ Add booking on this day</a>
+</div>
 
 <!-- List view (the "View all bookings" list): back to the day view and the Upcoming / All toggle -->
 <div id="listTools" style="display: none;">
@@ -410,13 +413,14 @@ include ROOT_DIR . '/includes/header.php';
             var fullDate = d.toLocaleDateString('en-ZA', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
             $('#dayLabel').text(names[diff] || d.toLocaleDateString('en-ZA', { weekday: 'long' }));
             $('#dayDate').text(fullDate);
+            $('#dayAddBtn').attr('href', '<?= BASE_URL ?>/modules/Bookings/add.php?trip_date=' + currentDay);
             $('#dayPicker').val(currentDay);
         }
 
         // Shows the day view or the list view and loads its rows
         function showView() {
             var isDay = mode === 'day';
-            $('#dayNav, #viewAllWrap').toggle(isDay);
+            $('#dayNav, #dayAddWrap, #viewAllWrap').toggle(isDay);
             $('#listTools, #searchTools').toggle(!isDay);
             $('#jumpUpcomingBtn').toggle(!isDay && showAll);
             if (isDay) {
