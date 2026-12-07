@@ -168,6 +168,12 @@ $passengerOpen = trim($savedPassengerName) !== '' || trim($savedPassengerPhone) 
         </div>
 
         <div class="form-group">
+            <label for="flightNumber">Flight Number <small>(if applicable)</small></label>
+            <input type="text" id="flightNumber" name="flight_number"
+                   value="<?= e($prebooking['flight_number'] ?? '') ?>">
+        </div>
+
+        <div class="form-group">
             <label for="description">Notes / Description <small>(optional)</small></label>
             <textarea id="description" name="description"
                       placeholder="Any relevant info about this booking..."><?= e($prebooking['description'] ?? '') ?></textarea>
@@ -350,6 +356,7 @@ $passengerOpen = trim($savedPassengerName) !== '' || trim($savedPassengerPhone) 
                     description:          $('#description').val().trim(),
                     passenger_name:       $('#passengerName').val().trim(),
                     passenger_phone:      $('#passengerPhone').val().trim(),
+                    flight_number:        $('#flightNumber').val().trim(),
                     driver_id:            $('#driver-select').val(),
                     booking_fee_pct:      $('#booking-fee-pct-select').val(),
                     driver_notes:         $('#driver-notes-input').val().trim(),

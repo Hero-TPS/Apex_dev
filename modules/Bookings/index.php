@@ -212,7 +212,7 @@ include ROOT_DIR . '/includes/header.php';
                                 '<td data-label="Pickup">' + escapeHtml(booking.pickup_location) + renderFlight(booking) + '</td>' +
                                 '<td data-label="Destination">' + escapeHtml(booking.destination) + '</td>' +
                                 '<td data-label="Cost">' +
-                                '<label class="at-paid-toggle" title="Tick when the payment has been received">' +
+                                '<label class="at-paid-toggle" title="Tick when the client has prepaid">' +
                                 '<input type="checkbox" class="at-paid-check" data-id="' + booking.id + '"' + (booking.payment_received ? ' checked' : '') + '> ' +
                                 '<span>' + escapeHtml(booking.cost) + '</span></label>' +
                                 '<select class="at-payment-method-select" data-id="' + booking.id + '" data-previous="' + escapeHtml(booking.payment_method) + '" title="Payment method" aria-label="Payment method">' + paymentOptions(booking.payment_method) + '</select>' +
@@ -541,7 +541,7 @@ include ROOT_DIR . '/includes/header.php';
             });
         });
 
-        // Paid checkbox beside the cost: saves straight away, and goes back if saving fails
+        // Prepaid checkbox beside the cost: saves straight away, and goes back if saving fails
         tableBody.on('change', '.at-paid-check', function () {
             var box = $(this);
             var wanted = box.is(':checked');

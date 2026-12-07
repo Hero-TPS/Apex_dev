@@ -64,11 +64,11 @@ const WHATSAPP_SNIPPETS = [
 const WHATSAPP_FIXED_WORDS = [
     'en' => [
         'at'   => 'at',
-        'paid' => '✅ Payment Received',
+        'paid' => '✅ Prepaid',
     ],
     'af' => [
         'at'   => 'om',
-        'paid' => '✅ Betaling ontvang',
+        'paid' => '✅ Vooruitbetaal',
     ],
 ];
 
@@ -154,7 +154,7 @@ function getWhatsAppBookingVariables(): array
         'destination'        => 'Destination',
         'cost'               => 'Cost with R, e.g. R350.00 (empty when the cost is 0)',
         'trip_cost'          => 'Cost with R, always filled, e.g. R0.00',
-        'payment_received'   => 'Filled when payment has been received (use with {if})',
+        'payment_received'   => 'Filled when the booking is prepaid (use with {if})',
         'flight_number'      => 'Flight number',
         'flightradar_url'    => 'Flightradar24 tracking link for the flight number',
         'return_trip'        => 'Same-day round trip only: the return pick-up line, e.g. Return pick-up at 16:30 from Franschhoek. Empty for other bookings, so its line drops out. Put it above the cost line',
@@ -212,12 +212,12 @@ function getWhatsAppPrebookingVariables(): array
 function getWhatsAppGroupVariables(): array
 {
     return getWhatsAppClientVariables() + [
-        'trips'            => 'One block per trip, in date and time order: date, route, flight, cost, "Payment Received" (only when some, not all, trips are paid), the notes typed on the booking followed by the airport / after-hours notices, and the passenger / driver when they differ between trips (layout is fixed)',
+        'trips'            => 'One block per trip, in date and time order: date, route, flight, cost, "Prepaid" (only when some, not all, trips are paid), the notes typed on the booking followed by the airport / after-hours notices, and the passenger / driver when they differ between trips (layout is fixed)',
         'booking_count'    => 'Number of bookings in the message',
         'cost_total'       => 'Total of all the trips with R, e.g. R1,100.00 (empty when no trip has a cost)',
         'passenger_name'   => 'Passenger name. Only filled when every trip has the same passenger (other than the client); otherwise each trip shows its own in {trips}',
         'passenger_phone'  => 'Passenger phone. Filled together with the passenger name',
-        'payment_received' => 'Filled when every trip has been paid (use with {if}). When only some are paid, each paid trip shows a "Payment Received" line in {trips} instead',
+        'payment_received' => 'Filled when every trip has been paid (use with {if}). When only some are paid, each paid trip shows a "Prepaid" line in {trips} instead',
         'driver_name'      => 'Driver name. Only filled when every trip has the same driver; otherwise each trip shows its own in {trips}',
         'driver_phone'     => 'Driver phone. Filled together with the driver name',
     ];
@@ -1239,7 +1239,7 @@ function getSharedWhatsAppPair(array $pairs): array
  *   ✈️ flight number
  *   ↩️ the return pick-up line - same-day round trips only
  *   💰 cost
- *   ✅ Payment Received - only when some, not all, of the trips are paid (all paid is the
+ *   ✅ Prepaid - only when some, not all, of the trips are paid (all paid is the
  *      {payment_received} flag of the template)
  *   📝 the notes typed on the booking, then the airport / after-hours notices - one line each
  *   👤 passenger and 🚗 driver - only when they differ between the trips (when every trip has the

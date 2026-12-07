@@ -26,10 +26,26 @@ $savedFeePct   = getDefaultBookingFeePct($pdo);
 $savedDriverId = 0;
 $savedDriverName = '';
 $savedDriverNotes = '';
-$savedPassengerName = '';
-$savedPassengerPhone = '';
-$passengerOpen = false;
 $hasDriver = false;
+
+// Prefill from Book Again on a booking page (modules/Bookings/view.php). Values arrive URL-encoded once;
+// the page fills the form in the browser so the client's own address list is built as usual.
+$prefill = null;
+$prefillContactId = (int) ($_GET['contact_id'] ?? 0);
+if ($prefillContactId > 0 && in_array($prefillContactId, array_map('intval', array_column($contacts, 'id')), true)) {
+    $prefill = [
+        'contact_id'     => $prefillContactId,
+        'start_time'     => preg_match('/^\d{2}:\d{2}$/', (string) ($_GET['start_time'] ?? '')) ? $_GET['start_time'] : '',
+        'pickup'         => trim((string) ($_GET['pickup'] ?? '')),
+        'destination'    => trim((string) ($_GET['destination'] ?? '')),
+        'swap_locations' => ($_GET['swap_locations'] ?? '') === '1',
+        'cost'           => is_numeric($_GET['cost'] ?? '') ? number_format((float) $_GET['cost'], 2, '.', '') : '',
+        'flight_number'  => trim((string) ($_GET['flight_number'] ?? '')),
+    ];
+}
+$savedPassengerName  = $prefill ? trim((string) ($_GET['passenger_name'] ?? '')) : '';
+$savedPassengerPhone = $prefill ? trim((string) ($_GET['passenger_phone'] ?? '')) : '';
+$passengerOpen = $savedPassengerName !== '' || $savedPassengerPhone !== '';
 ?>
 
 <div class="at-section">
@@ -111,6 +127,12 @@ $hasDriver = false;
         <div class="form-group hidden" id="otherCostGroup">
             <label for="otherCost">Specify Other Cost</label>
             <input type="number" id="otherCost" name="other_cost" step="0.01" min="0" placeholder="0.00">
+        </div>
+
+        <div class="form-group">
+            <label for="flightNumber">Flight Number <small>(if applicable)</small></label>
+            <input type="text" id="flightNumber" name="flight_number"
+                   value="<?= e($prefill['flight_number'] ?? '') ?>">
         </div>
 
         <div class="form-group">
@@ -346,6 +368,31 @@ $(document).ready(function () {
         }
     }
 
+    // Book Again prefill: pick the client (builds the pickup list with their address), then choose each
+    // saved value in its dropdown, or "Other" with the value typed in when it isn't in the list
+    var prefill = <?= json_encode($prefill) ?>;
+    function chooseValue(selectId, otherId, value, same) {
+        if (!value) { return; }
+        var select = $(selectId);
+        var match = select.find('option').filter(function () { return this.value !== 'other' && same(this.value, value); }).first();
+        if (match.length) {
+            select.val(match.val()).trigger('change');
+        } else if (otherId) {
+            select.val('other').trigger('change');
+            $(otherId).val(value);
+        }
+    }
+    if (prefill) {
+        var prefillClient = clients.find(function (c) { return String(c.id) === String(prefill.contact_id); });
+        if (prefillClient) { selectClient(prefillClient); }
+        var sameText = function (a, b) { return a === b; };
+        chooseValue('#start_time', null, prefill.start_time, sameText);
+        chooseValue('#original_pickup', '#otherPickup', prefill.pickup, sameText);
+        chooseValue('#original_destination', '#otherDestination', prefill.destination, sameText);
+        chooseValue('#cost', '#otherCost', prefill.cost, function (a, b) { return Math.abs(parseFloat(a) - parseFloat(b)) < 0.005; });
+        $('#swapLocations').prop('checked', !!prefill.swap_locations);
+    }
+
     updateDriverSections();
     updateBookingFee();
 
@@ -384,6 +431,7 @@ $(document).ready(function () {
             description:          $('#description').val().trim(),
             passenger_name:       $('#passengerName').val().trim(),
             passenger_phone:      $('#passengerPhone').val().trim(),
+            flight_number:        $('#flightNumber').val().trim(),
             driver_id:            $('#driver-select').val(),
             booking_fee_pct:      $('#booking-fee-pct-select').val(),
             driver_notes:         $('#driver-notes-input').val().trim(),

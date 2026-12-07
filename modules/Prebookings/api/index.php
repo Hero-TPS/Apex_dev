@@ -178,6 +178,7 @@ function handleAdd()
     $description  = trim($_POST['description'] ?? '');
     $passengerName  = trim($_POST['passenger_name'] ?? '') ?: null;
     $passengerPhone = trim($_POST['passenger_phone'] ?? '') ?: null;
+    $flightNumber   = trim($_POST['flight_number'] ?? '') ?: null;
 
     if ($contactId <= 0) {
         jsonResponse(['success' => false, 'message' => 'Please select a client.'], 400);
@@ -204,10 +205,10 @@ function handleAdd()
         [$driverId, $feePct, $driverNotes] = readPrebookingDriverFields($pdo);
 
         $ins = $pdo->prepare("
-            INSERT INTO prebookings (contact_id, trip_date, start_time, original_pickup, original_destination, was_swapped, cost, description, passenger_name, passenger_phone, driver_id, booking_fee_pct, driver_notes)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO prebookings (contact_id, trip_date, start_time, original_pickup, original_destination, was_swapped, cost, description, passenger_name, passenger_phone, flight_number, driver_id, booking_fee_pct, driver_notes)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ");
-        $ins->execute([$contactId, $tripDate, $startTimeVal, $pickupVal, $destVal, $wasSwapped, $costVal, $descVal, $passengerName, $passengerPhone, $driverId, $feePct, $driverNotes]);
+        $ins->execute([$contactId, $tripDate, $startTimeVal, $pickupVal, $destVal, $wasSwapped, $costVal, $descVal, $passengerName, $passengerPhone, $flightNumber, $driverId, $feePct, $driverNotes]);
         $prebookingId = (int) $pdo->lastInsertId();
 
         reactivateContactIfArchived($pdo, $contactId);
@@ -241,7 +242,7 @@ function handleAdd()
 
     } catch (PDOException $e) {
         logError('PREBOOKING', 'Failed to create prebooking', ['error' => $e->getMessage()]);
-        jsonResponse(['success' => false, 'message' => 'Failed to save prebooking.'], 500);
+        jsonResponse(['success' => false, 'message' => 'Failed to save prebooking. If a column is missing, run Services → Database Updates.'], 500);
     }
 }
 
@@ -258,6 +259,7 @@ function handleUpdate()
     $description  = trim($_POST['description'] ?? '');
     $passengerName  = trim($_POST['passenger_name'] ?? '') ?: null;
     $passengerPhone = trim($_POST['passenger_phone'] ?? '') ?: null;
+    $flightNumber   = trim($_POST['flight_number'] ?? '') ?: null;
 
     if ($id <= 0) {
         jsonResponse(['success' => false, 'message' => 'Invalid prebooking ID.'], 400);
@@ -294,11 +296,11 @@ function handleUpdate()
 
         $upd = $pdo->prepare("
             UPDATE prebookings
-            SET trip_date = ?, start_time = ?, original_pickup = ?, original_destination = ?, was_swapped = ?, cost = ?, description = ?, passenger_name = ?, passenger_phone = ?,
+            SET trip_date = ?, start_time = ?, original_pickup = ?, original_destination = ?, was_swapped = ?, cost = ?, description = ?, passenger_name = ?, passenger_phone = ?, flight_number = ?,
                 driver_id = ?, booking_fee_pct = ?, driver_notes = ?
             WHERE id = ?
         ");
-        $upd->execute([$tripDate, $startTimeVal, $pickupVal, $destVal, $wasSwapped, $costVal, $descVal, $passengerName, $passengerPhone, $driverId, $feePct, $driverNotes, $id]);
+        $upd->execute([$tripDate, $startTimeVal, $pickupVal, $destVal, $wasSwapped, $costVal, $descVal, $passengerName, $passengerPhone, $flightNumber, $driverId, $feePct, $driverNotes, $id]);
 
         // Update Google Calendar event if one exists
         $calData = [
@@ -339,7 +341,7 @@ function handleUpdate()
 
     } catch (PDOException $e) {
         logError('PREBOOKING', 'Failed to update prebooking', ['error' => $e->getMessage(), 'id' => $id]);
-        jsonResponse(['success' => false, 'message' => 'Failed to update prebooking.'], 500);
+        jsonResponse(['success' => false, 'message' => 'Failed to update prebooking. If a column is missing, run Services → Database Updates.'], 500);
     }
 }
 
@@ -419,6 +421,7 @@ function handleConvert()
             'description'     => $pre['description'] ?? '',
             'passenger_name'  => $pre['passenger_name'] ?? '',
             'passenger_phone' => $pre['passenger_phone'] ?? '',
+            'flight_number'   => $pre['flight_number'] ?? '',
             'driver_id'       => $pre['driver_id'] ?? '',
             'booking_fee_pct' => $pre['booking_fee_pct'] ?? '',
             'driver_notes'    => $pre['driver_notes'] ?? '',

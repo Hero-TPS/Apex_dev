@@ -303,7 +303,7 @@ include ROOT_DIR . '/includes/header.php';
 
         // === BOOKINGS ===
         $stmt = $pdo->prepare(
-            "SELECT b.trip_date, b.start_time, b.cost, b.payment_method, b.driver_id, b.booking_fee
+            "SELECT b.id, b.trip_date, b.start_time, b.cost, b.payment_method, b.driver_id, b.booking_fee
              FROM bookings b
              WHERE b.trip_date BETWEEN ? AND ?
              ORDER BY b.trip_date ASC, b.start_time ASC"
@@ -533,7 +533,7 @@ include ROOT_DIR . '/includes/header.php';
                 ?>
                 <tr>
                     <td><?= htmlspecialchars(date('d M Y', strtotime($b['trip_date']))) ?></td>
-                    <td><?= htmlspecialchars($desc) ?></td>
+                    <td><?= htmlspecialchars($desc) ?> <a href="<?= BASE_URL ?>/modules/Bookings/view.php?id=<?= (int) $b['id'] ?>">#<?= (int) $b['id'] ?></a></td>
                     <td class="bs-method <?= ['EFT' => 'bs-eft', 'CARD' => 'bs-card'][$method] ?? 'bs-cash' ?>"><?= $method ?></td>
                     <td class="bs-amt"><?= number_format($amount, 2) ?></td>
                 </tr>

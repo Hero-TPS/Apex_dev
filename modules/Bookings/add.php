@@ -52,6 +52,7 @@ $prefill_cost         = isset($_GET['cost'])           ? htmlspecialchars(urldec
 $prefill_description  = isset($_GET['description'])    ? htmlspecialchars(urldecode($_GET['description']))    : '';
 $prefill_passenger_name  = isset($_GET['passenger_name'])  ? htmlspecialchars(urldecode($_GET['passenger_name']))  : '';
 $prefill_passenger_phone = isset($_GET['passenger_phone']) ? htmlspecialchars(urldecode($_GET['passenger_phone'])) : '';
+$prefill_flight_number   = isset($_GET['flight_number'])   ? htmlspecialchars(urldecode($_GET['flight_number']))   : '';
 $from_prebooking      = isset($_GET['from_prebooking']) ? (int) $_GET['from_prebooking'] : 0;
 
 // Same-day round trip from Book Again: the cost passed in is the one-way fare and the page works out the
@@ -247,17 +248,17 @@ $pickupPersonOpen = ($prefill_passenger_name !== '' || $prefill_passenger_phone 
             </select>
         </div>
 
-        <!-- Payment Received -->
+        <!-- Prepaid (paid before the trip) -->
         <div class="form-group">
             <label>
                 <input type="checkbox" id="payment_received" name="payment_received" value="1">
-                Payment Received
+                Prepaid
             </label>
         </div>
 
         <div class="form-group">
             <label for="flightNumber">Flight Number (if applicable)</label>
-            <input type="text" id="flightNumber" name="flight_number">
+            <input type="text" id="flightNumber" name="flight_number" value="<?= $prefill_flight_number ?>">
         </div>
 
         <div class="form-group">

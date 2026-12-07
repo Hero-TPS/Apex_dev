@@ -260,12 +260,12 @@ if (isset($_GET['id'])) {
                 </select>
             </div>
 
-            <!-- Payment Received -->
+            <!-- Prepaid (paid before the trip) -->
             <div class="form-group">
                 <label>
                     <input type="checkbox" id="payment_received" name="payment_received" value="1"
                            <?= !empty($booking['payment_received']) ? 'checked' : '' ?>>
-                    Payment Received
+                    Prepaid
                 </label>
             </div>
 

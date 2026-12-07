@@ -266,6 +266,34 @@
     opacity: 0.9;
 }
 
+/* Carry-over ticks above the Book Again choices (flight, time, passenger) */
+.at-bookagain-carry {
+    border: 1px solid #ddd;
+    border-radius: 6px;
+    background: #f8f9fb;
+    padding: 10px 12px;
+    margin-top: 10px;
+    text-align: left;
+}
+.at-bookagain-carry strong {
+    display: block;
+    margin-bottom: 6px;
+    font-size: 0.9em;
+    color: #555;
+}
+.at-bookagain-carry label {
+    display: block;
+    margin: 5px 0;
+    cursor: pointer;
+}
+.at-bookagain-carry small {
+    color: #777;
+}
+.at-bookagain-carry-note {
+    display: block;
+    margin-top: 4px;
+}
+
 /* ========================
    Combined WhatsApp message modal (booking page)
    ======================== */

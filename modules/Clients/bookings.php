@@ -212,7 +212,7 @@ try {
                     <td data-label="Pickup"><?= htmlspecialchars($pickup) ?></td>
                     <td data-label="Destination"><?= htmlspecialchars($destination) ?></td>
                     <td data-label="Cost">R<?= number_format($booking['cost'], 2) ?></td>
-                    <td data-label="Payment"><?= e(paymentMethodBadge($booking['payment_method'] ?? '')) ?> <?= !empty($booking['payment_received']) ? '<span title="Payment received">✅</span>' : '<span title="Not paid yet">❌</span>' ?></td>
+                    <td data-label="Payment"><?= e(paymentMethodBadge($booking['payment_method'] ?? '')) ?> <?= !empty($booking['payment_received']) ? '<span title="Prepaid / paid">✅</span>' : '<span title="Not paid yet">❌</span>' ?></td>
                     <td data-label="Status"><?= $booking['status_display'] ?></td>
                     <td data-label="Actions">
                         <div class="actions-container">

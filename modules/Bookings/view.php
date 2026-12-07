@@ -180,7 +180,7 @@ if (isset($_GET['id'])) {
             <?= htmlspecialchars(paymentMethodLabel($booking['payment_method'] ?? '')) ?>
         </div>
         <div class="detail-item">
-            <strong>Payment Received:</strong>
+            <strong>Prepaid:</strong>
             <?= !empty($booking['payment_received']) ? '✅ Yes' : '❌ No' ?>
         </div>
         <div class="detail-item">
@@ -278,8 +278,9 @@ if (isset($_GET['id'])) {
     // on values PHP has already decoded, which would turn a "+27..." phone into " 27...".
     // Cost is the base fare (after-hours surcharge excluded), same as edit.php, so the
     // surcharge prompt on add.php doesn't charge it twice. The payment method is copied on
-    // all three choices; "Payment Received" never is (a new trip hasn't been paid yet).
-    // Date, time, flight number, notes and driver are never copied. Repeat keeps the round-trip flag. For a
+    // all choices; "Prepaid" never is (a new trip hasn't been paid yet).
+    // Flight number, time and passenger details are copied only when ticked in the modal (passenger is ticked
+    // by default); date, notes and driver never are. Repeat keeps the round-trip flag. For a
     // same-day round trip the cost passed is the stored one-way fare, and the add page works the total out again;
     // an adjusted total (or the saved total, when the fare was never stored) goes along as same_day_total.
     // The Same day round trip choice starts from the one-way fare, so it is not offered for a booking that
@@ -293,6 +294,19 @@ if (isset($_GET['id'])) {
             $parts[] = rawurlencode($key) . '=' . rawurlencode(rawurlencode((string) $value));
         }
         return BASE_URL . '/modules/Bookings/add.php?' . implode('&', $parts);
+    };
+    // Query string pieces for the carry-over ticks: double-encoded for the booking form (see above),
+    // encoded once for the prebooking form, which doesn't urldecode() again
+    $bookAgainQuery = function (array $params, bool $double): string {
+        $out = '';
+        foreach ($params as $key => $value) {
+            if ($value === '' || $value === null) {
+                continue;
+            }
+            $encoded = rawurlencode((string) $value);
+            $out .= '&' . rawurlencode($key) . '=' . ($double ? rawurlencode($encoded) : $encoded);
+        }
+        return $out;
     };
 
     $bookAgainBaseCost = round((float) $booking['cost'] - (float) ($booking['after_hours_charge'] ?? 0), 2);
@@ -322,9 +336,26 @@ if (isset($_GET['id'])) {
         'pickup'          => $booking['original_pickup'] ?? '',
         'destination'     => $booking['original_destination'] ?? '',
         'cost'            => $bookAgainOneWay !== null ? number_format($bookAgainOneWay, 2, '.', '') : '',
-        'passenger_name'  => trim($booking['passenger_name'] ?? ''),
-        'passenger_phone' => trim($booking['passenger_phone'] ?? ''),
     ];
+
+    // Carry-over ticks, shown only for what this booking has
+    $bookAgainPassengerName  = trim($booking['passenger_name'] ?? '');
+    $bookAgainPassengerPhone = trim($booking['passenger_phone'] ?? '');
+    $bookAgainCarry = [];
+    if (trim($booking['flight_number'] ?? '') !== '') {
+        $bookAgainCarry[] = ['icon' => '✈️', 'label' => 'Flight details', 'detail' => trim($booking['flight_number']),
+            'checked' => false, 'params' => ['flight_number' => trim($booking['flight_number'])]];
+    }
+    if (!empty($booking['start_time'])) {
+        $bookAgainTime = date('H:i', strtotime($booking['start_time']));
+        $bookAgainCarry[] = ['icon' => '🕒', 'label' => 'Time', 'detail' => $bookAgainTime,
+            'checked' => false, 'params' => ['start_time' => $bookAgainTime]];
+    }
+    if ($bookAgainPassengerName !== '' || $bookAgainPassengerPhone !== '') {
+        $bookAgainCarry[] = ['icon' => '👤', 'label' => 'Passenger details',
+            'detail' => trim($bookAgainPassengerName . ', ' . $bookAgainPassengerPhone, ', '),
+            'checked' => true, 'params' => ['passenger_name' => $bookAgainPassengerName, 'passenger_phone' => $bookAgainPassengerPhone]];
+    }
 
     $bookAgainNewUrl    = $bookAgainUrl($bookAgainClient + $bookAgainPayment);
     $bookAgainRepeatUrl = $bookAgainUrl($bookAgainClient + $bookAgainPayment + $bookAgainTrip + [
@@ -341,6 +372,10 @@ if (isset($_GET['id'])) {
     $bookAgainReturnUrl = $bookAgainUrl($bookAgainClient + $bookAgainPayment + $bookAgainTrip + [
         'swap_locations' => !empty($booking['was_swapped']) ? '' : '1',
     ]);
+    // Prebooking: same client, route and cost as a tentative booking (prebookings have no payment method)
+    $bookAgainPrebookingUrl = BASE_URL . '/modules/Prebookings/add.php?' . ltrim($bookAgainQuery($bookAgainClient + $bookAgainTrip + [
+        'swap_locations' => !empty($booking['was_swapped']) ? '1' : '',
+    ], false), '&');
     ?>
 
     <!-- Book Again Modal -->
@@ -348,25 +383,43 @@ if (isset($_GET['id'])) {
         <div class="modal-content">
             <h3>Book Again</h3>
             <p>What kind of booking is this?</p>
+            <?php if ($bookAgainCarry): ?>
+            <div class="at-bookagain-carry">
+                <strong>Also carry over:</strong>
+                <?php foreach ($bookAgainCarry as $carry): ?>
+                <label>
+                    <input type="checkbox" class="at-bookagain-carry-check"
+                        data-booking="<?= e($bookAgainQuery($carry['params'], true)) ?>"
+                        data-prebooking="<?= e($bookAgainQuery($carry['params'], false)) ?>"<?= $carry['checked'] ? ' checked' : '' ?>>
+                    <?= e($carry['icon'] . ' ' . $carry['label']) ?> <small>(<?= e($carry['detail']) ?>)</small>
+                </label>
+                <?php endforeach; ?>
+                <small class="at-bookagain-carry-note">Used by every choice except New booking</small>
+            </div>
+            <?php endif; ?>
             <div class="at-bookagain-choices">
                 <a href="<?= htmlspecialchars($bookAgainNewUrl) ?>" class="page-action-btn rebook">
                     🆕 New booking
                     <span class="at-bookagain-hint">Same client and payment method, everything else blank</span>
                 </a>
-                <a href="<?= htmlspecialchars($bookAgainRepeatUrl) ?>" class="page-action-btn rebook">
+                <a href="<?= htmlspecialchars($bookAgainRepeatUrl) ?>" class="page-action-btn rebook at-bookagain-carry-link" data-kind="booking">
                     🔁 Repeat this trip
-                    <span class="at-bookagain-hint">Same route, cost, payment method and pickup person</span>
+                    <span class="at-bookagain-hint">Same route, cost and payment method, plus what's ticked</span>
                 </a>
                 <?php if (!$bookAgainIsSameDay): ?>
-                <a href="<?= htmlspecialchars($bookAgainReturnUrl) ?>" class="page-action-btn rebook">
+                <a href="<?= htmlspecialchars($bookAgainReturnUrl) ?>" class="page-action-btn rebook at-bookagain-carry-link" data-kind="booking">
                     ↩️ Return trip
                     <span class="at-bookagain-hint">Same as repeat, with pickup and destination swapped</span>
                 </a>
-                <a href="<?= htmlspecialchars($bookAgainSameDayUrl) ?>" class="page-action-btn rebook">
+                <a href="<?= htmlspecialchars($bookAgainSameDayUrl) ?>" class="page-action-btn rebook at-bookagain-carry-link" data-kind="booking">
                     🔁 Same day round trip
                     <span class="at-bookagain-hint">One booking, there and back the same day: two fares less <?= e((string) $bookAgainDiscountPct) ?>%, with a return pickup time</span>
                 </a>
                 <?php endif; ?>
+                <a href="<?= htmlspecialchars($bookAgainPrebookingUrl) ?>" class="page-action-btn back at-bookagain-carry-link" data-kind="prebooking">
+                    📋 Prebooking
+                    <span class="at-bookagain-hint">Same route and cost as a tentative booking, plus what's ticked</span>
+                </a>
             </div>
             <div class="modal-buttons">
                 <button type="button" id="cancelBookAgainBtn" class="modal-btn cancel-btn">Cancel</button>
@@ -784,6 +837,16 @@ if (isset($_GET['id'])) {
             });
             $('#cancelBookAgainBtn').on('click', function () {
                 bookAgainModal.hide();
+            });
+            // Choices that use the carry-over ticks: add the ticked values to the link when it is tapped
+            $('.at-bookagain-carry-link').on('click', function (e) {
+                e.preventDefault();
+                var kind = $(this).data('kind');
+                var extra = '';
+                $('.at-bookagain-carry-check:checked').each(function () {
+                    extra += $(this).attr('data-' + kind);
+                });
+                window.location.href = this.href + extra;
             });
             bookAgainModal.on('click', function (e) {
                 if (e.target === this) {
