@@ -466,3 +466,97 @@
     margin: 0 0 12px;
     text-align: center;
 }
+
+/* Double Bookings page (Bookings/clashes.php): upcoming overlaps grouped by day */
+.at-clash-sub {
+    font-size: 0.9em;
+    color: #777;
+    margin: 0 0 12px;
+}
+
+.at-clash-day {
+    font-weight: 700;
+    font-size: 0.95em;
+    color: #555;
+    margin: 16px 0 6px;
+}
+
+.at-clash {
+    background: #fff3cd;
+    border-left: 4px solid #f0ad4e;
+    border-radius: 8px;
+    padding: 10px 12px;
+    margin-bottom: 10px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+}
+
+.at-clash-problem {
+    font-size: 0.9em;
+    color: #856404;
+    font-weight: 600;
+    margin-bottom: 6px;
+}
+
+.at-clash-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: #fff;
+    border-radius: 6px;
+    padding: 7px 9px;
+    margin-top: 5px;
+    text-decoration: none;
+    color: #222;
+}
+
+.at-clash-item.at-clash-tentative {
+    background: #e8f4fd;
+}
+
+.at-clash-time {
+    font-weight: 700;
+    width: 96px;
+    flex-shrink: 0;
+}
+
+.at-clash-tag {
+    display: inline-block;
+    font-size: 0.75em;
+    background: #3498db;
+    color: #fff;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-weight: 600;
+}
+
+.at-clash-who {
+    flex: 1;
+    min-width: 0;
+}
+
+.at-clash-who small {
+    display: block;
+    color: #777;
+    font-size: 0.85em;
+}
+
+.at-clash-driver {
+    font-size: 0.85em;
+    color: #555;
+}
+
+.at-clash-go {
+    color: #667eea;
+    font-weight: 700;
+    font-size: 0.9em;
+    white-space: nowrap;
+}
+
+.at-clash-none {
+    background: #e8f6ee;
+    color: #1e7e45;
+    border-radius: 8px;
+    padding: 12px;
+    font-weight: 600;
+    text-align: center;
+}

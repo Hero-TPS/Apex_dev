@@ -21,6 +21,7 @@ function navSections(): array
                 ['label' => 'View Bookings',   'url' => '/modules/Bookings/'],
                 ['label' => 'Add Booking',     'url' => '/modules/Bookings/add.php'],
                 ['label' => 'Booking Reports', 'url' => '/modules/Bookings/reports.php'],
+                ['label' => 'Double Bookings', 'url' => '/modules/Bookings/clashes.php'],
             ],
         ],
         'invoices' => [
