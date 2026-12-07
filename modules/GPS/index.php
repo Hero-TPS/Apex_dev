@@ -68,9 +68,6 @@ include ROOT_DIR . '/includes/header.php';
         <h3 id="gpsEventsTitle">Events</h3>
         <div id="gpsEvents"></div>
 
-        <h3>Recent sessions</h3>
-        <div id="gpsRecent"></div>
-
         <details class="at-update-section">
             <summary>How the buttons work</summary>
             <ul>
@@ -231,7 +228,6 @@ include ROOT_DIR . '/includes/header.php';
                     $('#gpsUndo').prop('disabled', busy || !state.can_undo);
 
                     renderEvents();
-                    renderRecent();
                     updateNotice();
                 }
 
@@ -293,36 +289,6 @@ include ROOT_DIR . '/includes/header.php';
                         list.append(row);
                     });
                     box.append(list);
-                }
-
-                function renderRecent() {
-                    var box = $('#gpsRecent').empty();
-                    if (!state.recent.length) {
-                        box.append($('<p>').addClass('at-update-empty').text('No sessions yet.'));
-                        return;
-                    }
-                    var columns = ['Started', 'Ended', 'Length', 'GPS points', 'Uber jobs', 'Apex jobs'];
-                    var table = $('<table>').addClass('bookings-table');
-                    var head = $('<tr>');
-                    $.each(columns, function (index, name) { head.append($('<th>').text(name)); });
-                    table.append($('<thead>').append(head));
-                    var body = $('<tbody>').appendTo(table);
-                    $.each(state.recent, function (index, s) {
-                        var values = [
-                            s.started_at.substring(0, 16),
-                            s.ended_at ? s.ended_at.substring(0, 16) : 'running',
-                            minutesText(s.minutes),
-                            s.points,
-                            s.uber_jobs,
-                            s.apex_jobs
-                        ];
-                        var row = $('<tr>');
-                        $.each(values, function (i, value) {
-                            row.append($('<td>').attr('data-label', columns[i]).text(value));
-                        });
-                        body.append(row);
-                    });
-                    box.append(table);
                 }
 
                 /** Ask for the phone position and attach it to the press. A refusal or a timeout is fine. */

@@ -424,30 +424,6 @@ function gpsSessionState(PDO $pdo, ?int $now = null): array
         $shown['points'] = gpsSessionPointCount($pdo, strtotime($session['started_at']), $end);
     }
 
-    $recent = [];
-    $rows = $pdo->query(
-        "SELECT s.id, s.started_at, s.ended_at,
-                SUM(CASE WHEN e.event_type = 'pickup_uber' THEN 1 ELSE 0 END) AS uber_jobs,
-                SUM(CASE WHEN e.event_type = 'pickup_apex' THEN 1 ELSE 0 END) AS apex_jobs
-         FROM gps_sessions s
-         LEFT JOIN gps_events e ON e.session_id = s.id
-         GROUP BY s.id, s.started_at, s.ended_at
-         ORDER BY s.id DESC
-         LIMIT 10"
-    )->fetchAll();
-    foreach ($rows as $row) {
-        $end = $row['ended_at'] !== null ? strtotime($row['ended_at']) : $now;
-        $recent[] = [
-            'id'         => (int) $row['id'],
-            'started_at' => $row['started_at'],
-            'ended_at'   => $row['ended_at'],
-            'minutes'    => (int) floor(max(0, $end - strtotime($row['started_at'])) / 60),
-            'points'     => gpsSessionPointCount($pdo, strtotime($row['started_at']), $end),
-            'uber_jobs'  => (int) $row['uber_jobs'],
-            'apex_jobs'  => (int) $row['apex_jobs'],
-        ];
-    }
-
     $lastPoint = null;
     try {
         $value = $pdo->query("SELECT MAX(recorded_at) FROM gps_log")->fetchColumn();
@@ -462,7 +438,6 @@ function gpsSessionState(PDO $pdo, ?int $now = null): array
         'stage'          => $stage,
         'events'         => $events,
         'can_undo'       => $canUndo,
-        'recent'         => $recent,
         'last_point_at'  => $lastPoint,
         'last_upload_at' => gpsSessionLastUpload(),
     ];

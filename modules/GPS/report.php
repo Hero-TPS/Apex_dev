@@ -109,7 +109,7 @@ $row = function (string $class, string $name, string $small, string $main, strin
 
 /** The five groups plus the total, used for a day and for a week */
 $summaryCard = function (array $totals, int $seconds, float $kmTotal, string $totalName, array $income) use ($row, $time, $km, $fuel, $rates, $money): void {
-    $classes = ['uber_to_pickup' => 'at-gps-uber-row', 'uber_trip' => 'at-gps-uber-row', 'apex_to_pickup' => 'at-gps-apex-row',
+    $classes = ['uber_to_pickup' => 'at-gps-uber-go-row', 'uber_trip' => 'at-gps-uber-row', 'apex_to_pickup' => 'at-gps-apex-go-row',
         'apex_trip' => 'at-gps-apex-row', 'between' => 'at-gps-between-row'];
     echo '<div class="at-gps-card">';
     foreach (GPS_REPORT_GROUPS as $key => $name) {
@@ -206,7 +206,15 @@ include ROOT_DIR . '/includes/header.php';
                 <h3>Day summary</h3>
                 <?php $summaryCard($data['totals'], $data['seconds'], $data['km'], 'Whole day', $data['income']); ?>
 
-                <?php foreach ($data['sessions'] as $s): ?>
+                <?php
+                // Sessions without an Uber or Apex trip are not listed. Their driving still counts as between jobs above.
+                $withTrips = array_filter($data['sessions'], fn($s) => !empty($s['jobs']));
+                $hiddenSessions = count($data['sessions']) - count($withTrips);
+                ?>
+                <?php if ($hiddenSessions > 0): ?>
+                    <p class="at-update-empty"><?= $hiddenSessions === 1 ? '1 session' : $hiddenSessions . ' sessions' ?> without trips not shown (counted under between jobs).</p>
+                <?php endif; ?>
+                <?php foreach ($withTrips as $s): $lastJobId = null; ?>
                     <h3>Session <?= $h(substr($s['session']['started_at'], 11, 5)) ?> to
                         <?= $s['open'] ? 'now (still logging)' : $h(substr($s['session']['ended_at'], 11, 5)) ?></h3>
                     <p><?= $time($s['seconds']) ?> · <?= $km($s['km']) ?> · <?= (int) $s['points'] ?> GPS points</p>
@@ -217,7 +225,12 @@ include ROOT_DIR . '/includes/header.php';
                     <?php endif; ?>
                     <div class="at-gps-card at-gps-timeline">
                         <?php foreach ($s['segments'] as $seg): if ($seg['to'] - $seg['from'] < 1) { continue; }
-                            $class = $seg['kind'] === 'between' ? 'at-gps-between-row' : ($seg['cat'] === 'uber' ? 'at-gps-uber-row' : 'at-gps-apex-row'); ?>
+                            $class = $seg['kind'] === 'between' ? 'at-gps-between-row'
+                                : 'at-gps-' . $seg['cat'] . ($seg['kind'] === 'to_pickup' ? '-go' : '') . '-row';
+                            // A line above each trip: above its going to pickup, or above the trip itself when there was none
+                            if ($seg['job_id'] !== null && $seg['job_id'] !== $lastJobId): $lastJobId = $seg['job_id']; ?>
+                                <hr class="at-gps-trip-line">
+                            <?php endif; ?>
                             <div class="at-gps-row <?= $class ?>">
                                 <span class="at-gps-row-time"><?= date('H:i', $seg['from']) ?></span>
                                 <div class="at-gps-row-name"><?= $h($seg['label']) ?></div>
