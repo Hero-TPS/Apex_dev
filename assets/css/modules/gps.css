@@ -321,6 +321,7 @@
 .at-gps-apex-go-row { border-left-color: #7fb0ea; }
 .at-gps-between-row { border-left-color: #f39c12; }
 .at-gps-total-row { border-left-color: #27ae60; background: #f1faf4; }
+.at-gps-subtotal-row { background: #f4f6f8; border-bottom: 2px solid #ddd; }
 
 /* GPS Report: line above each trip in a session timeline */
 .at-gps-trip-line {
