@@ -86,6 +86,8 @@ $pickupPersonOpen = ($prefill_passenger_name !== '' || $prefill_passenger_phone 
 
 <div class="at-section">
     <form id="bookingForm">
+        <!-- One-time code: the server refuses a second save of this same form -->
+        <input type="hidden" name="form_token" value="<?= e(issueFormToken()) ?>">
         <?php if ($from_prebooking > 0): ?>
             <input type="hidden" name="from_prebooking" value="<?= $from_prebooking ?>">
         <?php endif; ?>
@@ -838,8 +840,9 @@ $pickupPersonOpen = ($prefill_passenger_name !== '' || $prefill_passenger_phone 
                     submitBtn.show();
                     if (response.success && response.booking_id) {
                         $('#result').html('<div class="success-message">' + response.message + '</div>');
+                        // replace(): the filled-in form leaves the history, so Back does not return to it
                         setTimeout(function () {
-                            window.location.href = '<?= BASE_URL ?>/modules/Bookings/view.php?id=' + response.booking_id;
+                            window.location.replace('<?= BASE_URL ?>/modules/Bookings/view.php?id=' + response.booking_id);
                         }, 500);
                     } else {
                         $('#result').html('<div class="error-message">' + (response.message || 'Failed to create booking.') + '</div>');
@@ -847,6 +850,14 @@ $pickupPersonOpen = ($prefill_passenger_name !== '' || $prefill_passenger_phone 
                 },
                 error: function (xhr) {
                     loading.hide();
+                    var dup = xhr.responseJSON;
+                    if (dup && dup.duplicate && dup.booking_id) {
+                        // This form was already saved: no second booking, only a link to the first one
+                        $('#result').html('<div class="error-message">⚠️ ' + escapeHtml(dup.message) +
+                            ' <a href="<?= BASE_URL ?>/modules/Bookings/view.php?id=' + parseInt(dup.booking_id, 10) +
+                            '"><strong>Open booking #' + parseInt(dup.booking_id, 10) + '</strong></a></div>');
+                        return;
+                    }
                     submitBtn.show();
                     $('#result').html('<div class="error-message">❌ Error: ' + (xhr.responseText || 'Unknown error') + '</div>');
                 }

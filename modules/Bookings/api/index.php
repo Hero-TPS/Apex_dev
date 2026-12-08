@@ -397,6 +397,19 @@ function handleAddBooking()
             $distance_km = round($distance_km * 2, 1);
         }
 
+        // Same form sent again (Back + Save, old tab, double tap): point to the booking it already made
+        $form_token = (string) ($_POST['form_token'] ?? '');
+        $alreadySavedId = claimFormToken($form_token);
+        if ($alreadySavedId !== null) {
+            logInfo('BOOKING', 'Duplicate save of the add form blocked', ['booking_id' => $alreadySavedId]);
+            jsonResponse([
+                'success' => false,
+                'duplicate' => true,
+                'message' => 'This booking was already saved.',
+                'booking_id' => $alreadySavedId
+            ], 409);
+        }
+
         // Insert booking
         $stmt = $pdo->prepare("
             INSERT INTO bookings (
@@ -441,6 +454,7 @@ function handleAddBooking()
         ]);
 
         $booking_id = $pdo->lastInsertId();
+        completeFormToken($form_token, (int) $booking_id);
 
         reactivateContactIfArchived($pdo, (int) $contact_id);
         syncClientLanguageFromBooking($pdo, (int) $contact_id, $language);

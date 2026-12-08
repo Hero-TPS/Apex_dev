@@ -210,12 +210,26 @@ function handleAdd()
 
         [$driverId, $feePct, $driverNotes] = readPrebookingDriverFields($pdo);
 
+        // Same form sent again (Back + Save, old tab, double tap): nothing new is saved
+        $formToken = (string) ($_POST['form_token'] ?? '');
+        $alreadySavedId = claimFormToken($formToken);
+        if ($alreadySavedId !== null) {
+            logInfo('PREBOOKING', 'Duplicate save of the add form blocked', ['prebooking_id' => $alreadySavedId]);
+            jsonResponse([
+                'success'       => false,
+                'duplicate'     => true,
+                'message'       => 'This prebooking was already saved.',
+                'prebooking_id' => $alreadySavedId,
+            ], 409);
+        }
+
         $ins = $pdo->prepare("
             INSERT INTO prebookings (contact_id, trip_date, start_time, original_pickup, original_destination, was_swapped, cost, description, passenger_name, passenger_phone, flight_number, driver_id, booking_fee_pct, driver_notes)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ");
         $ins->execute([$contactId, $tripDate, $startTimeVal, $pickupVal, $destVal, $wasSwapped, $costVal, $descVal, $passengerName, $passengerPhone, $flightNumber, $driverId, $feePct, $driverNotes]);
         $prebookingId = (int) $pdo->lastInsertId();
+        completeFormToken($formToken, $prebookingId);
 
         reactivateContactIfArchived($pdo, $contactId);
 

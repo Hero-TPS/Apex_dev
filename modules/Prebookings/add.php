@@ -52,6 +52,8 @@ $passengerOpen = $savedPassengerName !== '' || $savedPassengerPhone !== '';
     <p class="form-intro">Use this form to record a tentative booking when the client knows their date but not all details yet. Time, destination, and cost are optional.</p>
 
     <form id="prebookingForm">
+        <!-- One-time code: the server refuses a second save of this same form -->
+        <input type="hidden" id="formToken" name="form_token" value="<?= e(issueFormToken()) ?>">
         <div class="form-group">
             <label for="contactSearch">Client Name <span class="required">*</span></label>
             <input type="text" id="contactSearch" placeholder="Search client..." required>
@@ -435,6 +437,7 @@ $(document).ready(function () {
             driver_id:            $('#driver-select').val(),
             booking_fee_pct:      $('#booking-fee-pct-select').val(),
             driver_notes:         $('#driver-notes-input').val().trim(),
+            form_token:           $('#formToken').val(),
         };
 
         $.ajax({
@@ -448,7 +451,8 @@ $(document).ready(function () {
                 if (res.success) {
                     $('#result').html('<div class="success-message">' + res.message + '</div>');
                     setTimeout(function () {
-                        window.location.href = '<?= BASE_URL ?>/modules/Prebookings/';
+                        // replace(): the filled-in form leaves the history, so Back does not return to it
+                        window.location.replace('<?= BASE_URL ?>/modules/Prebookings/');
                     }, 600);
                 } else {
                     $('#result').html('<div class="error-message">' + (res.message || 'Failed to save.') + '</div>');
@@ -456,6 +460,14 @@ $(document).ready(function () {
             },
             error: function (xhr) {
                 loading.hide();
+                var dup = xhr.responseJSON;
+                if (dup && dup.duplicate && dup.prebooking_id) {
+                    // This form was already saved: no second prebooking, only a link to the first one
+                    $('#result').html('<div class="error-message">⚠️ ' + escapeHtml(dup.message) +
+                        ' <a href="<?= BASE_URL ?>/modules/Prebookings/edit.php?id=' + parseInt(dup.prebooking_id, 10) +
+                        '"><strong>Open prebooking</strong></a></div>');
+                    return;
+                }
                 submitBtn.show();
                 $('#result').html('<div class="error-message">❌ Error: ' + (xhr.responseText || 'Unknown error') + '</div>');
             }

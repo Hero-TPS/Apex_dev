@@ -1196,3 +1196,55 @@ function jsonResponse($data, int $statusCode = 200): void
     echo json_encode($data, JSON_UNESCAPED_UNICODE);
     exit;
 }
+
+// ---------------------------------------------------------------------------
+// One-time form codes: stop the same add form being saved twice (Back + Save,
+// an old tab, a double tap). The add page puts issueFormToken() in a hidden
+// field; the API claims it just before inserting. Kept in the session, which
+// PHP locks per request, so two sends of one form are handled one at a time.
+// ---------------------------------------------------------------------------
+
+function issueFormToken(): string
+{
+    if (session_status() !== PHP_SESSION_ACTIVE) {
+        return '';
+    }
+    $tokens = $_SESSION['form_tokens'] ?? [];
+    // Forget codes older than a day and keep the list short
+    $cutoff = time() - 86400;
+    $tokens = array_filter($tokens, fn($t) => ($t['at'] ?? 0) >= $cutoff);
+    if (count($tokens) > 50) {
+        $tokens = array_slice($tokens, -50, null, true);
+    }
+    $token = bin2hex(random_bytes(16));
+    $tokens[$token] = ['at' => time(), 'id' => null];
+    $_SESSION['form_tokens'] = $tokens;
+    return $token;
+}
+
+/**
+ * Claim a form code before saving. Returns the id already saved with this code,
+ * or null when the save may go ahead (the code is then marked as in use).
+ * A missing code (another caller of the API) never blocks a save.
+ */
+function claimFormToken(string $token): ?int
+{
+    if ($token === '' || session_status() !== PHP_SESSION_ACTIVE) {
+        return null;
+    }
+    $existing = $_SESSION['form_tokens'][$token] ?? null;
+    if ($existing && !empty($existing['id'])) {
+        return (int) $existing['id'];
+    }
+    $_SESSION['form_tokens'][$token] = ['at' => time(), 'id' => null];
+    return null;
+}
+
+/** Record the id saved with a form code, so a second send of that form points to it. */
+function completeFormToken(string $token, int $id): void
+{
+    if ($token === '' || session_status() !== PHP_SESSION_ACTIVE) {
+        return;
+    }
+    $_SESSION['form_tokens'][$token] = ['at' => time(), 'id' => $id];
+}
