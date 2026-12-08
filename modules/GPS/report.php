@@ -121,10 +121,16 @@ $summaryCard = function (array $totals, int $seconds, float $kmTotal, string $to
         $time($seconds) . ' · ' . $km($kmTotal), '');
     echo '</div>';
 
-    // Fuel of the whole period under its own heading
+    // Fuel of the whole period under its own heading: Uber, Apex and between jobs, then the total
     echo '<h3>Fuel</h3><div class="at-gps-card">';
-    $row('at-gps-between-row', 'Total fuel', $km($kmTotal) . ' driven', $rates['rand'] !== null ? $money($kmTotal * $rates['rand']) : '—',
-        $rates['litres'] !== null ? number_format($kmTotal * $rates['litres'], 1) . ' l' : '');
+    $fuelRow = function (string $class, string $name, float $kmValue) use ($row, $km, $money, $rates): void {
+        $row($class, $name, $km($kmValue) . ' driven', $rates['rand'] !== null ? $money($kmValue * $rates['rand']) : '—',
+            $rates['litres'] !== null ? number_format($kmValue * $rates['litres'], 1) . ' l' : '');
+    };
+    $fuelRow('at-gps-uber-row', 'Uber fuel', $totals['uber_to_pickup']['km'] + $totals['uber_trip']['km']);
+    $fuelRow('at-gps-apex-row', 'Apex fuel', $totals['apex_to_pickup']['km'] + $totals['apex_trip']['km']);
+    $fuelRow('at-gps-between-row', 'Between jobs fuel', $totals['between']['km']);
+    $fuelRow('at-gps-total-row', 'Total fuel', $kmTotal);
     echo '</div>';
 
     // Income typed in per trip: income and profit (income less the fuel of those trips) per job type,
