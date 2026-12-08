@@ -1,7 +1,7 @@
 <?php
 // modules/Financials/balance_sheet.php
 $page_title      = 'Balance Sheet';
-$page_subtitle   = 'Monthly Balance Sheet Report';
+$page_subtitle   = 'Last 12 months, monthly summaries and details';
 $show_breadcrumb = true;
 
 require_once __DIR__ . '/../../config.php';
@@ -200,24 +200,161 @@ if ($yearMonths) {
     ];
 }
 
+// === PER-MONTH DATA (used by both the summaries and the details sections) ===
+$monthData = [];
+foreach ($months as $m) {
+
+    $startDate    = new DateTime("{$m['year']}-{$m['month']}-01", $tz);
+    $endDate      = clone $startDate;
+    $endDate->modify('last day of this month');
+
+    $startDateStr = $startDate->format('Y-m-d');
+    $endDateStr   = $endDate->format('Y-m-d');
+
+    $endDateFull  = clone $endDate;
+    $endDateFull->setTime(23, 59, 59);
+
+    $fuelStart    = $startDate->getTimestamp();
+    $fuelEnd      = $endDateFull->getTimestamp();
+    $uberStart    = $fuelStart;
+    $uberEnd      = $fuelEnd;
+
+    $monthLabel   = date('F Y', mktime(0, 0, 0, $m['month'], 1, $m['year']));
+
+    // === BOOKINGS ===
+    $stmt = $pdo->prepare(
+        "SELECT b.id, b.trip_date, b.start_time, b.cost, b.payment_method, b.driver_id, b.booking_fee
+         FROM bookings b
+         WHERE b.trip_date BETWEEN ? AND ?
+         ORDER BY b.trip_date ASC, b.start_time ASC"
+    );
+    $stmt->execute([$startDateStr, $endDateStr]);
+    $bookings = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+    // === UBER INCOME ===
+    $stmt = $pdo->prepare(
+        "SELECT week_start, week_end, total_income, cash_received
+         FROM uber_income
+         WHERE week_start BETWEEN ? AND ?
+         ORDER BY week_start ASC"
+    );
+    $stmt->execute([$uberStart, $uberEnd]);
+    $uberRows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+    // === FUEL LOGS ===
+    $stmt = $pdo->prepare(
+        "SELECT log_timestamp, total_cost, payment_method
+         FROM fuel_logs
+         WHERE log_timestamp BETWEEN ? AND ?
+         ORDER BY log_timestamp ASC"
+    );
+    $stmt->execute([$fuelStart, $fuelEnd]);
+    $fuelRows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+    // === UBER ADDITIONAL COSTS ===
+    $stmt = $pdo->prepare(
+        "SELECT uac.amount, uac.reason, ui.week_start
+         FROM uber_additional_costs uac
+         JOIN uber_income ui ON uac.uber_income_id = ui.id
+         WHERE ui.week_start BETWEEN ? AND ?
+         ORDER BY ui.week_start ASC, uac.id ASC"
+    );
+    $stmt->execute([$uberStart, $uberEnd]);
+    $uberCosts = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+    // === CAR RENTAL (per billing week: override, else historical rate) ===
+    $carRentalWeeks = $carRentalWeeksForMonth($m['year'], $m['month']);
+
+    // With a driver assigned, only the driver booking fee is our income (even an
+    // explicit R0 fee), never the full trip cost — same rule as helper.php.
+    foreach ($bookings as $bk => $b) {
+        $bookings[$bk]['income'] = !empty($b['driver_id'])
+            ? (float) ($b['booking_fee'] ?? 0)
+            : (float) $b['cost'];
+    }
+
+    // === TOTALS ===
+    $totalCredits = 0.0;
+    foreach ($bookings  as $b) { $totalCredits += $b['income'];               }
+    foreach ($uberRows  as $u) { $totalCredits += (float) $u['total_income']; }
+
+    $totalDebits = 0.0;
+    foreach ($fuelRows       as $f)  { $totalDebits += (float) $f['total_cost']; }
+    foreach ($uberCosts      as $uc) { $totalDebits += (float) $uc['amount'];    }
+    foreach ($carRentalWeeks as $cr) { $totalDebits += $cr['amount'];            }
+
+    $netBalance = $totalCredits - $totalDebits;
+
+    // === MONTHLY SUMMARY (grouped totals for this month) ===
+    $mSummaryBookings = [];
+    foreach ($bookings as $b) {
+        $mMethod = strtoupper($b['payment_method'] ?? 'CASH');
+        $mSummaryBookings[$mMethod] = ($mSummaryBookings[$mMethod] ?? 0.0) + $b['income'];
+    }
+    ksort($mSummaryBookings);
+
+    $mSummaryUberEft  = 0.0;
+    $mSummaryUberCash = 0.0;
+    foreach ($uberRows as $u) {
+        $mSummaryUberEft  += max(0.0, (float) $u['total_income'] - (float) $u['cash_received']);
+        $mSummaryUberCash += (float) $u['cash_received'];
+    }
+
+    $mSummaryFuel = 0.0;
+    foreach ($fuelRows as $f) {
+        $mSummaryFuel += (float) $f['total_cost'];
+    }
+
+    $mSummaryUberCosts = [];
+    foreach ($uberCosts as $uc) {
+        $reason = $uc['reason'] ?? 'Other';
+        $mSummaryUberCosts[$reason] = ($mSummaryUberCosts[$reason] ?? 0.0) + (float) $uc['amount'];
+    }
+    ksort($mSummaryUberCosts);
+
+    $mSummaryCarRental = array_sum(array_column($carRentalWeeks, 'amount'));
+
+    $mSummaryTotalIncome   = array_sum($mSummaryBookings) + $mSummaryUberEft + $mSummaryUberCash;
+    $mSummaryTotalExpenses = $mSummaryFuel + array_sum($mSummaryUberCosts) + $mSummaryCarRental;
+
+    $monthData[] = compact(
+        'monthLabel',
+        'netBalance',
+        'bookings',
+        'uberRows',
+        'fuelRows',
+        'uberCosts',
+        'carRentalWeeks',
+        'totalCredits',
+        'totalDebits',
+        'mSummaryBookings',
+        'mSummaryUberEft',
+        'mSummaryUberCash',
+        'mSummaryFuel',
+        'mSummaryUberCosts',
+        'mSummaryCarRental',
+        'mSummaryTotalIncome',
+        'mSummaryTotalExpenses',
+    );
+}
+
 include ROOT_DIR . '/includes/header.php';
 ?>
-
-<?= renderMonthsOverrideToggle($monthsBack, $defaultMonthsBack) ?>
 
 <div class="balance-sheet-page">
 
     <div class="bs-top-bar no-print">
-        <h2>📊 Monthly Balance Sheet</h2>
+        <h2>📊 Balance Sheet</h2>
         <button onclick="window.print()" class="bs-print-btn">🖨️ Print / Save as PDF</button>
     </div>
 
     <?php if ($yearSummary): $ys = $yearSummary; ?>
+    <div class="bs-section-title"><span>Last 12 Months</span></div>
     <div class="bs-month-block bs-year-block">
 
         <div class="bs-month-title">
             <div class="bs-month-name">
-                Last 12 Months <span class="bs-year-range"><?= htmlspecialchars($ys['range']) ?></span>
+                Total <span class="bs-year-range"><?= htmlspecialchars($ys['range']) ?></span>
             </div>
             <div class="bs-net <?= $ys['net'] >= 0 ? 'profit' : 'loss' ?>">
                 Net: R <?= number_format(abs($ys['net']), 2) ?> <?= $ys['net'] >= 0 ? '(Credit)' : '(Debit)' ?>
@@ -317,123 +454,15 @@ include ROOT_DIR . '/includes/header.php';
     </div><!-- .bs-year-block -->
     <?php endif; ?>
 
-    <?php foreach ($months as $idx => $m):
+    <!-- ============ MONTHLY SUMMARIES ============ -->
+    <div class="bs-section-title<?= $yearSummary ? ' bs-page-break' : '' ?>">
+        <span>Monthly Summaries</span>
+        <span class="no-print"><?= renderMonthsOverrideToggle($monthsBack, $defaultMonthsBack) ?></span>
+    </div>
+    <p class="bs-section-note">Last <?= count($monthData) ?> closed <?= count($monthData) === 1 ? 'month' : 'months' ?>, newest first.</p>
 
-        $startDate    = new DateTime("{$m['year']}-{$m['month']}-01", $tz);
-        $endDate      = clone $startDate;
-        $endDate->modify('last day of this month');
-
-        $startDateStr = $startDate->format('Y-m-d');
-        $endDateStr   = $endDate->format('Y-m-d');
-
-        $endDateFull  = clone $endDate;
-        $endDateFull->setTime(23, 59, 59);
-
-        $fuelStart    = $startDate->getTimestamp();
-        $fuelEnd      = $endDateFull->getTimestamp();
-        $uberStart    = $fuelStart;
-        $uberEnd      = $fuelEnd;
-
-        $monthLabel   = date('F Y', mktime(0, 0, 0, $m['month'], 1, $m['year']));
-
-        // === BOOKINGS ===
-        $stmt = $pdo->prepare(
-            "SELECT b.id, b.trip_date, b.start_time, b.cost, b.payment_method, b.driver_id, b.booking_fee
-             FROM bookings b
-             WHERE b.trip_date BETWEEN ? AND ?
-             ORDER BY b.trip_date ASC, b.start_time ASC"
-        );
-        $stmt->execute([$startDateStr, $endDateStr]);
-        $bookings = $stmt->fetchAll(PDO::FETCH_ASSOC);
-
-        // === UBER INCOME ===
-        $stmt = $pdo->prepare(
-            "SELECT week_start, week_end, total_income, cash_received
-             FROM uber_income
-             WHERE week_start BETWEEN ? AND ?
-             ORDER BY week_start ASC"
-        );
-        $stmt->execute([$uberStart, $uberEnd]);
-        $uberRows = $stmt->fetchAll(PDO::FETCH_ASSOC);
-
-        // === FUEL LOGS ===
-        $stmt = $pdo->prepare(
-            "SELECT log_timestamp, total_cost, payment_method
-             FROM fuel_logs
-             WHERE log_timestamp BETWEEN ? AND ?
-             ORDER BY log_timestamp ASC"
-        );
-        $stmt->execute([$fuelStart, $fuelEnd]);
-        $fuelRows = $stmt->fetchAll(PDO::FETCH_ASSOC);
-
-        // === UBER ADDITIONAL COSTS ===
-        $stmt = $pdo->prepare(
-            "SELECT uac.amount, uac.reason, ui.week_start
-             FROM uber_additional_costs uac
-             JOIN uber_income ui ON uac.uber_income_id = ui.id
-             WHERE ui.week_start BETWEEN ? AND ?
-             ORDER BY ui.week_start ASC, uac.id ASC"
-        );
-        $stmt->execute([$uberStart, $uberEnd]);
-        $uberCosts = $stmt->fetchAll(PDO::FETCH_ASSOC);
-
-        // === CAR RENTAL (per billing week: override, else historical rate) ===
-        $carRentalWeeks = $carRentalWeeksForMonth($m['year'], $m['month']);
-
-        // With a driver assigned, only the driver booking fee is our income (even an
-        // explicit R0 fee), never the full trip cost — same rule as helper.php.
-        foreach ($bookings as $bk => $b) {
-            $bookings[$bk]['income'] = !empty($b['driver_id'])
-                ? (float) ($b['booking_fee'] ?? 0)
-                : (float) $b['cost'];
-        }
-
-        // === TOTALS ===
-        $totalCredits = 0.0;
-        foreach ($bookings  as $b) { $totalCredits += $b['income'];               }
-        foreach ($uberRows  as $u) { $totalCredits += (float) $u['total_income']; }
-
-        $totalDebits = 0.0;
-        foreach ($fuelRows       as $f)  { $totalDebits += (float) $f['total_cost']; }
-        foreach ($uberCosts      as $uc) { $totalDebits += (float) $uc['amount'];    }
-        foreach ($carRentalWeeks as $cr) { $totalDebits += $cr['amount'];            }
-
-        $netBalance = $totalCredits - $totalDebits;
-
-        // === MONTHLY SUMMARY (grouped totals for this month) ===
-        $mSummaryBookings = [];
-        foreach ($bookings as $b) {
-            $mMethod = strtoupper($b['payment_method'] ?? 'CASH');
-            $mSummaryBookings[$mMethod] = ($mSummaryBookings[$mMethod] ?? 0.0) + $b['income'];
-        }
-        ksort($mSummaryBookings);
-
-        $mSummaryUberEft  = 0.0;
-        $mSummaryUberCash = 0.0;
-        foreach ($uberRows as $u) {
-            $mSummaryUberEft  += max(0.0, (float) $u['total_income'] - (float) $u['cash_received']);
-            $mSummaryUberCash += (float) $u['cash_received'];
-        }
-
-        $mSummaryFuel = 0.0;
-        foreach ($fuelRows as $f) {
-            $mSummaryFuel += (float) $f['total_cost'];
-        }
-
-        $mSummaryUberCosts = [];
-        foreach ($uberCosts as $uc) {
-            $reason = $uc['reason'] ?? 'Other';
-            $mSummaryUberCosts[$reason] = ($mSummaryUberCosts[$reason] ?? 0.0) + (float) $uc['amount'];
-        }
-        ksort($mSummaryUberCosts);
-
-        $mSummaryCarRental = array_sum(array_column($carRentalWeeks, 'amount'));
-
-        $mSummaryTotalIncome   = array_sum($mSummaryBookings) + $mSummaryUberEft + $mSummaryUberCash;
-        $mSummaryTotalExpenses = $mSummaryFuel + array_sum($mSummaryUberCosts) + $mSummaryCarRental;
-    ?>
-
-    <div class="bs-month-block<?= ($idx > 0 || $yearSummary) ? ' bs-page-break' : '' ?>">
+    <?php foreach ($monthData as $md): extract($md); ?>
+    <div class="bs-month-block">
 
         <!-- Month Title Bar -->
         <div class="bs-month-title">
@@ -442,6 +471,7 @@ include ROOT_DIR . '/includes/header.php';
                 Net: R <?= number_format(abs($netBalance), 2) ?> <?= $netBalance >= 0 ? '(Credit)' : '(Debit)' ?>
             </div>
         </div>
+
 
         <!-- ============ MONTHLY SUMMARY ============ -->
         <div class="bs-summary-tables">
@@ -527,6 +557,24 @@ include ROOT_DIR . '/includes/header.php';
             </table>
 
         </div><!-- .bs-summary-tables -->
+
+    </div><!-- .bs-month-block -->
+    <?php endforeach; ?>
+
+    <!-- ============ MONTHLY DETAILS ============ -->
+    <div class="bs-section-title bs-page-break"><span>Monthly Details</span></div>
+    <p class="bs-section-note">Every transaction for the same months.</p>
+
+    <?php foreach ($monthData as $idx => $md): extract($md); ?>
+    <div class="bs-month-block<?= $idx > 0 ? ' bs-page-break' : '' ?>">
+
+        <!-- Month Title Bar -->
+        <div class="bs-month-title">
+            <div class="bs-month-name"><?= htmlspecialchars($monthLabel) ?></div>
+            <div class="bs-net <?= $netBalance >= 0 ? 'profit' : 'loss' ?>">
+                Net: R <?= number_format(abs($netBalance), 2) ?> <?= $netBalance >= 0 ? '(Credit)' : '(Debit)' ?>
+            </div>
+        </div>
 
         <!-- ============ CREDITS TABLE ============ -->
         <table class="bs-table">
@@ -670,7 +718,6 @@ include ROOT_DIR . '/includes/header.php';
         </div>
 
     </div><!-- .bs-month-block -->
-
     <?php endforeach; ?>
 
 </div><!-- .balance-sheet-page -->
