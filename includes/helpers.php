@@ -155,7 +155,8 @@ function buildWhatsAppUrl(string $phone, string $message): string
  * destination side when it is swapped. A GPS pin is only used when the pickup
  * is not a custom ("other") address. Anything without a pin falls back to an
  * address search.
- * Used by: modules/Bookings/view.php, modules/WhatsApp/helpers.php (buildBookingMessageVars)
+ * Used by: modules/Bookings/view.php, modules/Bookings/api/index.php, modules/Prebookings/index.php,
+ *          modules/Prebookings/api/index.php, modules/WhatsApp/helpers.php (buildBookingMessageVars)
  *
  * @param array $booking  Must contain: pickup_location, destination (already
  *                        swapped for display), was_swapped, and optionally
@@ -189,7 +190,8 @@ function buildWazeUrls(array $booking): array
 /**
  * Build the Flightradar24 tracking URL for a flight number
  * (spaces removed, lowercased — e.g. "BA 6201" becomes .../ba6201).
- * Used by: modules/Bookings/view.php, modules/WhatsApp/helpers.php (buildBookingMessageVars)
+ * Used by: modules/Bookings/view.php, modules/Bookings/api/index.php, modules/Prebookings/index.php,
+ *          modules/Prebookings/api/index.php, modules/WhatsApp/helpers.php (buildBookingMessageVars)
  */
 function buildFlightradarUrl(string $flightNumber): string
 {

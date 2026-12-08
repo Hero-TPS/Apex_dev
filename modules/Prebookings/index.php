@@ -54,6 +54,10 @@ $prebookings = $stmt->fetchAll(PDO::FETCH_ASSOC);
                     ? ($p['original_pickup'] ?? '')
                     : ($p['original_destination'] ?? '');
 
+                // Flight number only when a real one is set (blank or "TBC" shows nothing)
+                $flight = trim((string) ($p['flight_number'] ?? ''));
+                if (strcasecmp($flight, 'TBC') === 0) $flight = '';
+
                 $waPhone = formatPhoneNumberForWhatsApp($p['client_phone'] ?? '');
                 $waMsg   = createPrebookingWhatsAppMessage($pdo, [
                     'client_name'          => $p['client_name'],
@@ -74,7 +78,12 @@ $prebookings = $stmt->fetchAll(PDO::FETCH_ASSOC);
                 <td data-label="Client"><?= e($p['client_name']) ?></td>
                 <td data-label="Date"><?= e($dateObj->format('d/m/y')) ?></td>
                 <td data-label="Time"><?= $p['start_time'] ? e(substr($p['start_time'], 0, 5)) : '<em>TBC</em>' ?></td>
-                <td data-label="Pickup"><?= $effPickup !== '' ? e($effPickup) : '<em>TBC</em>' ?></td>
+                <td data-label="Pickup"><?= $effPickup !== '' ? e($effPickup) : '<em>TBC</em>' ?>
+                    <?php if ($flight !== ''): ?>
+                        <div class="at-flight-line">✈️ <?= e($flight) ?>
+                            <a href="<?= e(buildFlightradarUrl($flight)) ?>" target="_blank" rel="noopener" class="map-link">Track Flight</a></div>
+                    <?php endif; ?>
+                </td>
                 <td data-label="Destination"><?= $effDest !== '' ? e($effDest) : '<em>TBC</em>' ?></td>
                 <td data-label="Cost"><?= $p['cost'] ? 'R' . e(number_format((float)$p['cost'], 2)) : '<em>TBC</em>' ?></td>
                 <td data-label="Notes"><?= $p['description'] ? e($p['description']) : '' ?></td>

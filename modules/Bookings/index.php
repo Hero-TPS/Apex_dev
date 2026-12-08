@@ -715,7 +715,7 @@ include ROOT_DIR . '/includes/header.php';
                             '<td data-label="Date">' + escapeHtml(p.trip_date) + '</td>' +
                             '<td data-label="Time">' + (p.start_time ? escapeHtml(p.start_time) : '<em>TBC</em>') + '</td>' +
                             '<td data-label="Client">' + escapeHtml(p.client_name) + '</td>' +
-                            '<td data-label="Pickup">' + (p.pickup_location ? escapeHtml(p.pickup_location) : '<em>TBC</em>') + '</td>' +
+                            '<td data-label="Pickup">' + (p.pickup_location ? escapeHtml(p.pickup_location) : '<em>TBC</em>') + renderFlight(p) + '</td>' +
                             '<td data-label="Destination">' + (p.destination ? escapeHtml(p.destination) : '<em>TBC</em>') + '</td>' +
                             '<td data-label="Cost">' + (p.cost ? escapeHtml(p.cost) : '<em>TBC</em>') + '</td>' +
                             '<td data-label="Distance"><span style="color:#aaa;">—</span></td>' +

@@ -103,6 +103,10 @@ function handleList()
                 ? ($row['original_pickup'] ?? '')
                 : ($row['original_destination'] ?? '');
 
+            // Flight number only when a real one is set (blank or "TBC" shows nothing)
+            $flight = trim((string) ($row['flight_number'] ?? ''));
+            if (strcasecmp($flight, 'TBC') === 0) $flight = '';
+
             $prebookings[] = [
                 'id'            => (int) $row['id'],
                 'contact_id'    => (int) $row['contact_id'],
@@ -115,6 +119,8 @@ function handleList()
                 'destination'   => $effDest,
                 'cost'          => $row['cost'] ? 'R' . number_format((float) $row['cost'], 2) : '',
                 'description'   => $row['description'] ?? '',
+                'flight_number'   => $flight,
+                'flightradar_url' => $flight !== '' ? buildFlightradarUrl($flight) : '',
                 'driver_name'   => $row['driver_name'] ?? '',
                 'is_past'       => $isPast,
                 'whatsapp_url'  => buildWhatsAppUrl($row['client_phone'] ?? '', createPrebookingWhatsAppMessage($pdo, [
