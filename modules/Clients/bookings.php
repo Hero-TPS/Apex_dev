@@ -190,12 +190,14 @@ try {
             </tr>
         </thead>
         <tbody>
+            <?php $waPassengerTemplates = getWhatsAppPassengerTemplates($pdo); // loaded once for every row ?>
             <?php foreach ($bookings as $booking): ?>
                 <?php
                 $pickup = $booking['was_swapped'] ? $booking['original_destination'] : $booking['original_pickup'];
                 $destination = $booking['was_swapped'] ? $booking['original_pickup'] : $booking['original_destination'];
 
-                // Same WhatsApp menu as the booking page: confirmation, bank details, pickup message, ...
+                // Same WhatsApp menu as the booking page: confirmation, bank details, pickup message, ...,
+                // the "To passenger" messages and, for a trip tomorrow, the tomorrow reminders
                 $waBooking = $booking + [
                     'client_name'     => $client['name'] ?? '',
                     'client_phone'    => $client['phone'] ?? '',
@@ -219,7 +221,7 @@ try {
                             <a href="<?= BASE_URL ?>/modules/Bookings/view.php?id=<?= $booking['id'] ?>" class="action-btn view-details-btn">View</a>
                             <a href="<?= BASE_URL ?>/modules/Bookings/edit.php?id=<?= $booking['id'] ?>" class="action-btn edit-btn">Edit</a>
                             <?php if ($clientWhatsAppPhone): ?>
-                            <?= renderWhatsAppMenu($clientWhatsAppPhone, getWhatsAppBookingMessages($pdo, $waBooking), (int) $booking['id'], (int) $client_id, 'action-btn whatsapp-btn', 'WhatsApp ▾') ?>
+                            <?= renderWhatsAppMenu($clientWhatsAppPhone, addWhatsAppTomorrowReminders($pdo, $waBooking, array_merge(getWhatsAppBookingMessages($pdo, $waBooking), getWhatsAppPassengerMessages($pdo, $waBooking, $waPassengerTemplates))), (int) $booking['id'], (int) $client_id, 'action-btn whatsapp-btn', 'WhatsApp ▾') ?>
                             <?php endif; ?>
                         </div>
                     </td>

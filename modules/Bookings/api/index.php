@@ -214,6 +214,8 @@ function handleGetBookings()
             if ($passengerName !== '' && trim((string) ($row['passenger_phone'] ?? '')) !== '') {
                 $waMessages = array_merge($waMessages, getWhatsAppPassengerMessages($pdo, $bookingForWa, $waPassengerTemplates));
             }
+            // A trip tomorrow: "Tomorrow reminder" to the client (top) and to the passenger
+            $waMessages = addWhatsAppTomorrowReminders($pdo, $bookingForWa, $waMessages);
 
             $response['bookings'][] = [
                 'id' => (int) $row['id'],

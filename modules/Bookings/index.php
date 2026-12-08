@@ -150,8 +150,11 @@ include ROOT_DIR . '/includes/header.php';
                 } else if (!m.blank) {
                     return ''; // e.g. bank details not filled in yet: nothing to send
                 }
-                return '<a class="at-wa-menu-item" target="_blank" rel="noopener" href="' + url + '"' +
-                    ' data-wa-key="' + escapeHtmlAttr(m.key) + '" data-wa-msg="' + escapeHtmlAttr(m.text || '') + '"' + ids + '>' + escapeHtml(m.label) + '</a>';
+                // A tomorrow reminder to the client marks the booking confirmed when sent
+                var confirm = m.confirm ? ' data-wa-confirm="1"' : '';
+                var note = m.note ? '<small class="at-wa-menu-note">' + escapeHtml(m.note) + '</small>' : '';
+                return '<a class="at-wa-menu-item' + (m.confirm ? ' at-wa-menu-item--reminder' : '') + '" target="_blank" rel="noopener" href="' + url + '"' +
+                    ' data-wa-key="' + escapeHtmlAttr(m.key) + '" data-wa-msg="' + escapeHtmlAttr(m.text || '') + '"' + confirm + ids + '>' + escapeHtml(m.label) + note + '</a>';
             }
 
             var items = '';

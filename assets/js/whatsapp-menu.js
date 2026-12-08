@@ -48,6 +48,39 @@
         });
     }
 
+    // A tomorrow reminder to the client (data-wa-confirm): marks the booking confirmed, like
+    // "Confirm & Send" on the dashboard. That API also records the message in whatsapp_log.
+    function markConfirmed(item) {
+        var body = new URLSearchParams();
+        body.append('action', 'mark_confirmed');
+        body.append('id', item.getAttribute('data-booking-id') || '');
+        body.append('message_content', item.getAttribute('data-wa-msg') || '');
+
+        fetch((window.APP_BASE_URL || '') + '/modules/Bookings/api/index.php', {
+            method: 'POST',
+            body: body,
+            credentials: 'same-origin'
+        }).then(function (res) {
+            return res.json();
+        }).then(function (data) {
+            if (!data || !data.success) {
+                return;
+            }
+            var note = item.querySelector('.at-wa-menu-note');
+            if (!note) {
+                note = document.createElement('small');
+                note.className = 'at-wa-menu-note';
+                item.appendChild(note);
+            }
+            var now = new Date();
+            note.textContent = '✅ sent today ' + ('0' + now.getHours()).slice(-2) + ':' + ('0' + now.getMinutes()).slice(-2);
+        }).catch(function (err) {
+            if (window.logJsError) {
+                window.logJsError('warning', 'Tomorrow reminder: mark confirmed failed', { error: String(err) });
+            }
+        });
+    }
+
     document.addEventListener('click', function (e) {
         var toggle = e.target.closest('.at-wa-menu-toggle');
         if (toggle) {
@@ -62,7 +95,11 @@
 
         var item = e.target.closest('.at-wa-menu-item');
         if (item) {
-            logSend(item);
+            if (item.getAttribute('data-wa-confirm') === '1' && item.getAttribute('data-booking-id')) {
+                markConfirmed(item);
+            } else {
+                logSend(item);
+            }
         }
         closeAll(null);
     });

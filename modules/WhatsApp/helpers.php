@@ -15,7 +15,7 @@
  */
 const WHATSAPP_PLACEMENTS = [
     'booking_menu' => 'Booking / client WhatsApp menu',
-    'evening'      => "Tomorrow's Confirmations (dashboard)",
+    'evening'      => "Tomorrow reminder (dashboard and the WhatsApp menu of tomorrow's bookings)",
     'prebooking'   => 'Prebooking reminder',
     'driver'       => 'Message to driver',
     'booking_group' => 'Combined bookings message (client bookings page)',
@@ -558,6 +558,103 @@ function getWhatsAppPassengerMessages(PDO $pdo, array $booking, ?array $template
         'section' => 'To passenger',
         'blank'   => true,
     ];
+    return $messages;
+}
+
+/** Menu label of the tomorrow reminder, to the client and to the passenger. */
+const WHATSAPP_TOMORROW_REMINDER_LABEL = '⏰ Tomorrow reminder';
+
+/**
+ * True when the booking's trip is tomorrow (TIME_ZONE) and it is not done yet.
+ * Used by: addWhatsAppTomorrowReminders()
+ */
+function isWhatsAppTomorrowBooking(array $booking): bool
+{
+    if (($booking['status'] ?? '') === 'completed' || empty($booking['trip_date'])) {
+        return false;
+    }
+    $tomorrow = (new DateTime('tomorrow', new DateTimeZone(TIME_ZONE)))->format('Y-m-d');
+    return substr((string) $booking['trip_date'], 0, 10) === $tomorrow;
+}
+
+/**
+ * The active passenger reminder template (placement 'evening', recipient 'passenger'), loaded once
+ * per request. Null before migration 20261208_1700 has run, or when it is switched off.
+ * Used by: addWhatsAppTomorrowReminders()
+ */
+function getWhatsAppPassengerReminderTemplate(PDO $pdo): ?array
+{
+    static $loaded = false;
+    static $template = null;
+    if (!$loaded) {
+        $loaded = true;
+        try {
+            $stmt = $pdo->query("SELECT * FROM whatsapp_templates WHERE template_key = 'passenger_reminder' AND active = 1");
+            $template = $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
+        } catch (PDOException $e) {
+            $template = null;
+        }
+    }
+    return $template;
+}
+
+/**
+ * Adds the "Tomorrow reminder" items to a booking's WhatsApp menu when its trip is tomorrow:
+ * - to the client at the top: the evening confirmation (same text as the dashboard's Tomorrow's
+ *   Confirmations, in the booking's language). Sending it marks the booking confirmed
+ *   (assets/js/whatsapp-menu.js, 'confirm'), and it shows when it was last sent today.
+ * - to the passenger first in the "To passenger" section: the passenger_reminder template
+ *   (English). Only when $messages already has that section, i.e. a separate passenger with a number.
+ * Other days return $messages unchanged.
+ * Used by: modules/Bookings/view.php, modules/Bookings/api/index.php (bookings list), modules/Clients/bookings.php
+ *
+ * @param array $booking   Booking row (b.*) with client_name, pickup_location / destination resolved
+ *                         for was_swapped and, if allocated, driver_name / driver_phone
+ * @param array $messages  The menu messages: getWhatsAppBookingMessages() then getWhatsAppPassengerMessages()
+ */
+function addWhatsAppTomorrowReminders(PDO $pdo, array $booking, array $messages): array
+{
+    if (!isWhatsAppTomorrowBooking($booking)) {
+        return $messages;
+    }
+
+    $clientText = createEveningConfirmationMessage($pdo, $booking);
+    if (trim($clientText) !== '') {
+        $note = '';
+        $confirmedAt = (string) ($booking['last_confirmed_at'] ?? '');
+        $today = (new DateTime('now', new DateTimeZone(TIME_ZONE)))->format('Y-m-d');
+        if ($confirmedAt !== '' && substr($confirmedAt, 0, 10) === $today) {
+            $note = '✅ sent today ' . substr($confirmedAt, 11, 5);
+        }
+        array_unshift($messages, [
+            'key'     => 'evening_confirmation',
+            'label'   => WHATSAPP_TOMORROW_REMINDER_LABEL,
+            'text'    => $clientText,
+            'confirm' => true,
+            'note'    => $note,
+        ]);
+    }
+
+    $template = getWhatsAppPassengerReminderTemplate($pdo);
+    if ($template !== null) {
+        foreach ($messages as $i => $m) {
+            if (($m['section'] ?? '') === 'To passenger') {
+                $vars = buildBookingMessageVars($pdo, array_merge($booking, ['language' => 'en']));
+                $text = renderWhatsAppTemplate(getWhatsAppTemplateBody($template, 'en'), $vars);
+                if (trim($text) !== '') {
+                    array_splice($messages, $i, 0, [[
+                        'key'     => 'passenger_reminder',
+                        'label'   => WHATSAPP_TOMORROW_REMINDER_LABEL,
+                        'text'    => $text,
+                        'phone'   => $m['phone'],
+                        'section' => 'To passenger',
+                    ]]);
+                }
+                break;
+            }
+        }
+    }
+
     return $messages;
 }
 
@@ -1569,7 +1666,8 @@ function createDriverBookingMessage(PDO $pdo, array $bookingDetails): string
  *
  * @param string $waPhone     Digits-only number from formatPhoneNumberForWhatsApp() (the client's)
  * @param array  $messages    Each: key, label, text. Optional: phone (digits-only, overrides $waPhone), section (heading),
- *                            blank (true = open the chat with no text, so empty text is not skipped)
+ *                            blank (true = open the chat with no text, so empty text is not skipped),
+ *                            confirm (true = sending marks the booking confirmed), note (small line under the label)
  * @param string $buttonClass CSS classes for the button (page-level or table-level style)
  * @param string $buttonLabel Text on the button
  */
@@ -1601,10 +1699,13 @@ function renderWhatsAppMenu(string $waPhone, array $messages, ?int $bookingId, ?
         if ($phone === '' || trim($m['text']) === '') {
             return ''; // no number to send to, or e.g. bank details not filled in yet — nothing to send
         }
-        return '<a class="at-wa-menu-item" target="_blank" rel="noopener"'
+        // A tomorrow reminder to the client marks the booking confirmed when sent (whatsapp-menu.js)
+        $confirm = !empty($m['confirm']) ? ' data-wa-confirm="1"' : '';
+        $note = !empty($m['note']) ? '<small class="at-wa-menu-note">' . e($m['note']) . '</small>' : '';
+        return '<a class="at-wa-menu-item' . ($confirm !== '' ? ' at-wa-menu-item--reminder' : '') . '" target="_blank" rel="noopener"'
             . ' href="https://wa.me/' . e($phone) . '?text=' . e(urlencode($m['text'])) . '"'
-            . ' data-wa-key="' . e($m['key']) . '" data-wa-msg="' . e($m['text']) . '"' . $ids . '>'
-            . e($m['label']) . '</a>';
+            . ' data-wa-key="' . e($m['key']) . '" data-wa-msg="' . e($m['text']) . '"' . $confirm . $ids . '>'
+            . e($m['label']) . $note . '</a>';
     };
 
     $clientMessages = [];
