@@ -227,10 +227,24 @@ label {
   }
 }
 
-/* Computer with a mouse: hover Home to open, hover a section to fly its pages out sideways. */
+/* Computer with a mouse: hover Home to open, hover a section to fly its pages out sideways.
+   The section button (e.g. Services ▾) also opens on hover. */
 @media (hover: hover) and (pointer: fine) {
-  .bc-home:hover > .bc-menu {
+  .bc-drop:hover > .bc-menu {
     display: block;
+  }
+  /* Invisible bridge under the section button over the gap to its list, so the list stays open on the way down.
+     (On the button, not the list: the list scrolls, which would clip it.) */
+  .bc-drop:not(.bc-home) > .bc-toggle {
+    position: relative;
+  }
+  .bc-drop:not(.bc-home) > .bc-toggle::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 100%;
+    height: 14px;
   }
   .bc-home .bc-menu {
     overflow: visible;

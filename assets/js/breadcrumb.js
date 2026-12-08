@@ -1,6 +1,6 @@
 // assets/js/breadcrumb.js
 // Breadcrumb dropdowns. Markup comes from buildBreadcrumb() / navRenderHomeMenu() in includes/.
-// - Section ▾: opens in place on click or tap.
+// - Section ▾: opens in place on click or tap; on a computer it also opens on hover (CSS).
 // - Home: on a computer, hovering opens the full menu and hovering a section flies its pages out
 //   (CSS), while clicking Home or a section follows the link. On a touch screen, tapping Home opens
 //   the menu and tapping a section opens its pages underneath.
@@ -143,11 +143,19 @@
         }
     });
 
-    // Computer: place the Home menu each time the mouse comes onto Home (CSS shows it on hover).
-    document.querySelectorAll('.bc-home').forEach(function (drop) {
+    // Computer: size each list as the mouse comes onto its button (CSS shows it on hover).
+    document.querySelectorAll('.bc-drop').forEach(function (drop) {
         drop.addEventListener('mouseenter', function () {
-            if (hoverDevice.matches) {
+            if (!hoverDevice.matches) {
+                return;
+            }
+            if (drop.classList.contains('bc-home')) {
                 placeHomeMenu(drop);
+            } else {
+                var menu = drop.querySelector('.bc-menu');
+                if (menu) {
+                    fitMenu(drop, menu);
+                }
             }
         });
     });
