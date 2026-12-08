@@ -128,7 +128,19 @@ $summaryCard = function (array $totals, int $seconds, float $kmTotal, string $to
     echo '</div>';
 
     // Income typed in per trip: income and profit (income less the fuel of those trips) per job type,
-    // then total income and total profit (income less all fuel of the period, between jobs included)
+    // then total income and total profit (income less all fuel of the period, between jobs included).
+    // Each profit shows its margin: profit as a percentage of income, negative for a loss.
+    $profitText = function (float $incomeValue, float $kmValue) use ($rates, $money): string {
+        if ($rates['rand'] === null) {
+            return '—';
+        }
+        $profit = $incomeValue - $kmValue * $rates['rand'];
+        $text = ($profit < 0 ? 'loss ' . $money(-$profit) : 'profit ' . $money($profit));
+        if ($incomeValue > 0) {
+            $text .= ' · ' . round($profit / $incomeValue * 100) . '%';
+        }
+        return $text;
+    };
     echo '<h3>Income and profit</h3><div class="at-gps-card">';
     $incomeTotal = 0.0;
     $pricedTrips = 0;
@@ -138,12 +150,11 @@ $summaryCard = function (array $totals, int $seconds, float $kmTotal, string $to
         $incomeTotal += $i['income'];
         $pricedTrips += $i['priced'];
         $allTrips += $i['jobs'];
-        $profit = $rates['rand'] !== null ? $money($i['income'] - $i['km'] * $rates['rand']) : '—';
         $row($cat === 'uber' ? 'at-gps-uber-row' : 'at-gps-apex-row', $name, $i['priced'] . ' of ' . $i['jobs'] . ' trips have income',
-            $money($i['income']), 'profit ' . $profit);
+            $money($i['income']), $profitText($i['income'], $i['km']));
     }
     $row('at-gps-total-row', 'Total', $pricedTrips . ' of ' . $allTrips . ' trips have income',
-        $money($incomeTotal), $rates['rand'] !== null ? 'profit ' . $money($incomeTotal - $kmTotal * $rates['rand']) : '');
+        $money($incomeTotal), $rates['rand'] !== null ? $profitText($incomeTotal, $kmTotal) : '');
     echo '</div>';
 };
 
@@ -404,7 +415,8 @@ include ROOT_DIR . '/includes/header.php';
                 <li>Moving is the time between points that are at most <?= GPS_REPORT_MAX_GAP_SECONDS ?> s apart at
                     <?= GPS_REPORT_MIN_MOVING_KMH ?> km/h or more. Time minus moving is time standing still.</li>
                 <li>Income is typed in per trip (going to the pickup and the pickup trip together). A trip's profit is its income less the fuel of those two
-                    stretches. Between-jobs fuel is not part of a trip's profit. The total profit of a day or week is all income less all fuel.</li>
+                    stretches. Between-jobs fuel is not part of a trip's profit. The total profit of a day or week is all income less all fuel.
+                    The percentage next to a profit is that profit as a share of the income (negative when fuel cost more than the income).</li>
                 <li>Fuel is the distance times your average use of the fuel logs of the last <?= GPS_REPORT_FUEL_WEEKS ?> weeks<?php
                     if ($rates['rand'] !== null): ?> (R<?= number_format($rates['rand'], 2) ?> and <?= number_format($rates['litres'] * 100, 1) ?> l per 100 km)<?php endif; ?>.
                     It is an estimate, not a reading.</li>
