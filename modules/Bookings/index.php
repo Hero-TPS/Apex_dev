@@ -201,6 +201,11 @@ include ROOT_DIR . '/includes/header.php';
                 url: '<?= BASE_URL ?>/modules/Bookings/api/index.php',
                 data: listParams(),
                 dataType: 'json',
+                // Tentative bookings are added under the bookings once these have loaded (asking for both at
+                // once let whichever answered last wipe the other, so prebookings often went missing)
+                complete: function () {
+                    loadPrebookings();
+                },
                 success: function (response) {
                     tableBody.empty();
                     overlapsById = {};
@@ -436,7 +441,6 @@ include ROOT_DIR . '/includes/header.php';
             var query = isDay ? (currentDay === localToday() ? '' : '?date=' + currentDay) : '?view=list';
             history.replaceState(null, '', window.location.pathname + query);
             loadBookings();
-            loadPrebookings();
         }
 
         showView();
