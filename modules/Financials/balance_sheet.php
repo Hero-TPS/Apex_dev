@@ -59,7 +59,41 @@ for ($i = 1; count($months) < $monthsBack && $i <= $monthsBack + 2; $i++) {
     }
 }
 
-$carRentalWeekly = (float) getSystemVariable($pdo, 'car_rental_price');
+// Car rental per billing week (Mon–Sun weeks that start in the month): the
+// weekly override set in Uber if there is one, otherwise the rate in effect
+// that week from the rate history — same rule as getMonthlyMetrics().
+$carRentalWeeksForMonth = function (int $year, int $month) use ($pdo, $tz): array {
+    $monday = new DateTime("$year-$month-01", $tz);
+    if ($monday->format('N') !== '1') {
+        $monday->modify('next monday');
+    }
+    $lastDay = new DateTime("$year-$month-01", $tz);
+    $lastDay->modify('last day of this month');
+
+    $overrideStmt = $pdo->prepare("SELECT rental_override FROM uber_income WHERE week_start = ?");
+    $weeks   = [];
+    $weekNum = 1;
+    while ($monday <= $lastDay) {
+        $sunday = clone $monday;
+        $sunday->modify('+6 days');
+
+        $overrideStmt->execute([$monday->getTimestamp()]);
+        $override = $overrideStmt->fetchColumn();
+
+        $weeks[] = [
+            'date'   => $monday->format('d M Y'),
+            'label'  => 'Car Rental – Week ' . $weekNum,
+            'amount' => resolveCarRentalForWeek(
+                $pdo,
+                ($override === false) ? null : $override,
+                $sunday->format('Y-m-d')
+            ),
+        ];
+        $monday->modify('+1 week');
+        $weekNum++;
+    }
+    return $weeks;
+};
 
 // === LAST 12 MONTHS SUMMARY ===
 // The 12 most recent closed months, independent of the months-back setting.
@@ -142,11 +176,12 @@ if ($yearMonths) {
         $ySummaryUberCosts[$row['cost_reason']] = (float) $row['total'];
     }
 
-    $yRentalWeeks = 0;
+    $ySummaryCarRental = 0.0;
     foreach ($yearMonths as $ym) {
-        $yRentalWeeks += getWeeksInMonth($ym['year'], $ym['month']);
+        foreach ($carRentalWeeksForMonth($ym['year'], $ym['month']) as $cr) {
+            $ySummaryCarRental += $cr['amount'];
+        }
     }
-    $ySummaryCarRental = $yRentalWeeks * $carRentalWeekly;
 
     $ySummaryTotalIncome   = array_sum($ySummaryBookings) + $ySummaryUberEft + $ySummaryUberCash;
     $ySummaryTotalExpenses = $ySummaryFuel + array_sum($ySummaryUberCosts) + $ySummaryCarRental;
@@ -342,27 +377,8 @@ include ROOT_DIR . '/includes/header.php';
         $stmt->execute([$uberStart, $uberEnd]);
         $uberCosts = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-        // === CAR RENTAL (weekly rate per billing week) ===
-        $carRentalWeeks = [];
-
-        $firstDay = new DateTime("{$m['year']}-{$m['month']}-01", $tz);
-        if ($firstDay->format('N') !== '1') {
-            $firstDay->modify('next monday');
-        }
-        $lastDay = new DateTime("{$m['year']}-{$m['month']}-01", $tz);
-        $lastDay->modify('last day of this month');
-
-        $current = clone $firstDay;
-        $weekNum = 1;
-        while ($current <= $lastDay) {
-            $carRentalWeeks[] = [
-                'date'   => $current->format('d M Y'),
-                'label'  => 'Car Rental – Week ' . $weekNum,
-                'amount' => $carRentalWeekly,
-            ];
-            $current->modify('+1 week');
-            $weekNum++;
-        }
+        // === CAR RENTAL (per billing week: override, else historical rate) ===
+        $carRentalWeeks = $carRentalWeeksForMonth($m['year'], $m['month']);
 
         // With a driver assigned, only the driver booking fee is our income (even an
         // explicit R0 fee), never the full trip cost — same rule as helper.php.
@@ -411,7 +427,7 @@ include ROOT_DIR . '/includes/header.php';
         }
         ksort($mSummaryUberCosts);
 
-        $mSummaryCarRental = count($carRentalWeeks) * $carRentalWeekly;
+        $mSummaryCarRental = array_sum(array_column($carRentalWeeks, 'amount'));
 
         $mSummaryTotalIncome   = array_sum($mSummaryBookings) + $mSummaryUberEft + $mSummaryUberCash;
         $mSummaryTotalExpenses = $mSummaryFuel + array_sum($mSummaryUberCosts) + $mSummaryCarRental;
