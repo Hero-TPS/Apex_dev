@@ -95,6 +95,14 @@ include ROOT_DIR . '/includes/header.php';
         </div>
     </div>
 
+    <!-- Costing -->
+    <div class="menu-section">
+        <h3 class="menu-toggle" data-target="costing-section">🧮 Costing</h3>
+        <div id="costing-section" class="menu-content">
+            <a href="<?= BASE_URL ?>/modules/Costing/" class="dashboard-button db-reports">Rate Check</a>
+        </div>
+    </div>
+
     <!-- Location Services -->
     <div class="menu-section">
         <h3 class="menu-toggle" data-target="location-section">📍 Location Services</h3>

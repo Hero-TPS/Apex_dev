@@ -1,0 +1,103 @@
+/* assets/css/modules/costing.css */
+/* Costing module (modules/Costing/). Loaded via @import from the base styles.css. Compact rows for phone use,
+   in the same look as the GPS Report. Colours: Apex blue, Uber red. */
+
+.at-cost-sub {
+    color: #777;
+    font-size: 13px;
+    margin: 0 0 8px;
+}
+
+.at-cost-weeks {
+    display: flex;
+    gap: 8px;
+    margin: 0 0 6px;
+}
+
+.at-cost-week-btn {
+    padding: 8px 12px;
+    border-radius: 6px;
+    background: #eef1f4;
+    color: #333;
+    text-decoration: none;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.at-cost-week-btn.active {
+    background: #1f4e9c;
+    color: #fff;
+}
+
+.at-cost h3 {
+    margin: 16px 0 6px;
+    font-size: 15px;
+}
+
+.at-cost-card {
+    background: #fff;
+    border-radius: 8px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+    overflow: hidden;
+    margin-bottom: 8px;
+}
+
+.at-cost-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 10px;
+    border-bottom: 1px solid #eee;
+    border-left: 6px solid #bbb;
+}
+
+.at-cost-row:last-child {
+    border-bottom: 0;
+}
+
+.at-cost-row-name {
+    flex: 1;
+    font-weight: 600;
+    font-size: 14px;
+    line-height: 1.2;
+}
+
+.at-cost-row-name small {
+    display: block;
+    font-weight: 400;
+    color: #777;
+    font-size: 12px;
+    margin-top: 2px;
+}
+
+.at-cost-row-nums {
+    text-align: right;
+    font-size: 13px;
+    line-height: 1.25;
+    white-space: nowrap;
+}
+
+.at-cost-row-nums b {
+    font-size: 14px;
+}
+
+.at-cost-uber { border-left-color: #c0392b; }
+.at-cost-apex { border-left-color: #1f4e9c; }
+.at-cost-sum { background: #f4f6f8; }
+.at-cost-muted { opacity: 0.75; }
+.at-cost-small { padding: 5px 10px; }
+.at-cost-small .at-cost-row-name { font-weight: 400; font-size: 13px; }
+
+.at-cost-result { border-left-color: #1f4e9c; background: #e8f0fb; }
+.at-cost-result .at-cost-row-nums b { font-size: 20px; color: #1f4e9c; }
+
+.at-cost-details {
+    margin: 0 0 8px;
+}
+
+.at-cost-details summary {
+    font-weight: 600;
+    font-size: 14px;
+    cursor: pointer;
+    padding: 4px 0;
+}
