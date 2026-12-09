@@ -304,8 +304,8 @@ function gpsSessionPause(PDO $pdo, string $job, ?int $now = null): array
 
 /**
  * Resume a paused job ($jobRef = its go-to-pickup event id). It carries on at the step it was paused on.
- * A job running at that moment is closed the way any other job button closes it (Uber: drop off filled in when the
- * passenger is on board, otherwise cancelled), except an Apex job, which is paused instead.
+ * A job running at that moment is closed the way any other job button closes it: drop off filled in when the
+ * passenger is on board, cancelled when it only reached "go to pickup".
  */
 function gpsSessionResume(PDO $pdo, int $jobRef, ?int $now = null): array
 {
@@ -325,9 +325,7 @@ function gpsSessionResume(PDO $pdo, int $jobRef, ?int $now = null): array
         }
         $autos = [];
         $running = $jobs['running'];
-        if ($running !== null && in_array($running['job'], GPS_SESSION_PAUSABLE, true)) {
-            $autos[] = ['pause_' . $running['job'], $running['id']];
-        } elseif ($running !== null && $running['step'] === 2) {
+        if ($running !== null && $running['step'] === 2) {
             $autos[] = 'drop_' . $running['job'];
         }
         $type = 'resume_' . $paused['job'];

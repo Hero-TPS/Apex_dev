@@ -103,16 +103,17 @@
     background: linear-gradient(135deg, #34495e, #2c3e50);
 }
 
-/* Pause and resume an Apex trip (Apex dark blue). Two classes, so they win over .page-action-btn in styles.css */
-.page-action-btn.at-gps-pause {
-    background: #fff;
-    color: #1f4e9c;
-    border: 3px solid #1f4e9c;
+/* Pause and resume an Apex trip: Apex dark blue, same shape as the other job buttons.
+   Two classes, so they win over .page-action-btn in styles.css */
+.page-action-btn.at-gps-pause,
+.page-action-btn.at-gps-resume {
+    background: linear-gradient(135deg, #1f4e9c, #173b78);
 }
 
-.page-action-btn.at-gps-resume {
-    background: #1f4e9c;
-    color: #fff;
+/* .page-action-btn and .at-gps-buttons set a display, which would otherwise show them while hidden */
+.at-gps-buttons[hidden],
+.page-action-btn.at-gps-btn[hidden] {
+    display: none;
 }
 
 .at-gps-paused {

@@ -84,8 +84,8 @@ include ROOT_DIR . '/includes/header.php';
                     from the GPS points.</li>
                 <li>"Pause Apex trip" (shown after Apex pickup, while the passenger is on board) stops that trip from counting, so you can do other jobs.
                     Each paused trip gets a "Resume Apex" button with the time it started; resume carries it on as the same trip
-                    and leaves the paused time and km out of it. Several Apex trips can be paused at once. Resuming while
-                    another Apex trip runs pauses that one; an Uber job running then is closed like any other job switch.
+                    and leaves the paused time and km out of it. Several Apex trips can be paused at once. A job running
+                    when you resume is closed as normal: drop off filled in, or cancelled if it only reached "go to pickup".
                     End logging ends as normal: a paused trip counts up to the moment it was paused.</li>
                 <li>The phone position is saved with each press when the browser allows it. If it does not, the press is still saved.</li>
                 <li>End logging while a job is running asks first. A passenger on board gets a drop off at that moment,
