@@ -103,6 +103,29 @@
     background: linear-gradient(135deg, #34495e, #2c3e50);
 }
 
+/* Pause and resume an Apex trip (Apex dark blue). Two classes, so they win over .page-action-btn in styles.css */
+.page-action-btn.at-gps-pause {
+    background: #fff;
+    color: #1f4e9c;
+    border: 3px solid #1f4e9c;
+}
+
+.page-action-btn.at-gps-resume {
+    background: #1f4e9c;
+    color: #fff;
+}
+
+.at-gps-paused {
+    margin-top: 8px;
+    padding: 6px 8px;
+    border: 2px dashed #1f4e9c;
+    border-radius: 6px;
+    background: #fff;
+    color: #1f4e9c;
+    font-size: 15px;
+    font-weight: 700;
+}
+
 .at-gps-small {
     padding: 6px 10px;
     font-size: 13px;
@@ -320,6 +343,7 @@
 .at-gps-apex-row { border-left-color: #1f4e9c; }
 .at-gps-apex-go-row { border-left-color: #7fb0ea; }
 .at-gps-between-row { border-left-color: #f39c12; }
+.at-gps-pause-row { border-left: 4px dashed #1f4e9c; background: #f6f8fc; color: #1f4e9c; }
 .at-gps-total-row { border-left-color: #27ae60; background: #f1faf4; }
 .at-gps-subtotal-row { background: #f4f6f8; border-bottom: 2px solid #ddd; }
 

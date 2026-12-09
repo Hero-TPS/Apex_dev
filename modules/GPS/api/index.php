@@ -2,7 +2,7 @@
 // modules/GPS/api/index.php
 // JSON API for modules/GPS/index.php (GPS Log buttons). POST only, login and CSRF token required.
 // Every action answers with the full page state, so the page draws itself from one code path.
-// Actions: state, press (type), undo, location (event_id, lat, lon, acc), edit_time (event_id, time), delete (event_id),
+// Actions: state, press (type; pause_apex pauses the running Apex trip), resume (job = the paused trip's go event id), undo, location (event_id, lat, lon, acc), edit_time (event_id, time), delete (event_id),
 // income (job_id = the trip's go-to-pickup event id, amount; an empty amount clears it) for the GPS Report,
 // map (session_id) for the GPS Report map: answers with the map data only (gpsReportSessionMap()), not the state.
 require_once __DIR__ . '/../../../config.php';
@@ -39,6 +39,10 @@ try {
             if ($result['ok'] && ($type === 'start' || $type === 'end')) {
                 logInfo('GPS', $type === 'start' ? 'GPS logging started' : 'GPS logging ended');
             }
+            break;
+
+        case 'resume':
+            $result = gpsSessionResume($pdo, (int) ($_POST['job'] ?? 0));
             break;
 
         case 'undo':

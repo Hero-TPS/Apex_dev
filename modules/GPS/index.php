@@ -49,6 +49,8 @@ include ROOT_DIR . '/includes/header.php';
             <button type="button" class="page-action-btn delete at-gps-btn" data-press="end">⏹️ End logging</button>
         </div>
 
+        <div class="at-gps-buttons" id="gpsResume" hidden></div>
+
         <div class="at-gps-buttons">
             <button type="button" class="page-action-btn at-gps-btn at-gps-uber" data-press="go_uber">Go to Uber pickup</button>
             <button type="button" class="page-action-btn at-gps-btn at-gps-uber" data-press="pickup_uber">Uber pickup</button>
@@ -62,6 +64,7 @@ include ROOT_DIR . '/includes/header.php';
         </div>
 
         <div class="at-gps-buttons">
+            <button type="button" class="page-action-btn at-gps-btn at-gps-pause" data-press="pause_apex" id="gpsPause" hidden>⏸️ Pause Apex trip</button>
             <button type="button" class="page-action-btn back at-gps-btn" id="gpsUndo">↩️ Undo last</button>
         </div>
 
@@ -79,6 +82,11 @@ include ROOT_DIR . '/includes/header.php';
                     A job that only reached "go to pickup" is counted as cancelled.</li>
                 <li>Everything outside a job counts as between jobs. Time stopped and driving after a drop off are worked out later
                     from the GPS points.</li>
+                <li>"Pause Apex trip" (shown while an Apex job runs) stops that trip from counting, so you can do other jobs.
+                    Each paused trip gets a "Resume Apex" button with the time it started; resume carries it on as the same trip
+                    and leaves the paused time and km out of it. Several Apex trips can be paused at once. Resuming while
+                    another Apex trip runs pauses that one; an Uber job running then is closed like any other job switch.
+                    End logging ends as normal: a paused trip counts up to the moment it was paused.</li>
                 <li>The phone position is saved with each press when the browser allows it. If it does not, the press is still saved.</li>
                 <li>End logging while a job is running asks first. A passenger on board gets a drop off at that moment,
                     a job that only reached "go to pickup" is counted as cancelled.</li>
@@ -117,9 +125,13 @@ include ROOT_DIR . '/includes/header.php';
 
                 function noticeLine(stage) {
                     var dot = stage.job === 'Uber' ? '⚫' : (stage.job === 'Apex' ? '🔵' : '🟠');
-                    if (stage.code === 'loaded') return dot + ' ' + stage.job.toUpperCase() + ' · PASSENGER ON BOARD';
-                    if (stage.code === 'to_pickup') return dot + ' ' + stage.job.toUpperCase() + ' · GOING TO PICKUP';
-                    return '🟠 BETWEEN JOBS';
+                    var line = '🟠 BETWEEN JOBS';
+                    if (stage.code === 'loaded') line = dot + ' ' + stage.job.toUpperCase() + ' · PASSENGER ON BOARD';
+                    if (stage.code === 'to_pickup') line = dot + ' ' + stage.job.toUpperCase() + ' · GOING TO PICKUP';
+                    // Paused Apex trips stay in sight: "· ⏸️ APEX", or "· ⏸️ 2 APEX" for more than one
+                    var paused = state.paused || [];
+                    if (paused.length) line += ' · ⏸️ ' + (paused.length > 1 ? paused.length + ' ' : '') + 'APEX';
+                    return line;
                 }
 
                 /** Small status bar icon: outline circle going to a pickup, solid circle passenger on board */
@@ -165,6 +177,8 @@ include ROOT_DIR . '/includes/header.php';
                 /** "2026-11-26 14:05:09" -> "14:05:09" */
                 function timeOf(value) { return value.substring(11, 19); }
 
+                function hourMinute(value) { return value.substring(11, 16); }
+
                 function minutesText(minutes) {
                     if (minutes < 60) return minutes + ' min';
                     return Math.floor(minutes / 60) + ' h ' + pad(minutes % 60) + ' min';
@@ -192,9 +206,26 @@ include ROOT_DIR . '/includes/header.php';
                         stateBox.append($('<div>').addClass('at-gps-sub').text(
                             'Logging since ' + session.started_at.substring(0, 16) + ' (' + minutesText(session.minutes) + ')'
                             + ' · ' + session.points + ' GPS points'));
+                        (state.paused || []).forEach(function (job) {
+                            stateBox.append($('<div>').addClass('at-gps-paused').text(
+                                '⏸️ ' + job.job + ' trip from ' + hourMinute(job.started_at) + ' paused since ' + hourMinute(job.paused_at)
+                                + ' (' + job.step_text + ')'));
+                        });
                     } else {
                         stateBox.append($('<strong>').text('Not logging'));
                     }
+
+                    // One Resume button per paused Apex trip, named by the time the trip started
+                    var resumeBox = $('#gpsResume').empty();
+                    var pausedJobs = logging ? (state.paused || []) : [];
+                    pausedJobs.forEach(function (job) {
+                        resumeBox.append($('<button type="button" class="page-action-btn at-gps-btn at-gps-resume">')
+                            .text('▶️ Resume ' + job.job + ' ' + hourMinute(job.started_at))
+                            .prop('disabled', busy)
+                            .on('click', function () { send('resume', { job: job.id }); }));
+                    });
+                    resumeBox.prop('hidden', !pausedJobs.length);
+                    $('#gpsPause').prop('hidden', !(logging && state.stage.job === 'Apex'));
 
                     // Last upload from the phone, and the newest GPS point. The point stops moving while the car
                     // is parked (GPSLogger records nothing then), so only a late upload is a warning.
@@ -332,7 +363,7 @@ include ROOT_DIR . '/includes/header.php';
                             if (action !== 'state') showMessage(response.message, response.success);
                             busy = false;
                             render();
-                            if (action === 'press' && response.success && response.event_id) {
+                            if ((action === 'press' || action === 'resume') && response.success && response.event_id) {
                                 capturePosition(response.event_id);
                             }
                         },

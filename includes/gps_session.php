@@ -5,6 +5,10 @@
 // A job has three steps, in this order: go to pickup, pickup, drop off. Each job is for Uber or for Apex.
 // When a button is skipped or another job is started, the missing steps are filled in as "auto" events at the same
 // moment as the press that caused them, so every job in the report has a start, a pickup and a drop off.
+// An Apex job can be paused (pause_apex) and resumed later (resume_apex) as the same job, with other jobs in between.
+// Several Apex jobs can be paused at once. Both events carry job_ref = the paused job's go-to-pickup event id
+// (migration 20261209_1300_gps_events_job_ref.sql). Uber jobs are never paused. End logging ends the session as
+// normal and leaves paused jobs as they were: each counts up to the moment it was paused.
 // Nothing here reads or changes other modules. The GPS points stay in gps_log and are matched by time later.
 // Used by: modules/GPS/index.php, modules/GPS/api/index.php, includes/header.php (banner)
 // gpsSessionState() also needs includes/gps_import.php for the time of the last upload.
@@ -17,6 +21,9 @@ const GPS_SESSION_STEPS = [1 => 'go', 2 => 'pickup', 3 => 'drop'];
 
 /** Job code to its display name */
 const GPS_SESSION_JOBS = ['uber' => 'Uber', 'apex' => 'Apex'];
+
+/** Jobs that can be paused and resumed */
+const GPS_SESSION_PAUSABLE = ['apex'];
 
 /**
  * Split an event type such as "pickup_uber" into ['job' => 'uber', 'step' => 2].
@@ -35,6 +42,17 @@ function gpsSessionParseType(string $type): ?array
     return ['job' => $parts[1], 'step' => (int) $step];
 }
 
+/** Split "pause_apex" or "resume_apex" into ['job' => 'apex', 'resume' => bool]. Null for anything else. */
+function gpsSessionParsePause(string $type): ?array
+{
+    $parts = explode('_', $type);
+    if (count($parts) !== 2 || !in_array($parts[1], GPS_SESSION_PAUSABLE, true)
+        || ($parts[0] !== 'pause' && $parts[0] !== 'resume')) {
+        return null;
+    }
+    return ['job' => $parts[1], 'resume' => $parts[0] === 'resume'];
+}
+
 /** Display text for an event type */
 function gpsSessionLabel(string $type): string
 {
@@ -43,6 +61,10 @@ function gpsSessionLabel(string $type): string
     }
     if ($type === 'end') {
         return 'End logging';
+    }
+    $pause = gpsSessionParsePause($type);
+    if ($pause !== null) {
+        return ($pause['resume'] ? 'Resume ' : 'Pause ') . GPS_SESSION_JOBS[$pause['job']] . ' trip';
     }
     $parsed = gpsSessionParseType($type);
     if ($parsed === null) {
@@ -68,38 +90,75 @@ function gpsSessionEvents(PDO $pdo, int $sessionId): array
 }
 
 /**
- * The job that is still running after the given events, as ['job' => ..., 'step' => 1 or 2], or null.
- * A job is running from its "go to pickup" or "pickup" event until a drop off, start or end comes after it.
+ * The jobs after the given events: ['running' => job or null, 'paused' => [go event id => job]].
+ * A job is ['job' => 'uber'|'apex', 'step' => 1 or 2, 'id' => its go-to-pickup event id, 'started_at' => time];
+ * a paused job also has 'paused_at'. A job runs from its "go to pickup" until a drop off, start, end or pause comes
+ * after it, or another job's button. A resume makes the paused job the running one again, at the step it was on.
  */
-function gpsSessionRunningJob(array $events): ?array
+function gpsSessionJobs(array $events): array
 {
     $running = null;
+    $paused = [];
     foreach ($events as $event) {
+        $pause = gpsSessionParsePause($event['event_type']);
+        $ref = (int) ($event['job_ref'] ?? 0);
+        if ($pause !== null) {
+            if (!$pause['resume'] && $running !== null && $running['id'] === $ref) {
+                $paused[$ref] = $running + ['paused_at' => $event['occurred_at']];
+                $running = null;
+            } elseif ($pause['resume'] && isset($paused[$ref])) {
+                $running = $paused[$ref];
+                unset($running['paused_at'], $paused[$ref]);
+            }
+            continue;
+        }
         $parsed = gpsSessionParseType($event['event_type']);
         if ($parsed === null || $parsed['step'] === 3) {
             $running = null;
+        } elseif ($parsed['step'] === 1 || $running === null || $running['job'] !== $parsed['job']) {
+            $running = $parsed + ['id' => (int) $event['id'], 'started_at' => $event['occurred_at']];
         } else {
-            $running = $parsed;
+            $running['step'] = $parsed['step'];
         }
     }
-    return $running;
+    return ['running' => $running, 'paused' => $paused];
+}
+
+/** The job that is still running after the given events (see gpsSessionJobs()), or null */
+function gpsSessionRunningJob(array $events): ?array
+{
+    return gpsSessionJobs($events)['running'];
 }
 
 /**
  * Insert the auto events first and the pressed event last, then link the auto events to the pressed one.
+ * An auto event is a type, or [type, job_ref] for a pause. $jobRef is the pressed event's job_ref (pause/resume).
  * Returns the id of the pressed event.
  */
-function gpsSessionInsertGroup(PDO $pdo, int $sessionId, array $autoTypes, string $type, string $when): int
+function gpsSessionInsertGroup(PDO $pdo, int $sessionId, array $autoTypes, string $type, string $when, ?int $jobRef = null): int
 {
     $insert = $pdo->prepare(
         "INSERT INTO gps_events (session_id, event_type, occurred_at, source) VALUES (?, ?, ?, ?)"
     );
+    // Only pause and resume use job_ref, so the other buttons keep working before the migration has run
+    $insertRef = function (string $eventType, string $source, int $ref) use ($pdo, $sessionId, $when): void {
+        $pdo->prepare("INSERT INTO gps_events (session_id, event_type, occurred_at, source, job_ref) VALUES (?, ?, ?, ?, ?)")
+            ->execute([$sessionId, $eventType, $when, $source, $ref]);
+    };
     $autoIds = [];
     foreach ($autoTypes as $autoType) {
-        $insert->execute([$sessionId, $autoType, $when, 'auto']);
+        if (is_array($autoType)) {
+            $insertRef($autoType[0], 'auto', $autoType[1]);
+        } else {
+            $insert->execute([$sessionId, $autoType, $when, 'auto']);
+        }
         $autoIds[] = (int) $pdo->lastInsertId();
     }
-    $insert->execute([$sessionId, $type, $when, 'press']);
+    if ($jobRef !== null) {
+        $insertRef($type, 'press', $jobRef);
+    } else {
+        $insert->execute([$sessionId, $type, $when, 'press']);
+    }
     $eventId = (int) $pdo->lastInsertId();
 
     if ($autoIds) {
@@ -119,6 +178,10 @@ function gpsSessionPress(PDO $pdo, string $type, ?int $now = null): array
 {
     $now = $now ?? time();
     $when = date('Y-m-d H:i:s', $now);
+    $pause = gpsSessionParsePause($type);
+    if ($pause !== null && !$pause['resume']) {
+        return gpsSessionPause($pdo, $pause['job'], $now);
+    }
     $parsed = gpsSessionParseType($type);
     if ($type !== 'start' && $type !== 'end' && $parsed === null) {
         return ['ok' => false, 'message' => 'Unknown button.', 'event_id' => null];
@@ -202,6 +265,78 @@ function gpsSessionPress(PDO $pdo, string $type, ?int $now = null): array
         $message = gpsSessionLabel($type) . ' saved.';
         if ($autos) {
             $message .= ' Also filled in: ' . implode(', ', array_map('gpsSessionLabel', $autos)) . '.';
+        }
+        return ['ok' => true, 'message' => $message, 'event_id' => $eventId];
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $e;
+    }
+}
+
+/**
+ * Pause the running job (Apex only). It stops counting until it is resumed; whatever is driven meanwhile counts as
+ * between jobs or as the other jobs pressed. Returns the same shape as gpsSessionPress().
+ */
+function gpsSessionPause(PDO $pdo, string $job, ?int $now = null): array
+{
+    $now = $now ?? time();
+    $name = GPS_SESSION_JOBS[$job] ?? $job;
+    $pdo->beginTransaction();
+    try {
+        $session = gpsSessionOpen($pdo);
+        $running = $session !== null ? gpsSessionRunningJob(gpsSessionEvents($pdo, (int) $session['id'])) : null;
+        if ($running === null || $running['job'] !== $job) {
+            $pdo->rollBack();
+            return ['ok' => false, 'message' => "No $name trip is running to pause.", 'event_id' => null];
+        }
+        $eventId = gpsSessionInsertGroup($pdo, (int) $session['id'], [], 'pause_' . $job, date('Y-m-d H:i:s', $now), $running['id']);
+        $pdo->commit();
+        return ['ok' => true, 'message' => "$name trip paused.", 'event_id' => $eventId];
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $e;
+    }
+}
+
+/**
+ * Resume a paused job ($jobRef = its go-to-pickup event id). It carries on at the step it was paused on.
+ * A job running at that moment is closed the way any other job button closes it (Uber: drop off filled in when the
+ * passenger is on board, otherwise cancelled), except an Apex job, which is paused instead.
+ */
+function gpsSessionResume(PDO $pdo, int $jobRef, ?int $now = null): array
+{
+    $now = $now ?? time();
+    $pdo->beginTransaction();
+    try {
+        $session = gpsSessionOpen($pdo);
+        if ($session === null) {
+            $pdo->rollBack();
+            return ['ok' => false, 'message' => 'Logging is not on.', 'event_id' => null];
+        }
+        $jobs = gpsSessionJobs(gpsSessionEvents($pdo, (int) $session['id']));
+        $paused = $jobs['paused'][$jobRef] ?? null;
+        if ($paused === null) {
+            $pdo->rollBack();
+            return ['ok' => false, 'message' => 'That trip is not paused any more.', 'event_id' => null];
+        }
+        $autos = [];
+        $running = $jobs['running'];
+        if ($running !== null && in_array($running['job'], GPS_SESSION_PAUSABLE, true)) {
+            $autos[] = ['pause_' . $running['job'], $running['id']];
+        } elseif ($running !== null && $running['step'] === 2) {
+            $autos[] = 'drop_' . $running['job'];
+        }
+        $type = 'resume_' . $paused['job'];
+        $eventId = gpsSessionInsertGroup($pdo, (int) $session['id'], $autos, $type, date('Y-m-d H:i:s', $now), $jobRef);
+        $pdo->commit();
+        $message = GPS_SESSION_JOBS[$paused['job']] . ' trip from ' . substr($paused['started_at'], 11, 5) . ' resumed.';
+        if ($autos) {
+            $message .= ' Also filled in: ' . implode(', ', array_map(
+                fn($a) => gpsSessionLabel(is_array($a) ? $a[0] : $a), $autos)) . '.';
         }
         return ['ok' => true, 'message' => $message, 'event_id' => $eventId];
     } catch (Throwable $e) {
@@ -334,7 +469,7 @@ function gpsSessionEditTime(PDO $pdo, int $eventId, string $input, ?int $now = n
     return ['ok' => true, 'message' => 'Time changed.'];
 }
 
-/** Delete a pressed job event and the steps filled in for it. Start and End are removed with Undo instead. */
+/** Delete a pressed job event and the steps filled in for it. Start, End, Pause and Resume are removed with Undo instead. */
 function gpsSessionDeleteEvent(PDO $pdo, int $eventId): array
 {
     $event = gpsSessionPressedEvent($pdo, $eventId);
@@ -342,7 +477,7 @@ function gpsSessionDeleteEvent(PDO $pdo, int $eventId): array
         return ['ok' => false, 'message' => 'That event no longer exists.'];
     }
     if (gpsSessionParseType($event['event_type']) === null) {
-        return ['ok' => false, 'message' => 'Start and End logging are removed with Undo last.'];
+        return ['ok' => false, 'message' => 'Start, End, Pause and Resume are removed with Undo last.'];
     }
     $pdo->prepare("DELETE FROM gps_events WHERE id = ? OR auto_for = ?")->execute([$eventId, $eventId]);
     return ['ok' => true, 'message' => 'Deleted: ' . gpsSessionLabel($event['event_type']) . '.'];
@@ -379,18 +514,28 @@ function gpsSessionState(PDO $pdo, ?int $now = null): array
     $shown = null;
     $stage = ['code' => 'none', 'text' => 'Not logging', 'since' => null, 'job' => null];
     $canUndo = false;
+    $pausedJobs = [];
     if ($session !== null) {
         $isOpen = ($session['ended_at'] === null);
         $rows = gpsSessionEvents($pdo, (int) $session['id']);
         $lastPress = null;
+        // Pause and resume name the trip they belong to by the time of its go to pickup
+        $goTimes = [];
+        foreach ($rows as $row) {
+            $goTimes[(int) $row['id']] = substr($row['occurred_at'], 11, 5);
+        }
         foreach ($rows as $row) {
             if ($row['source'] === 'press') {
                 $lastPress = $row;
             }
+            $label = gpsSessionLabel($row['event_type']);
+            if (gpsSessionParsePause($row['event_type']) !== null && isset($goTimes[(int) ($row['job_ref'] ?? 0)])) {
+                $label .= ' (from ' . $goTimes[(int) $row['job_ref']] . ')';
+            }
             $events[] = [
                 'id'       => (int) $row['id'],
                 'type'     => $row['event_type'],
-                'label'    => gpsSessionLabel($row['event_type']),
+                'label'    => $label,
                 'time'     => $row['occurred_at'],
                 'auto'     => $row['source'] === 'auto',
                 'editable' => $row['source'] === 'press',
@@ -410,7 +555,17 @@ function gpsSessionState(PDO $pdo, ?int $now = null): array
         $canUndo = $lastPress !== null && ($isOpen || $lastPress['event_type'] === 'end');
 
         if ($isOpen) {
-            $running = gpsSessionRunningJob($rows);
+            $jobs = gpsSessionJobs($rows);
+            $running = $jobs['running'];
+            foreach ($jobs['paused'] as $id => $job) {
+                $pausedJobs[] = [
+                    'id'         => $id,
+                    'job'        => GPS_SESSION_JOBS[$job['job']],
+                    'started_at' => $job['started_at'],
+                    'paused_at'  => $job['paused_at'],
+                    'step_text'  => $job['step'] === 1 ? 'going to pickup' : 'passenger on board',
+                ];
+            }
             $since = $rows ? end($rows)['occurred_at'] : $session['started_at'];
             if ($running === null) {
                 $stage = ['code' => 'between', 'text' => 'Between jobs', 'since' => $since, 'job' => null];
@@ -437,6 +592,7 @@ function gpsSessionState(PDO $pdo, ?int $now = null): array
         'session'        => $shown,
         'stage'          => $stage,
         'events'         => $events,
+        'paused'         => $pausedJobs,
         'can_undo'       => $canUndo,
         'last_point_at'  => $lastPoint,
         'last_upload_at' => gpsSessionLastUpload(),

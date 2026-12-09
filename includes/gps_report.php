@@ -5,6 +5,8 @@
 // (table gps_job_income). Income is used only for profit per trip and the summaries; it comes from nowhere else.
 // A session is cut into stretches by its button presses: going to a pickup and the trip with the passenger
 // count for that job (Uber or Apex), everything else is "between jobs" (slack time and driving after a drop off).
+// A paused Apex job stops at its pause and goes on at its resume under the same job id, so its time and km leave
+// out the paused span (that span counts as between jobs or as the other jobs pressed meanwhile).
 // Distance is worked out from the GPS points of gps_log inside each stretch.
 // Used by: modules/GPS/report.php. Needs includes/gps_session.php for the event labels.
 
@@ -52,11 +54,35 @@ function gpsReportSession(PDO $pdo, int $sessionId, ?int $now = null): ?array
     $kind = 'between';
     $label = 'Between jobs';
     $jobId = null;
-    foreach (gpsSessionEvents($pdo, $sessionId) as $event) {
+    $paused = [];   // go event id => [cat, kind, label, paused at]
+    $marks = [];    // pause and resume lines for the timeline: ['at', 'label'], resume also 'paused_seconds'
+    $sessionEvents = gpsSessionEvents($pdo, $sessionId);
+    $goTimes = array_column(array_map(fn($e) => [(int) $e['id'], substr($e['occurred_at'], 11, 5)], $sessionEvents), 1, 0);
+    foreach ($sessionEvents as $event) {
         $at = max($start, min($end, strtotime($event['occurred_at'])));
         if ($at > $cursor) {
             $segments[] = ['cat' => $cat, 'kind' => $kind, 'label' => $label, 'job_id' => $jobId, 'from' => $cursor, 'to' => $at];
             $cursor = $at;
+        }
+        $pause = gpsSessionParsePause($event['event_type']);
+        if ($pause !== null) {
+            $ref = (int) ($event['job_ref'] ?? 0);
+            $job = GPS_SESSION_JOBS[$pause['job']];
+            if (!$pause['resume'] && $jobId !== null && $jobId === $ref) {
+                $paused[$ref] = [$cat, $kind, $kind === 'trip' ? "$job trip" : "Going to $job pickup", $at];
+                $marks[] = ['at' => $at, 'label' => "⏸️ $job trip from {$goTimes[$ref]} paused"];
+                $cat = 'between';
+                $kind = 'between';
+                $label = 'Between jobs';
+                $jobId = null;
+            } elseif ($pause['resume'] && isset($paused[$ref])) {
+                [$cat, $kind, $label, $pausedAt] = $paused[$ref];
+                $label .= ' (resumed)';
+                $jobId = $ref;
+                $marks[] = ['at' => $at, 'label' => "▶️ $job trip from {$goTimes[$ref]} resumed", 'paused_seconds' => $at - $pausedAt];
+                unset($paused[$ref]);
+            }
+            continue;
         }
         $parsed = gpsSessionParseType($event['event_type']);
         if ($parsed === null || $parsed['step'] === 3) {
@@ -156,6 +182,7 @@ function gpsReportSession(PDO $pdo, int $sessionId, ?int $now = null): ?array
         'km'       => array_sum(array_column($totals, 'km')),
         'seconds'  => $end - $start,
         'segments' => $segments,
+        'marks'    => $marks,
         'jobs'     => $jobs,
         'totals'   => $totals,
     ];

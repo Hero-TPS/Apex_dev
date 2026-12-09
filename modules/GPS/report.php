@@ -252,7 +252,20 @@ include ROOT_DIR . '/includes/header.php';
                         <div class="at-addr-note at-gps-map-info"></div>
                     <?php endif; ?>
                     <div class="at-gps-card at-gps-timeline">
+                        <?php $marks = $s['marks'];
+                        $showMarks = function (?int $until) use (&$marks, $h, $time): void {
+                            // Pause and resume lines, each just before the stretch that starts at its time
+                            while ($marks && ($until === null || $marks[0]['at'] <= $until)):
+                                $mark = array_shift($marks); ?>
+                                <div class="at-gps-row at-gps-pause-row">
+                                    <span class="at-gps-row-time"><?= date('H:i', $mark['at']) ?></span>
+                                    <div class="at-gps-row-name"><?= $h($mark['label']) ?></div>
+                                    <div class="at-gps-row-nums"><?= isset($mark['paused_seconds']) ? 'paused ' . $h($time($mark['paused_seconds'])) . '<br>not counted' : '' ?></div>
+                                </div>
+                            <?php endwhile;
+                        }; ?>
                         <?php foreach ($s['segments'] as $seg): if ($seg['to'] - $seg['from'] < 1) { continue; }
+                            $showMarks($seg['from']);
                             $class = $seg['kind'] === 'between' ? 'at-gps-between-row'
                                 : 'at-gps-' . $seg['cat'] . ($seg['kind'] === 'to_pickup' ? '-go' : '') . '-row';
                             // A line above each trip: above its going to pickup, or above the trip itself when there was none
@@ -285,6 +298,7 @@ include ROOT_DIR . '/includes/header.php';
                                 </form>
                             <?php endif; ?>
                         <?php endforeach; ?>
+                        <?php $showMarks(null); ?>
                     </div>
                 <?php endforeach; ?>
             <?php endif; ?>
