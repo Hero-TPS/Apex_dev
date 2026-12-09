@@ -276,7 +276,7 @@ function gpsSessionPress(PDO $pdo, string $type, ?int $now = null): array
 }
 
 /**
- * Pause the running job (Apex only). It stops counting until it is resumed; whatever is driven meanwhile counts as
+ * Pause the running job (Apex only, after its pickup, with the passenger on board). It stops counting until it is resumed; whatever is driven meanwhile counts as
  * between jobs or as the other jobs pressed. Returns the same shape as gpsSessionPress().
  */
 function gpsSessionPause(PDO $pdo, string $job, ?int $now = null): array
@@ -287,9 +287,9 @@ function gpsSessionPause(PDO $pdo, string $job, ?int $now = null): array
     try {
         $session = gpsSessionOpen($pdo);
         $running = $session !== null ? gpsSessionRunningJob(gpsSessionEvents($pdo, (int) $session['id'])) : null;
-        if ($running === null || $running['job'] !== $job) {
+        if ($running === null || $running['job'] !== $job || $running['step'] !== 2) {
             $pdo->rollBack();
-            return ['ok' => false, 'message' => "No $name trip is running to pause.", 'event_id' => null];
+            return ['ok' => false, 'message' => "Pause works only after $name pickup, with the passenger on board.", 'event_id' => null];
         }
         $eventId = gpsSessionInsertGroup($pdo, (int) $session['id'], [], 'pause_' . $job, date('Y-m-d H:i:s', $now), $running['id']);
         $pdo->commit();

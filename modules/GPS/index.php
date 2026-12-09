@@ -82,7 +82,7 @@ include ROOT_DIR . '/includes/header.php';
                     A job that only reached "go to pickup" is counted as cancelled.</li>
                 <li>Everything outside a job counts as between jobs. Time stopped and driving after a drop off are worked out later
                     from the GPS points.</li>
-                <li>"Pause Apex trip" (shown while an Apex job runs) stops that trip from counting, so you can do other jobs.
+                <li>"Pause Apex trip" (shown after Apex pickup, while the passenger is on board) stops that trip from counting, so you can do other jobs.
                     Each paused trip gets a "Resume Apex" button with the time it started; resume carries it on as the same trip
                     and leaves the paused time and km out of it. Several Apex trips can be paused at once. Resuming while
                     another Apex trip runs pauses that one; an Uber job running then is closed like any other job switch.
@@ -225,7 +225,8 @@ include ROOT_DIR . '/includes/header.php';
                             .on('click', function () { send('resume', { job: job.id }); }));
                     });
                     resumeBox.prop('hidden', !pausedJobs.length);
-                    $('#gpsPause').prop('hidden', !(logging && state.stage.job === 'Apex'));
+                    // Only after Apex pickup, with the passenger on board
+                    $('#gpsPause').prop('hidden', !(logging && state.stage.job === 'Apex' && state.stage.code === 'loaded'));
 
                     // Last upload from the phone, and the newest GPS point. The point stops moving while the car
                     // is parked (GPSLogger records nothing then), so only a late upload is a warning.
