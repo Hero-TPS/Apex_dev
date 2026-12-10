@@ -354,3 +354,24 @@
     border-top: 3px solid #555;
     margin: 0;
 }
+
+/* GPS Log: going to a pickup and the other job's button pressed. Big buttons, one per line, for use in the car */
+.at-gps-switch {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin: 10px 0 14px;
+    padding: 14px 12px;
+    border-radius: 8px;
+    background: #fff8e1;
+    border-left: 6px solid #f39c12;
+    font-size: 17px;
+}
+
+.at-gps-switch[hidden] {
+    display: none;
+}
+
+.at-gps-switch .at-gps-btn {
+    width: 100%;
+}

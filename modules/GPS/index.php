@@ -44,6 +44,14 @@ include ROOT_DIR . '/includes/header.php';
         <div id="gpsFresh" class="at-gps-fresh"></div>
         <div id="gpsMessage"></div>
 
+        <!-- Shown when a button of the other job is pressed while going to a pickup: a mistaken go to pickup, or a cancelled job -->
+        <div id="gpsSwitchBox" class="at-gps-switch" hidden>
+            <strong id="gpsSwitchTitle"></strong>
+            <button type="button" class="page-action-btn at-gps-btn" id="gpsSwitchYes"></button>
+            <button type="button" class="page-action-btn at-gps-btn" id="gpsSwitchCancelJob"></button>
+            <button type="button" class="page-action-btn back at-gps-btn" id="gpsSwitchBack">↩️ Back, save nothing</button>
+        </div>
+
         <div class="at-gps-buttons">
             <button type="button" class="page-action-btn save at-gps-btn" data-press="start">▶️ Start logging</button>
             <button type="button" class="page-action-btn delete at-gps-btn" data-press="end">⏹️ End logging</button>
@@ -80,6 +88,8 @@ include ROOT_DIR . '/includes/header.php';
                     after "Go to Uber pickup" also fills in the pickup.</li>
                 <li>If you start another job, or press an earlier step, the job in progress is closed first with a drop off.
                     A job that only reached "go to pickup" is counted as cancelled.</li>
+                <li>Going to a pickup and pressing a button of the other job asks first: change the go to pickup to the other
+                    job (it was pressed by mistake), or cancel the job. ⇄ next to a go to pickup in the events does the same change afterwards.</li>
                 <li>Everything outside a job counts as between jobs. Time stopped and driving after a drop off are worked out later
                     from the GPS points.</li>
                 <li>"Pause Apex trip" (shown after Apex pickup, while the passenger is on board) stops that trip from counting, so you can do other jobs.
@@ -309,6 +319,14 @@ include ROOT_DIR . '/includes/header.php';
                                     render();
                                 }));
                             }
+                            if (ev.switchable) {
+                                var other = /_uber$/.test(ev.type) ? 'Apex' : 'Uber';
+                                tools.append($('<button type="button" class="at-gps-icon">⇄</button>').attr('title', 'Switch to ' + other).on('click', function () {
+                                    if (confirm('Change "' + ev.label + '" to ' + other + '? Its time stays the same.')) {
+                                        send('switch_job', { event_id: ev.id });
+                                    }
+                                }));
+                            }
                             if (ev.deletable) {
                                 tools.append($('<button type="button" class="at-gps-icon" title="Delete">🗑️</button>').on('click', function () {
                                     if (confirm('Delete "' + ev.label + '" and the steps filled in for it?')) {
@@ -386,7 +404,42 @@ include ROOT_DIR . '/includes/header.php';
                     askNoticePermission();
                     if (type === 'start' && !confirm('Is GPSLogger running?')) return;
                     if (type === 'end' && !confirmEnd()) return;
+                    if (askSwitch(type)) return;
                     send('press', { type: type });
+                });
+
+                var JOB_NAMES = { uber: 'Uber', apex: 'Apex' };
+                var JOB_CLASSES = { uber: 'at-gps-uber', apex: 'edit' };
+                var JOB_DOTS = { uber: '⚫', apex: '🔵' };
+
+                /**
+                 * Going to a pickup and a button of the other job pressed: ask whether the go to pickup was for the wrong
+                 * job (switch it) or the job is cancelled. Returns true when the box is shown and the press waits for it.
+                 */
+                function askSwitch(type) {
+                    var match = /^(go|pickup|drop)_(uber|apex)$/.exec(type);
+                    var stage = state.stage;
+                    if (!match || stage.code !== 'to_pickup' || !stage.job || stage.job.toLowerCase() === match[2]) return false;
+                    var oldJob = stage.job.toLowerCase(), newJob = match[2];
+                    $('#gpsSwitchTitle').text('You are going to an ' + JOB_NAMES[oldJob] + ' pickup.');
+                    $('#gpsSwitchYes').attr('class', 'page-action-btn at-gps-btn ' + JOB_CLASSES[newJob])
+                        .text(JOB_DOTS[newJob] + ' It was ' + JOB_NAMES[newJob] + ': change it')
+                        .off('click').on('click', function () {
+                            $('#gpsSwitchBox').prop('hidden', true);
+                            send('press', { type: type, switch: '1' });
+                        });
+                    $('#gpsSwitchCancelJob').attr('class', 'page-action-btn at-gps-btn ' + JOB_CLASSES[oldJob])
+                        .text(JOB_DOTS[oldJob] + ' Cancel the ' + JOB_NAMES[oldJob] + ' job')
+                        .off('click').on('click', function () {
+                            $('#gpsSwitchBox').prop('hidden', true);
+                            send('press', { type: type });
+                        });
+                    $('#gpsSwitchBox').prop('hidden', false)[0].scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    return true;
+                }
+
+                $('#gpsSwitchBack').on('click', function () {
+                    $('#gpsSwitchBox').prop('hidden', true);
                 });
 
                 /** Ask before End logging closes a job that is still running. Cancel leaves everything as it is. */

@@ -35,7 +35,7 @@ try {
 
         case 'press':
             $type = (string) ($_POST['type'] ?? '');
-            $result = gpsSessionPress($pdo, $type);
+            $result = gpsSessionPress($pdo, $type, null, ($_POST['switch'] ?? '') === '1');
             if ($result['ok'] && ($type === 'start' || $type === 'end')) {
                 logInfo('GPS', $type === 'start' ? 'GPS logging started' : 'GPS logging ended');
             }
@@ -60,6 +60,10 @@ try {
 
         case 'edit_time':
             $result = gpsSessionEditTime($pdo, $eventId, (string) ($_POST['time'] ?? ''));
+            break;
+
+        case 'switch_job':
+            $result = gpsSessionSwitchJob($pdo, $eventId);
             break;
 
         case 'delete':

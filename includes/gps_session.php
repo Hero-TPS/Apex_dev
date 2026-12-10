@@ -173,8 +173,10 @@ function gpsSessionInsertGroup(PDO $pdo, int $sessionId, array $autoTypes, strin
 /**
  * A button was pressed. Returns ['ok' => bool, 'message' => string, 'event_id' => ?int].
  * event_id is the pressed event, so the page can attach the phone position to it. It is null when nothing was stored.
+ * $switch: the job running is only going to its pickup and the press is for the other job. The page asked, and the
+ * go to pickup was pressed for the wrong job: it becomes this job's go to pickup (same time) before the press is saved.
  */
-function gpsSessionPress(PDO $pdo, string $type, ?int $now = null): array
+function gpsSessionPress(PDO $pdo, string $type, ?int $now = null, bool $switch = false): array
 {
     $now = $now ?? time();
     $when = date('Y-m-d H:i:s', $now);
@@ -244,6 +246,19 @@ function gpsSessionPress(PDO $pdo, string $type, ?int $now = null): array
         $job = $parsed['job'];
         $step = $parsed['step'];
         $autos = [];
+        $switched = '';
+
+        if ($switch && $running !== null && $running['step'] === 1 && $running['job'] !== $job) {
+            $from = gpsSessionLabel('go_' . $running['job']);
+            $pdo->prepare("UPDATE gps_events SET event_type = ? WHERE id = ?")->execute(['go_' . $job, $running['id']]);
+            $running['job'] = $job;
+            $switched = ' ' . $from . ' changed to ' . gpsSessionLabel('go_' . $job) . '.';
+            if ($step === 1) {
+                // The press was "go to pickup" itself: changing the job is all there is to do
+                $pdo->commit();
+                return ['ok' => true, 'message' => $from . ' changed to ' . gpsSessionLabel('go_' . $job) . '.', 'event_id' => null];
+            }
+        }
 
         // A job is running and this press belongs to another job, or to an earlier or the same step: close it first.
         if ($running !== null && ($running['job'] !== $job || $step <= $running['step'])) {
@@ -266,6 +281,7 @@ function gpsSessionPress(PDO $pdo, string $type, ?int $now = null): array
         if ($autos) {
             $message .= ' Also filled in: ' . implode(', ', array_map('gpsSessionLabel', $autos)) . '.';
         }
+        $message .= $switched;
         return ['ok' => true, 'message' => $message, 'event_id' => $eventId];
     } catch (Throwable $e) {
         if ($pdo->inTransaction()) {
@@ -467,6 +483,51 @@ function gpsSessionEditTime(PDO $pdo, int $eventId, string $input, ?int $now = n
     return ['ok' => true, 'message' => 'Time changed.'];
 }
 
+/**
+ * Switch a pressed "go to pickup" to the other job (Uber <-> Apex), keeping its time, for a press made for the wrong job.
+ * Allowed only while no pickup or drop off of the old job follows it. When the next job step is a "go to pickup" of the
+ * new job that was filled in, it is removed: the switched press takes its place.
+ */
+function gpsSessionSwitchJob(PDO $pdo, int $eventId): array
+{
+    $event = gpsSessionPressedEvent($pdo, $eventId);
+    $parsed = $event !== null ? gpsSessionParseType($event['event_type']) : null;
+    if ($parsed === null || $parsed['step'] !== 1) {
+        return ['ok' => false, 'message' => 'Only a go to pickup can be switched.'];
+    }
+    $old = $parsed['job'];
+    $new = $old === 'uber' ? 'apex' : 'uber';
+
+    $pdo->beginTransaction();
+    try {
+        $next = null;
+        foreach (gpsSessionEvents($pdo, (int) $event['session_id']) as $row) {
+            if ((int) $row['id'] <= $eventId || gpsSessionParsePause($row['event_type']) !== null) {
+                continue;
+            }
+            $next = $row;
+            break;
+        }
+        $nextParsed = $next !== null ? gpsSessionParseType($next['event_type']) : null;
+        if ($nextParsed !== null && $nextParsed['job'] === $old && $nextParsed['step'] > 1) {
+            $pdo->rollBack();
+            return ['ok' => false, 'message' => 'It is followed by ' . gpsSessionLabel($next['event_type'])
+                . ', so it cannot be switched on its own.'];
+        }
+        if ($next !== null && $next['source'] === 'auto' && $next['event_type'] === 'go_' . $new) {
+            $pdo->prepare("DELETE FROM gps_events WHERE id = ?")->execute([(int) $next['id']]);
+        }
+        $pdo->prepare("UPDATE gps_events SET event_type = ? WHERE id = ?")->execute(['go_' . $new, $eventId]);
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $e;
+    }
+    return ['ok' => true, 'message' => gpsSessionLabel('go_' . $old) . ' changed to ' . gpsSessionLabel('go_' . $new) . '.'];
+}
+
 /** Delete a pressed job event and the steps filled in for it. Start, End, Pause and Resume are removed with Undo instead. */
 function gpsSessionDeleteEvent(PDO $pdo, int $eventId): array
 {
@@ -538,6 +599,7 @@ function gpsSessionState(PDO $pdo, ?int $now = null): array
                 'auto'     => $row['source'] === 'auto',
                 'editable' => $row['source'] === 'press',
                 'deletable' => $row['source'] === 'press' && gpsSessionParseType($row['event_type']) !== null,
+                'switchable' => $row['source'] === 'press' && (gpsSessionParseType($row['event_type'])['step'] ?? 0) === 1,
                 'has_location' => $row['latitude'] !== null,
                 'accuracy_m'   => $row['accuracy_m'] !== null ? (float) $row['accuracy_m'] : null,
             ];
