@@ -274,7 +274,23 @@ include ROOT_DIR . '/includes/header.php';
                             <?php endif; ?>
                             <div class="at-gps-row <?= $class ?>">
                                 <span class="at-gps-row-time"><?= date('H:i', $seg['from']) ?></span>
-                                <div class="at-gps-row-name"><?= $h($seg['label']) ?></div>
+                                <div class="at-gps-row-name"><?= $h($seg['label']) ?><?php
+                                    // The button press this stretch starts at, with the same tools as the GPS Log events list
+                                    $ev = $seg['event'] ?? null;
+                                    if ($ev !== null && $ev['press']):
+                                        $evParsed = gpsSessionParseType($ev['type']);
+                                        $evLabel = gpsSessionLabel($ev['type']); ?>
+                                        <small class="at-gps-row-event" data-event="<?= (int) $ev['id'] ?>" data-label="<?= $h($evLabel) ?>" data-time="<?= $h(str_replace(' ', 'T', $ev['time'])) ?>">
+                                            <?= $h($evLabel) ?>
+                                            <button type="button" class="at-gps-icon at-gps-ev-edit" title="Change time">✏️</button>
+                                            <?php if ($evParsed !== null): ?>
+                                                <button type="button" class="at-gps-icon at-gps-ev-delete" title="Delete">🗑️</button>
+                                            <?php endif; ?>
+                                            <?php if ($evParsed !== null && $evParsed['step'] === 1): ?>
+                                                <button type="button" class="at-gps-icon at-gps-ev-switch" data-other="<?= $evParsed['job'] === 'uber' ? 'Apex' : 'Uber' ?>" title="Switch to <?= $evParsed['job'] === 'uber' ? 'Apex' : 'Uber' ?>">⇄</button>
+                                            <?php endif; ?>
+                                        </small>
+                                    <?php endif; ?></div>
                                 <div class="at-gps-row-nums"><?= $h($time($seg['to'] - $seg['from'])) ?> · <?= $h($km($seg['km'])) ?><br><?= $h($fuel($seg['km'])) ?></div>
                             </div>
                             <?php if ($seg['job_last'] && isset($s['jobs'][$seg['job_id']])):
@@ -351,6 +367,58 @@ include ROOT_DIR . '/includes/header.php';
                             }
                         }
                     });
+                });
+
+                // Change, delete or switch the button press a stretch starts at (same actions as the GPS Log events list)
+                function eventAction(action, data, $buttons) {
+                    $buttons.prop('disabled', true);
+                    $.ajax({
+                        type: 'POST',
+                        url: '<?= BASE_URL ?>/modules/GPS/api/index.php?action=' + action,
+                        data: $.extend({ csrf: <?= json_encode($csrf) ?> }, data),
+                        dataType: 'json',
+                        success: function (response) {
+                            if (response.success) {
+                                location.reload();
+                                return;
+                            }
+                            $('#gpsIncomeMessage').empty().append($('<div>').addClass('error-message').text(response.message));
+                            $('#gpsIncomeMessage')[0].scrollIntoView({ behavior: 'smooth', block: 'center' });
+                            $buttons.prop('disabled', false);
+                        },
+                        error: function () {
+                            $('#gpsIncomeMessage').empty().append($('<div>').addClass('error-message').text('Request failed. Reload the page and try again.'));
+                            $buttons.prop('disabled', false);
+                        }
+                    });
+                }
+
+                $('.at-gps-ev-edit').on('click', function () {
+                    var $ev = $(this).closest('.at-gps-row-event');
+                    if ($ev.find('.at-gps-time-input').length) return;
+                    var input = $('<input type="datetime-local" step="1" class="at-gps-time-input">').val($ev.data('time'));
+                    var save = $('<button type="button" class="page-action-btn save at-gps-small">').text('Save');
+                    var cancel = $('<button type="button" class="page-action-btn back at-gps-small">').text('Cancel');
+                    var box = $('<span class="at-gps-row-edit">').append(input, save, cancel);
+                    $ev.append(box);
+                    save.on('click', function () {
+                        eventAction('edit_time', { event_id: $ev.data('event'), time: input.val() }, $ev.find('button'));
+                    });
+                    cancel.on('click', function () { box.remove(); });
+                });
+
+                $('.at-gps-ev-delete').on('click', function () {
+                    var $ev = $(this).closest('.at-gps-row-event');
+                    if (confirm('Delete "' + $ev.data('label') + '" and the steps filled in for it?')) {
+                        eventAction('delete', { event_id: $ev.data('event') }, $ev.find('button'));
+                    }
+                });
+
+                $('.at-gps-ev-switch').on('click', function () {
+                    var $ev = $(this).closest('.at-gps-row-event');
+                    if (confirm('Change "' + $ev.data('label') + '" to ' + $(this).data('other') + '? Its time stays the same.')) {
+                        eventAction('switch_job', { event_id: $ev.data('event') }, $ev.find('button'));
+                    }
                 });
 
                 $('.at-gps-income-row').on('submit', function (event) {

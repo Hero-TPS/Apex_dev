@@ -375,3 +375,24 @@
 .at-gps-switch .at-gps-btn {
     width: 100%;
 }
+
+/* GPS Report: the button press a stretch starts at, with change time, delete and switch job */
+.at-gps-row-event {
+    display: block;
+    font-weight: 400;
+    color: #777;
+    font-size: 12px;
+    margin-top: 2px;
+}
+
+.at-gps-row-event .at-gps-icon {
+    font-size: 15px;
+    padding: 2px 5px;
+}
+
+.at-gps-row-edit {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 6px;
+}

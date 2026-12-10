@@ -54,6 +54,7 @@ function gpsReportSession(PDO $pdo, int $sessionId, ?int $now = null): ?array
     $kind = 'between';
     $label = 'Between jobs';
     $jobId = null;
+    $from = null;   // the event a stretch starts at, so the report can change it (time, delete, switch job)
     $paused = [];   // go event id => [cat, kind, label, paused at]
     $marks = [];    // pause and resume lines for the timeline: ['at', 'label'], resume also 'paused_seconds'
     $sessionEvents = gpsSessionEvents($pdo, $sessionId);
@@ -61,9 +62,12 @@ function gpsReportSession(PDO $pdo, int $sessionId, ?int $now = null): ?array
     foreach ($sessionEvents as $event) {
         $at = max($start, min($end, strtotime($event['occurred_at'])));
         if ($at > $cursor) {
-            $segments[] = ['cat' => $cat, 'kind' => $kind, 'label' => $label, 'job_id' => $jobId, 'from' => $cursor, 'to' => $at];
+            $segments[] = ['cat' => $cat, 'kind' => $kind, 'label' => $label, 'job_id' => $jobId, 'from' => $cursor, 'to' => $at, 'event' => $from];
             $cursor = $at;
         }
+        // Several events at the same moment: the pressed one is stored last, so it is the one kept
+        $from = ['id' => (int) $event['id'], 'type' => $event['event_type'], 'press' => $event['source'] === 'press',
+            'time' => $event['occurred_at']];
         $pause = gpsSessionParsePause($event['event_type']);
         if ($pause !== null) {
             $ref = (int) ($event['job_ref'] ?? 0);
@@ -101,7 +105,7 @@ function gpsReportSession(PDO $pdo, int $sessionId, ?int $now = null): ?array
         }
     }
     if ($end > $cursor) {
-        $segments[] = ['cat' => $cat, 'kind' => $kind, 'label' => $label, 'job_id' => $jobId, 'from' => $cursor, 'to' => $end];
+        $segments[] = ['cat' => $cat, 'kind' => $kind, 'label' => $label, 'job_id' => $jobId, 'from' => $cursor, 'to' => $end, 'event' => $from];
     }
     foreach ($segments as &$segment) {
         $segment += ['km' => 0.0, 'moving_seconds' => 0, 'points' => 0, 'job_last' => false];
