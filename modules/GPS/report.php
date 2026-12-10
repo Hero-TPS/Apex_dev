@@ -121,7 +121,7 @@ $profitText = function (float $incomeValue, float $kmValue) use ($rates, $money)
 };
 
 /** The five groups with an Uber and an Apex total, plus the overall total, used for a day and for a week */
-$summaryCard = function (array $totals, int $seconds, float $kmTotal, string $totalName, array $income) use ($row, $time, $km, $fuel, $rates, $money, $profitText): void {
+$summaryCard = function (array $totals, int $seconds, float $kmTotal, string $totalName, array $income) use ($row, $time, $km, $fuel, $rates, $money, $profitText, $h): void {
     $classes = ['uber_to_pickup' => 'at-gps-uber-go-row', 'uber_trip' => 'at-gps-uber-row', 'apex_to_pickup' => 'at-gps-apex-go-row',
         'apex_trip' => 'at-gps-apex-row', 'between' => 'at-gps-between-row'];
     echo '<div class="at-gps-card">';
@@ -173,6 +173,61 @@ $summaryCard = function (array $totals, int $seconds, float $kmTotal, string $to
     $row('at-gps-total-row', 'Total', $pricedTrips . ' of ' . $allTrips . ' trips have income',
         $money($incomeTotal), $rates['rand'] !== null ? $profitText($incomeTotal, $kmTotal) : '');
     echo '</div>';
+
+    // Time and income: time per job type (going to pickup and trip together), its share of the period, and income and
+    // profit per hour of the trips that have income. The whole period's rate is all income over all logged time.
+    $timeOf = [
+        'uber' => $totals['uber_to_pickup']['seconds'] + $totals['uber_trip']['seconds'],
+        'apex' => $totals['apex_to_pickup']['seconds'] + $totals['apex_trip']['seconds'],
+        'between' => $totals['between']['seconds'],
+    ];
+    $allTime = max(1, array_sum($timeOf));
+    $share = fn(int $value): int => (int) round($value / $allTime * 100);
+    $bar = function (array $parts) use ($share): string {
+        $html = '<span class="at-gps-bar">';
+        foreach ($parts as $cat => $value) {
+            $html .= '<span class="at-gps-bar-' . $cat . '" style="width:' . $share($value) . '%"></span>';
+        }
+        return $html . '</span>';
+    };
+    $timeRow = function (string $class, string $name, string $small, string $barHtml, array $lines) use ($h): void {
+        ?>
+        <div class="at-gps-row <?= $h($class) ?>">
+            <div class="at-gps-row-name"><?= $h($name) ?><small><?= $h($small) ?></small><?= $barHtml ?></div>
+            <div class="at-gps-row-nums"><b><?= $h($lines[0]) ?></b><?php foreach (array_slice($lines, 1) as $line): ?><br><?= $h($line) ?><?php endforeach; ?></div>
+        </div>
+        <?php
+    };
+    $perHour = fn(float $value, int $seconds): string => $money($value / ($seconds / 3600)) . ' / hour';
+    $label = $totalName === 'Whole week' ? 'week' : 'day';
+    echo '<h3>Time and income</h3><div class="at-gps-card">';
+    foreach (['uber' => 'Uber', 'apex' => 'Apex'] as $cat => $name) {
+        $i = $income[$cat];
+        $lines = ['no income yet'];
+        if ($i['seconds'] > 0) {
+            $lines = [$perHour($i['income'], $i['seconds']), $money($i['income']) . ' income'];
+            if ($rates['rand'] !== null) {
+                $lines[] = 'profit ' . $perHour($i['income'] - $i['km'] * $rates['rand'], $i['seconds']);
+            }
+            if ($i['priced'] < $i['jobs']) {
+                $lines[] = 'per hour of ' . $i['priced'] . ' of ' . $i['jobs'] . ' trips';
+            }
+        }
+        $timeRow('at-gps-' . $cat . '-row', $name, $time($timeOf[$cat]) . ' · ' . $share($timeOf[$cat]) . '% of the ' . $label,
+            $bar([$cat => $timeOf[$cat]]), $lines);
+    }
+    $timeRow('at-gps-between-row', 'Between jobs', $time($timeOf['between']) . ' · ' . $share($timeOf['between']) . '% of the ' . $label,
+        $bar(['between' => $timeOf['between']]),
+        ['no income', $rates['rand'] !== null ? 'fuel ' . $money($totals['between']['km'] * $rates['rand']) : '']);
+    $wholeLines = ['—'];
+    if ($seconds > 0 && $incomeTotal > 0) {
+        $wholeLines = [$perHour($incomeTotal, $seconds), $money($incomeTotal) . ' income'];
+        if ($rates['rand'] !== null) {
+            $wholeLines[] = 'profit ' . $perHour($incomeTotal - $kmTotal * $rates['rand'], $seconds);
+        }
+    }
+    $timeRow('at-gps-total-row', $totalName, $time($seconds) . ' logged', $bar($timeOf), $wholeLines);
+    echo '</div>';
 };
 
 include ROOT_DIR . '/includes/header.php';
@@ -222,7 +277,7 @@ include ROOT_DIR . '/includes/header.php';
                             <small>Uber <?= $km($t['uber_to_pickup']['km'] + $t['uber_trip']['km']) ?> · Apex <?= $km($t['apex_to_pickup']['km'] + $t['apex_trip']['km']) ?> · between <?= $km($t['between']['km']) ?></small><?php endif; ?></div>
                         <div class="at-gps-row-nums"><?php if ($d['sessions']): ?><b><?= $h($time($d['seconds'])) ?> · <?= $h($km($d['km'])) ?></b><br>Fuel <?= $h($fuel($d['km'])) ?><?php
                             $dayIncome = $d['income']['uber']['income'] + $d['income']['apex']['income'];
-                            if ($dayIncome > 0): ?><br>Income <?= $h($money($dayIncome)) ?><?= $rates['rand'] !== null ? ' · ' . $h($profitText($dayIncome, $d['km'])) : '' ?><?php endif; ?><?php else: ?><b>—</b><?php endif; ?></div>
+                            if ($dayIncome > 0): ?><br>Income <?= $h($money($dayIncome)) ?><?= $rates['rand'] !== null ? ' · ' . $h($profitText($dayIncome, $d['km'])) : '' ?><?php if ($d['seconds'] > 0): ?><br><?= $h($money($dayIncome / ($d['seconds'] / 3600))) ?> / hour<?php endif; ?><?php endif; ?><?php else: ?><b>—</b><?php endif; ?></div>
                     </a>
                 <?php endforeach; ?>
             </div>

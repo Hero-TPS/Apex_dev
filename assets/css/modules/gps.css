@@ -396,3 +396,22 @@
     gap: 6px;
     margin-top: 6px;
 }
+
+/* GPS Report: Time and income, a thin bar with each job type's share of the logged time */
+.at-gps-bar {
+    display: flex;
+    height: 8px;
+    margin-top: 5px;
+    border-radius: 4px;
+    background: #eee;
+    overflow: hidden;
+}
+
+.at-gps-bar span {
+    display: block;
+    height: 100%;
+}
+
+.at-gps-bar-uber { background: #c0392b; }
+.at-gps-bar-apex { background: #1f4e9c; }
+.at-gps-bar-between { background: #f39c12; }

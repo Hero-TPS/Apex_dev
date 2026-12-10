@@ -264,8 +264,8 @@ function gpsReportEmptyTotals(): array
 function gpsReportEmptyIncome(): array
 {
     return [
-        'uber' => ['jobs' => 0, 'priced' => 0, 'income' => 0.0, 'km' => 0.0],
-        'apex' => ['jobs' => 0, 'priced' => 0, 'income' => 0.0, 'km' => 0.0],
+        'uber' => ['jobs' => 0, 'priced' => 0, 'income' => 0.0, 'km' => 0.0, 'seconds' => 0],
+        'apex' => ['jobs' => 0, 'priced' => 0, 'income' => 0.0, 'km' => 0.0, 'seconds' => 0],
     ];
 }
 
@@ -332,6 +332,7 @@ function gpsReportDayData(PDO $pdo, DateTime $day): array
                 $income[$job['cat']]['priced']++;
                 $income[$job['cat']]['income'] += $job['income'];
                 $income[$job['cat']]['km'] += $job['km'];
+                $income[$job['cat']]['seconds'] += $job['seconds'];
             }
         }
     }
