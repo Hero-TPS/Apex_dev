@@ -175,7 +175,7 @@ $summaryCard = function (array $totals, int $seconds, float $kmTotal, string $to
     echo '</div>';
 
     // Time and income: time per job type (going to pickup and trip together), its share of the period, and income and
-    // profit per hour of the trips that have income. The whole period's rate is all income over all logged time.
+    // profit per hour of the trips that have income. Then Uber + Apex as one average, and the downtime between jobs.
     $timeOf = [
         'uber' => $totals['uber_to_pickup']['seconds'] + $totals['uber_trip']['seconds'],
         'apex' => $totals['apex_to_pickup']['seconds'] + $totals['apex_trip']['seconds'],
@@ -216,17 +216,27 @@ $summaryCard = function (array $totals, int $seconds, float $kmTotal, string $to
         $timeRow('at-gps-' . $cat . '-row', $name, $time($timeOf[$cat]) . ' · ' . $share($timeOf[$cat]) . '% of the ' . $label,
             $bar([$cat => $timeOf[$cat]]), $lines);
     }
-    $timeRow('at-gps-between-row', 'Between jobs', $time($timeOf['between']) . ' · ' . $share($timeOf['between']) . '% of the ' . $label,
-        $bar(['between' => $timeOf['between']]),
-        ['no income', $rates['rand'] !== null ? 'fuel ' . $money($totals['between']['km'] * $rates['rand']) : '']);
-    $wholeLines = ['—'];
-    if ($seconds > 0 && $incomeTotal > 0) {
-        $wholeLines = [$perHour($incomeTotal, $seconds), $money($incomeTotal) . ' income'];
+    // Uber and Apex together: the average per hour of the trips that have income, over their working time
+    $working = $timeOf['uber'] + $timeOf['apex'];
+    $pricedSeconds = $income['uber']['seconds'] + $income['apex']['seconds'];
+    $pricedKm = $income['uber']['km'] + $income['apex']['km'];
+    $totalLines = ['no income yet'];
+    if ($pricedSeconds > 0) {
+        $totalLines = [$perHour($incomeTotal, $pricedSeconds) . ' average', $money($incomeTotal) . ' income'];
         if ($rates['rand'] !== null) {
-            $wholeLines[] = 'profit ' . $perHour($incomeTotal - $kmTotal * $rates['rand'], $seconds);
+            $totalLines[] = 'profit ' . $perHour($incomeTotal - $pricedKm * $rates['rand'], $pricedSeconds);
         }
     }
-    $timeRow('at-gps-total-row', $totalName, $time($seconds) . ' logged', $bar($timeOf), $wholeLines);
+    $timeRow('at-gps-total-row', 'Uber + Apex', $time($working) . ' working · ' . $share($working) . '% of the ' . $label,
+        $bar(['uber' => $timeOf['uber'], 'apex' => $timeOf['apex']]), $totalLines);
+
+    // Downtime: the time between jobs, and the fuel used in it, earn nothing
+    $downKm = $totals['between']['km'];
+    $timeRow('at-gps-between-row', 'Downtime', 'between jobs · ' . $share($timeOf['between']) . '% of the ' . $label,
+        $bar(['between' => $timeOf['between']]),
+        [$time($timeOf['between']) . ' wasted',
+            $rates['rand'] !== null ? 'fuel ' . $money($downKm * $rates['rand']) . ' · ' . number_format($downKm * $rates['litres'], 1) . ' l wasted'
+                : $km($downKm) . ' driven']);
     echo '</div>';
 };
 
@@ -277,7 +287,8 @@ include ROOT_DIR . '/includes/header.php';
                             <small>Uber <?= $km($t['uber_to_pickup']['km'] + $t['uber_trip']['km']) ?> · Apex <?= $km($t['apex_to_pickup']['km'] + $t['apex_trip']['km']) ?> · between <?= $km($t['between']['km']) ?></small><?php endif; ?></div>
                         <div class="at-gps-row-nums"><?php if ($d['sessions']): ?><b><?= $h($time($d['seconds'])) ?> · <?= $h($km($d['km'])) ?></b><br>Fuel <?= $h($fuel($d['km'])) ?><?php
                             $dayIncome = $d['income']['uber']['income'] + $d['income']['apex']['income'];
-                            if ($dayIncome > 0): ?><br>Income <?= $h($money($dayIncome)) ?><?= $rates['rand'] !== null ? ' · ' . $h($profitText($dayIncome, $d['km'])) : '' ?><?php if ($d['seconds'] > 0): ?><br><?= $h($money($dayIncome / ($d['seconds'] / 3600))) ?> / hour<?php endif; ?><?php endif; ?><?php else: ?><b>—</b><?php endif; ?></div>
+                            if ($dayIncome > 0): ?><br>Income <?= $h($money($dayIncome)) ?><?= $rates['rand'] !== null ? ' · ' . $h($profitText($dayIncome, $d['km'])) : '' ?><?php $daySeconds = $d['income']['uber']['seconds'] + $d['income']['apex']['seconds'];
+                                if ($daySeconds > 0): ?><br><?= $h($money($dayIncome / ($daySeconds / 3600))) ?> / hour average<?php endif; ?><?php endif; ?><?php else: ?><b>—</b><?php endif; ?></div>
                     </a>
                 <?php endforeach; ?>
             </div>
