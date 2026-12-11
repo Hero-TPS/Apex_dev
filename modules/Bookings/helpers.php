@@ -299,6 +299,30 @@ function deleteBookingFromGoogleCalendar(string $eventId): bool
 }
 
 /**
+ * Re-sends a booking's Google Calendar event from what is saved now, for quick
+ * changes made outside the edit form (Prepaid tick, payment method, driver).
+ * Does nothing when the booking has no calendar event.
+ */
+function syncBookingCalendarEvent(PDO $pdo, int $bookingId): void
+{
+    $bookingDetails = getBookingById($pdo, $bookingId);
+    if (!$bookingDetails || empty($bookingDetails['google_calendar_event_id'])) {
+        return;
+    }
+
+    $bookingDetails['pickup_location'] = $bookingDetails['was_swapped']
+        ? $bookingDetails['original_destination'] : $bookingDetails['original_pickup'];
+    $bookingDetails['destination'] = $bookingDetails['was_swapped']
+        ? $bookingDetails['original_pickup'] : $bookingDetails['original_destination'];
+
+    $tz = new DateTimeZone(TIME_ZONE);
+    $start_datetime = new DateTime($bookingDetails['trip_date'] . ' ' . $bookingDetails['start_time'], $tz);
+    $end_datetime = new DateTime($bookingDetails['trip_date'] . ' ' . $bookingDetails['end_time'], $tz);
+
+    updateBookingInGoogleCalendar($bookingDetails, $start_datetime, $end_datetime);
+}
+
+/**
  * Update Google Calendar event for a booking (e.g., after edit)
  * Returns event ID on success, null on failure
  */

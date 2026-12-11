@@ -584,6 +584,9 @@ function handleUpdatePaid()
         $stmt = $pdo->prepare("UPDATE bookings SET payment_received = ?, updated_at = NOW() WHERE id = ?");
         $stmt->execute([$paid, $booking_id]);
 
+        // The calendar event title shows 💰 when paid, so refresh it now
+        syncBookingCalendarEvent($pdo, $booking_id);
+
         logInfo('BOOKING_API', 'Payment received flag changed from the bookings list', [
             'booking_id' => $booking_id,
             'payment_received' => $paid,
@@ -619,6 +622,9 @@ function handleUpdateBooking()
             if ($stmt->rowCount() === 0) {
                 throw new Exception('Booking not found.');
             }
+
+            // The calendar event description lists the payment method, so refresh it now
+            syncBookingCalendarEvent($pdo, $booking_id);
 
             jsonResponse(['success' => true, 'message' => 'Payment method updated.']);
         }
@@ -1359,19 +1365,7 @@ function handleAssignDriver()
         // Sync the Google Calendar event so the 👤 icon (and driver info in
         // the event description) reflects this immediately, instead of
         // waiting for the booking's next edit-save to regenerate the title.
-        $bookingDetails = getBookingById($pdo, $bookingId);
-        if ($bookingDetails && !empty($bookingDetails['google_calendar_event_id'])) {
-            $bookingDetails['pickup_location'] = $bookingDetails['was_swapped']
-                ? $bookingDetails['original_destination'] : $bookingDetails['original_pickup'];
-            $bookingDetails['destination'] = $bookingDetails['was_swapped']
-                ? $bookingDetails['original_pickup'] : $bookingDetails['original_destination'];
-
-            $tz = new DateTimeZone(TIME_ZONE);
-            $start_datetime = new DateTime($bookingDetails['trip_date'] . ' ' . $bookingDetails['start_time'], $tz);
-            $end_datetime = new DateTime($bookingDetails['trip_date'] . ' ' . $bookingDetails['end_time'], $tz);
-
-            updateBookingInGoogleCalendar($bookingDetails, $start_datetime, $end_datetime);
-        }
+        syncBookingCalendarEvent($pdo, $bookingId);
 
         jsonResponse(['success' => true, 'message' => $driver_id ? 'Driver assigned.' : 'Driver removed.']);
 
