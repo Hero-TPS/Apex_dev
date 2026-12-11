@@ -99,8 +99,8 @@
     }
 }
 
-.at-gps-uber {
-    background: linear-gradient(135deg, #34495e, #2c3e50);
+.page-action-btn.at-gps-uber {   /* Uber red, as on the GPS map and report */
+    background: linear-gradient(135deg, #c0392b, #a93226);
 }
 
 /* Pause and resume an Apex trip: Apex dark blue, same shape as the other job buttons.

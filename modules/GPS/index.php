@@ -60,15 +60,15 @@ include ROOT_DIR . '/includes/header.php';
         <div class="at-gps-buttons" id="gpsResume" hidden></div>
 
         <div class="at-gps-buttons">
-            <button type="button" class="page-action-btn at-gps-btn at-gps-uber" data-press="go_uber">Go to Uber pickup</button>
-            <button type="button" class="page-action-btn at-gps-btn at-gps-uber" data-press="pickup_uber">Uber pickup</button>
-            <button type="button" class="page-action-btn at-gps-btn at-gps-uber" data-press="drop_uber">Uber drop off</button>
-        </div>
-
-        <div class="at-gps-buttons">
             <button type="button" class="page-action-btn edit at-gps-btn" data-press="go_apex">Go to Apex pickup</button>
             <button type="button" class="page-action-btn edit at-gps-btn" data-press="pickup_apex">Apex pickup</button>
             <button type="button" class="page-action-btn edit at-gps-btn" data-press="drop_apex">Apex drop off</button>
+        </div>
+
+        <div class="at-gps-buttons">
+            <button type="button" class="page-action-btn at-gps-btn at-gps-uber" data-press="go_uber">Go to Uber pickup</button>
+            <button type="button" class="page-action-btn at-gps-btn at-gps-uber" data-press="pickup_uber">Uber pickup</button>
+            <button type="button" class="page-action-btn at-gps-btn at-gps-uber" data-press="drop_uber">Uber drop off</button>
         </div>
 
         <div class="at-gps-buttons">
@@ -134,7 +134,7 @@ include ROOT_DIR . '/includes/header.php';
                 }
 
                 function noticeLine(stage) {
-                    var dot = stage.job === 'Uber' ? '⚫' : (stage.job === 'Apex' ? '🔵' : '🟠');
+                    var dot = stage.job === 'Uber' ? '🔴' : (stage.job === 'Apex' ? '🔵' : '🟠');
                     var line = '🟠 BETWEEN JOBS';
                     if (stage.code === 'loaded') line = dot + ' ' + stage.job.toUpperCase() + ' · PASSENGER ON BOARD';
                     if (stage.code === 'to_pickup') line = dot + ' ' + stage.job.toUpperCase() + ' · GOING TO PICKUP';
@@ -410,7 +410,7 @@ include ROOT_DIR . '/includes/header.php';
 
                 var JOB_NAMES = { uber: 'Uber', apex: 'Apex' };
                 var JOB_CLASSES = { uber: 'at-gps-uber', apex: 'edit' };
-                var JOB_DOTS = { uber: '⚫', apex: '🔵' };
+                var JOB_DOTS = { uber: '🔴', apex: '🔵' };
 
                 /**
                  * Going to a pickup and a button of the other job pressed: ask whether the go to pickup was for the wrong
