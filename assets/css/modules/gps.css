@@ -20,22 +20,38 @@
 }
 
 .at-gps-state {
-    padding: 14px 16px;
+    padding: 16px 16px;
     border-radius: 8px;
-    background: #f4f6f8;
-    border-left: 6px solid #95a5a6;
+    background: #95a5a6;
+    color: #fff;
     margin-bottom: 8px;
-    font-size: 18px;
+    font-size: 22px;
+    font-weight: 700;
+    text-transform: uppercase;
+    line-height: 1.25;
 }
 
-.at-gps-state-between { background: #fff8e1; border-left-color: #f39c12; }
-.at-gps-state-to_pickup { background: #e8f4fd; border-left-color: #3498db; }
-.at-gps-state-loaded { background: #e9f7ef; border-left-color: #27ae60; }
+.at-gps-since {
+    font-weight: 400;
+}
 
-.at-gps-sub {
-    font-size: 13px;
-    color: #666;
-    margin-top: 4px;
+/* Background in the job colour: dark with the passenger on board, lighter going to the pickup, orange between jobs.
+   The lighter shades take dark text so they stay readable in sunlight. */
+.at-gps-state-between { background: #f39c12; color: #222; }
+.at-gps-state-to_pickup.at-gps-state-uber { background: #f1948a; color: #222; }
+.at-gps-state-loaded.at-gps-state-uber { background: #c0392b; }
+.at-gps-state-to_pickup.at-gps-state-apex { background: #7fb0ea; color: #222; }
+.at-gps-state-loaded.at-gps-state-apex { background: #1f4e9c; }
+
+.at-gps-state .at-gps-paused {
+    text-transform: none;
+}
+
+@media (max-width: 768px) {
+    .at-gps-state {
+        font-size: 26px;
+        padding: 18px 16px;
+    }
 }
 
 .at-gps-fresh {
@@ -56,10 +72,11 @@
     margin: 10px 0;
 }
 
-.at-gps-btn {
+/* Two classes, so they win over .page-action-btn in styles.css (this file is imported before it) */
+.page-action-btn.at-gps-btn {
     width: 100%;
     padding: 18px 10px;
-    font-size: 16px;
+    font-size: 20px;
     white-space: normal;
     text-transform: uppercase;
 }
@@ -72,9 +89,9 @@
         margin: 14px 0;
     }
 
-    .at-gps-btn {
-        padding: 44px 8px;
-        font-size: 22px;
+    .page-action-btn.at-gps-btn {
+        padding: 40px 8px;
+        font-size: 27px;
         font-weight: 700;
         line-height: 1.2;
         min-width: 0;
@@ -89,12 +106,12 @@
     }
 
     /* No hover lift on a touch screen: it stays stuck after a tap */
-    .at-gps-btn:hover {
+    .page-action-btn.at-gps-btn:hover {
         transform: none;
         box-shadow: none;
     }
 
-    .at-gps-btn:active {
+    .page-action-btn.at-gps-btn:active {
         filter: brightness(0.85);
     }
 }

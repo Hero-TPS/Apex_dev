@@ -209,13 +209,12 @@ include ROOT_DIR . '/includes/header.php';
                     var logging = !!(session && session.open);
 
                     // State line
-                    var stateBox = $('#gpsState').empty().attr('class', 'at-gps-state at-gps-state-' + state.stage.code);
+                    // Coloured like the job (Uber red, Apex blue, between jobs orange), so it reads at a glance
+                    var stateBox = $('#gpsState').empty().attr('class', 'at-gps-state at-gps-state-' + state.stage.code
+                        + (logging && state.stage.job ? ' at-gps-state-' + state.stage.job.toLowerCase() : ''));
                     if (logging) {
                         stateBox.append($('<strong>').text(state.stage.text));
-                        stateBox.append($('<span>').text(' since ' + timeOf(state.stage.since)));
-                        stateBox.append($('<div>').addClass('at-gps-sub').text(
-                            'Logging since ' + session.started_at.substring(0, 16) + ' (' + minutesText(session.minutes) + ')'
-                            + ' · ' + session.points + ' GPS points'));
+                        stateBox.append($('<span>').addClass('at-gps-since').text(' since ' + timeOf(state.stage.since).substring(0, 5)));
                         (state.paused || []).forEach(function (job) {
                             stateBox.append($('<div>').addClass('at-gps-paused').text(
                                 '⏸️ ' + job.job + ' trip from ' + hourMinute(job.started_at) + ' paused since ' + hourMinute(job.paused_at)
