@@ -127,7 +127,7 @@ $summaryCard = function (array $totals, int $seconds, float $kmTotal, string $to
     echo '<div class="at-gps-card">';
     foreach (GPS_REPORT_GROUPS as $key => $name) {
         $t = $totals[$key];
-        $row($classes[$key], str_replace(': ', ' ', $name), 'moving ' . $time($t['moving_seconds']),
+        $row($classes[$key], str_replace(': ', ' ', $name), '',
             $time($t['seconds']) . ' · ' . $km($t['km']), $fuel($t['km']));
         // Uber total under the two Uber rows, Apex total under the two Apex rows
         if ($key === 'uber_trip' || $key === 'apex_trip') {
@@ -135,11 +135,11 @@ $summaryCard = function (array $totals, int $seconds, float $kmTotal, string $to
             $go = $totals[$cat . '_to_pickup'];
             $kmJob = $go['km'] + $t['km'];
             $row('at-gps-' . $cat . '-row at-gps-subtotal-row', ($cat === 'uber' ? 'Uber' : 'Apex') . ' total',
-                'moving ' . $time($go['moving_seconds'] + $t['moving_seconds']),
+                '',
                 $time($go['seconds'] + $t['seconds']) . ' · ' . $km($kmJob), $fuel($kmJob));
         }
     }
-    $row('at-gps-total-row', $totalName, 'moving ' . $time(array_sum(array_column($totals, 'moving_seconds'))),
+    $row('at-gps-total-row', $totalName, '',
         $time($seconds) . ' · ' . $km($kmTotal), '');
     echo '</div>';
 
@@ -588,8 +588,6 @@ include ROOT_DIR . '/includes/header.php';
                     the pickup trip from "Pickup" until "Drop off", and everything else is between jobs.</li>
                 <li>Distance is added up from the GPS points of each stretch. Points with an accuracy worse than
                     <?= GPS_REPORT_MAX_ACCURACY_M ?> m and jumps above <?= GPS_REPORT_MAX_SPEED_KMH ?> km/h are ignored.</li>
-                <li>Moving is the time between points that are at most <?= GPS_REPORT_MAX_GAP_SECONDS ?> s apart at
-                    <?= GPS_REPORT_MIN_MOVING_KMH ?> km/h or more. Time minus moving is time standing still.</li>
                 <li>Income is typed in per trip (going to the pickup and the pickup trip together). A trip's profit is its income less the fuel of those two
                     stretches. Between-jobs fuel is not part of a trip's profit. The total profit of a day or week is all income less all fuel.
                     The percentage next to a profit is that profit as a share of the income (negative when fuel cost more than the income).</li>
