@@ -62,6 +62,10 @@ try {
             $result = gpsSessionEditTime($pdo, $eventId, (string) ($_POST['time'] ?? ''));
             break;
 
+        case 'claim_go':
+            $result = gpsSessionClaimGo($pdo, $eventId);
+            break;
+
         case 'switch_job':
             $result = gpsSessionSwitchJob($pdo, $eventId);
             break;

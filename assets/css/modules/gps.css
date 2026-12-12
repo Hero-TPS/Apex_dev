@@ -432,3 +432,10 @@
 .at-gps-bar-uber { background: #c0392b; }
 .at-gps-bar-apex { background: #1f4e9c; }
 .at-gps-bar-between { background: #f39c12; }
+
+/* GPS Report: turn a between-jobs stretch into the next trip's going to pickup */
+.page-action-btn.at-gps-claim {
+    display: block;
+    margin-top: 6px;
+    font-size: 13px;
+}

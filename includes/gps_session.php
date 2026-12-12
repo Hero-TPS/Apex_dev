@@ -528,6 +528,31 @@ function gpsSessionSwitchJob(PDO $pdo, int $eventId): array
     return ['ok' => true, 'message' => gpsSessionLabel('go_' . $old) . ' changed to ' . gpsSessionLabel('go_' . $new) . '.'];
 }
 
+/**
+ * A "go to pickup" that was filled in at the pickup (forgotten) is moved back to the button before it, so the
+ * between-jobs stretch in front of the trip becomes its going to pickup. It becomes a pressed event, so its time
+ * can then be changed like any other press.
+ */
+function gpsSessionClaimGo(PDO $pdo, int $eventId): array
+{
+    $stmt = $pdo->prepare("SELECT * FROM gps_events WHERE id = ? AND source = 'auto'");
+    $stmt->execute([$eventId]);
+    $event = $stmt->fetch() ?: null;
+    $parsed = $event !== null ? gpsSessionParseType($event['event_type']) : null;
+    if ($parsed === null || $parsed['step'] !== 1) {
+        return ['ok' => false, 'message' => 'Only a filled-in go to pickup can be moved.'];
+    }
+    $previous = $pdo->prepare("SELECT occurred_at FROM gps_events WHERE session_id = ? AND id < ? ORDER BY id DESC LIMIT 1");
+    $previous->execute([$event['session_id'], $eventId]);
+    $before = $previous->fetchColumn();
+    if ($before === false || strtotime($before) >= strtotime($event['occurred_at'])) {
+        return ['ok' => false, 'message' => 'There is no time between jobs before this trip to use.'];
+    }
+    $pdo->prepare("UPDATE gps_events SET occurred_at = ?, source = 'press', auto_for = NULL WHERE id = ?")
+        ->execute([$before, $eventId]);
+    return ['ok' => true, 'message' => gpsSessionLabel($event['event_type']) . ' moved to ' . substr($before, 11, 5) . '.'];
+}
+
 /** Delete a pressed job event and the steps filled in for it. Start, End, Pause and Resume are removed with Undo instead. */
 function gpsSessionDeleteEvent(PDO $pdo, int $eventId): array
 {

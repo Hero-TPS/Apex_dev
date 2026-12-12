@@ -356,6 +356,10 @@ include ROOT_DIR . '/includes/header.php';
                                                 <button type="button" class="at-gps-icon at-gps-ev-switch" data-other="<?= $evParsed['job'] === 'uber' ? 'Apex' : 'Uber' ?>" title="Switch to <?= $evParsed['job'] === 'uber' ? 'Apex' : 'Uber' ?>">⇄</button>
                                             <?php endif; ?>
                                         </small>
+                                    <?php endif; ?>
+                                    <?php if ($seg['claim'] !== null): ?>
+                                        <button type="button" class="page-action-btn edit at-gps-small at-gps-claim" data-event="<?= (int) $seg['claim']['event_id'] ?>"
+                                            data-label="<?= $h(gpsSessionLabel($seg['claim']['type'])) ?>">→ <?= $h(gpsSessionLabel($seg['claim']['type'])) ?></button>
                                     <?php endif; ?></div>
                                 <div class="at-gps-row-nums"><?= $h($time($seg['to'] - $seg['from'])) ?> · <?= $h($km($seg['km'])) ?><br><?= $h($fuel($seg['km'])) ?></div>
                             </div>
@@ -477,6 +481,13 @@ include ROOT_DIR . '/includes/header.php';
                     var $ev = $(this).closest('.at-gps-row-event');
                     if (confirm('Delete "' + $ev.data('label') + '" and the steps filled in for it?')) {
                         eventAction('delete', { event_id: $ev.data('event') }, $ev.find('button'));
+                    }
+                });
+
+                // A forgotten go to pickup: this between-jobs stretch becomes the next trip's going to pickup
+                $('.at-gps-claim').on('click', function () {
+                    if (confirm('Count this between jobs as "' + $(this).data('label') + '"? You can change the start time afterwards with ✏️.')) {
+                        eventAction('claim_go', { event_id: $(this).data('event') }, $(this));
                     }
                 });
 
