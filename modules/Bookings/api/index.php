@@ -223,6 +223,7 @@ function handleGetBookings()
                 'trip_date' => date('d/m/y', strtotime($row['trip_date'])),
                 'trip_date_raw' => $row['trip_date'],
                 'start_time' => date('H:i', strtotime($row['start_time'])),
+                'end_time' => $row['end_time'] ? date('H:i', strtotime($row['end_time'])) : null,
                 'status' => $row['status'],
                 'is_overdue' => $isOverdue,
                 'is_today' => $isToday,
@@ -234,6 +235,7 @@ function handleGetBookings()
                     ? buildFlightradarUrl($row['flight_number'])
                     : '',
                 'cost' => 'R' . number_format((float) $row['cost'], 2),
+                'cost_value' => (float) $row['cost'],
                 'payment_received' => (bool) $row['payment_received'],
                 'payment_badge' => paymentMethodBadge($row['payment_method'] ?? ''),
                 'payment_method' => normalizePaymentMethod($row['payment_method'] ?? ''),
@@ -1161,6 +1163,8 @@ function handleTomorrowsBookings()
             $row['whatsapp_url'] = buildWhatsAppUrl($row['client_phone'], $message);
             $row['message_content'] = $message;
             $row['payment_badge'] = paymentMethodBadge($row['payment_method'] ?? '');
+            $flight = trim((string) ($row['flight_number'] ?? ''));
+            $row['flightradar_url'] = $flight !== '' && strcasecmp($flight, 'TBC') !== 0 ? buildFlightradarUrl($flight) : '';
             $row['already_confirmed'] = (
                 !empty($row['last_confirmed_at']) &&
                 substr($row['last_confirmed_at'], 0, 10) === $today

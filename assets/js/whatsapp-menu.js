@@ -1,9 +1,73 @@
 // assets/js/whatsapp-menu.js
 // Behaviour for the WhatsApp dropdown menu: open / close, and log the message when one is sent.
 // Markup comes from renderWhatsAppMenu() in modules/WhatsApp/helpers.php (and the same markup
-// built in JS in modules/Clients/index.php). Loaded site-wide via includes/header.php.
+// built in JS in modules/Clients/index.php, and by atBuildBookingWaMenu() below for the Bookings index and the
+// Dashboard). Loaded site-wide via includes/header.php.
 (function () {
     'use strict';
+
+    function esc(text) {
+        return String(text === null || text === undefined ? '' : text)
+            .replace(/&/g, '&amp;')
+            .replace(/"/g, '&quot;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;');
+    }
+
+    // The dropdown has something to send: the client's number, or a message with its own (a passenger's).
+    // booking is a row from the Bookings API list (client_phone, wa_messages, id, contact_id).
+    window.atWaHasTarget = function (booking) {
+        return !!booking.client_phone || (booking.wa_messages || []).some(function (m) { return !!m.phone; });
+    };
+
+    // WhatsApp dropdown for a booking. Same markup as renderWhatsAppMenu() in modules/WhatsApp/helpers.php
+    // (the booking page): client messages, a blank message to the client, then each section ("To passenger")
+    // under its heading, sent to that message's own number. buttonClass styles the toggle button.
+    // Used by: modules/Bookings/index.php, dashboard/index.php
+    window.atBuildBookingWaMenu = function (booking, buttonClass) {
+        var ids = ' data-booking-id="' + booking.id + '" data-contact-id="' + booking.contact_id + '"';
+
+        function waItem(m) {
+            var phone = m.phone || booking.client_phone;
+            if (!phone) { return ''; }
+            var url = 'https://wa.me/' + phone;
+            if (m.text) {
+                url += '?text=' + encodeURIComponent(m.text);
+            } else if (!m.blank) {
+                return ''; // e.g. bank details not filled in yet: nothing to send
+            }
+            // A tomorrow reminder to the client marks the booking confirmed when sent
+            var confirm = m.confirm ? ' data-wa-confirm="1"' : '';
+            var note = m.note ? '<small class="at-wa-menu-note">' + esc(m.note) + '</small>' : '';
+            return '<a class="at-wa-menu-item' + (m.confirm ? ' at-wa-menu-item--reminder' : '') + '" target="_blank" rel="noopener" href="' + url + '"' +
+                ' data-wa-key="' + esc(m.key) + '" data-wa-msg="' + esc(m.text || '') + '"' + confirm + ids + '>' + esc(m.label) + note + '</a>';
+        }
+
+        var items = '';
+        var sections = {};
+        var sectionOrder = [];
+        (booking.wa_messages || []).forEach(function (m) {
+            if (m.section) {
+                if (!sections[m.section]) { sections[m.section] = []; sectionOrder.push(m.section); }
+                sections[m.section].push(m);
+            } else {
+                items += waItem(m);
+            }
+        });
+        if (booking.client_phone) {
+            items += waItem({ key: 'message', label: 'Blank message', text: '', blank: true });
+        }
+        sectionOrder.forEach(function (heading) {
+            var sectionItems = '';
+            sections[heading].forEach(function (m) { sectionItems += waItem(m); });
+            if (sectionItems) {
+                items += '<div class="at-wa-menu-heading">' + esc(heading) + '</div>' + sectionItems;
+            }
+        });
+        return '<div class="at-wa-menu"><button type="button" class="' + (buttonClass || '') + ' at-wa-menu-toggle"' +
+            ' aria-haspopup="true" aria-expanded="false">WhatsApp ▾</button>' +
+            '<div class="at-wa-menu-list" hidden>' + items + '</div></div>';
+    };
 
     function closeAll(except) {
         document.querySelectorAll('.at-wa-menu').forEach(function (menu) {

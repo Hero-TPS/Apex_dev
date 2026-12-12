@@ -129,59 +129,9 @@ include ROOT_DIR . '/includes/header.php';
             return '<div class="at-passenger-line">Passenger: ' + escapeHtml(booking.passenger_name) + '</div>';
         }
 
-        // The dropdown has something to send: the client's number, or a message with its own (a passenger's)
-        function hasWaTarget(booking) {
-            return !!booking.client_phone || (booking.wa_messages || []).some(function (m) { return !!m.phone; });
-        }
-
-        // WhatsApp dropdown for a booking row. Same markup as renderWhatsAppMenu() in
-        // modules/WhatsApp/helpers.php (the booking page): client messages, a blank message to the client,
-        // then each section ("To passenger") under its heading, sent to that message's own number.
-        // Behaviour and logging live in assets/js/whatsapp-menu.js.
-        function buildWaMenu(booking) {
-            var ids = ' data-booking-id="' + booking.id + '" data-contact-id="' + booking.contact_id + '"';
-
-            function waItem(m) {
-                var phone = m.phone || booking.client_phone;
-                if (!phone) { return ''; }
-                var url = 'https://wa.me/' + phone;
-                if (m.text) {
-                    url += '?text=' + encodeURIComponent(m.text);
-                } else if (!m.blank) {
-                    return ''; // e.g. bank details not filled in yet: nothing to send
-                }
-                // A tomorrow reminder to the client marks the booking confirmed when sent
-                var confirm = m.confirm ? ' data-wa-confirm="1"' : '';
-                var note = m.note ? '<small class="at-wa-menu-note">' + escapeHtml(m.note) + '</small>' : '';
-                return '<a class="at-wa-menu-item' + (m.confirm ? ' at-wa-menu-item--reminder' : '') + '" target="_blank" rel="noopener" href="' + url + '"' +
-                    ' data-wa-key="' + escapeHtmlAttr(m.key) + '" data-wa-msg="' + escapeHtmlAttr(m.text || '') + '"' + confirm + ids + '>' + escapeHtml(m.label) + note + '</a>';
-            }
-
-            var items = '';
-            var sections = {};
-            var sectionOrder = [];
-            (booking.wa_messages || []).forEach(function (m) {
-                if (m.section) {
-                    if (!sections[m.section]) { sections[m.section] = []; sectionOrder.push(m.section); }
-                    sections[m.section].push(m);
-                } else {
-                    items += waItem(m);
-                }
-            });
-            if (booking.client_phone) {
-                items += waItem({ key: 'message', label: 'Blank message', text: '', blank: true });
-            }
-            sectionOrder.forEach(function (heading) {
-                var sectionItems = '';
-                sections[heading].forEach(function (m) { sectionItems += waItem(m); });
-                if (sectionItems) {
-                    items += '<div class="at-wa-menu-heading">' + escapeHtml(heading) + '</div>' + sectionItems;
-                }
-            });
-            return '<div class="at-wa-menu"><button type="button" class="action-btn whatsapp-btn at-wa-menu-toggle"' +
-                ' aria-haspopup="true" aria-expanded="false">WhatsApp ▾</button>' +
-                '<div class="at-wa-menu-list" hidden>' + items + '</div></div>';
-        }
+        // WhatsApp dropdown for a booking row: built by assets/js/whatsapp-menu.js (shared with the Dashboard)
+        function hasWaTarget(booking) { return window.atWaHasTarget(booking); }
+        function buildWaMenu(booking) { return window.atBuildBookingWaMenu(booking, 'action-btn whatsapp-btn'); }
 
         // Payment methods for the dropdown under the cost, from PAYMENT_METHODS
         var paymentMethods = <?= json_encode(array_map('paymentMethodBadge', array_combine(array_keys(PAYMENT_METHODS), array_keys(PAYMENT_METHODS)))) ?>;
