@@ -393,7 +393,7 @@
     width: 100%;
 }
 
-/* GPS Report: the button press a stretch starts at, with change time, delete and switch job */
+/* GPS Report: the button press a stretch starts at, under its name */
 .at-gps-row-event {
     display: block;
     font-weight: 400;
@@ -402,16 +402,81 @@
     margin-top: 2px;
 }
 
-.at-gps-row-event .at-gps-icon {
-    font-size: 15px;
-    padding: 2px 5px;
+.at-gps-row-pen {
+    font-size: 18px;
+    padding: 4px 2px 4px 6px;
 }
 
-.at-gps-row-edit {
+/* GPS Report: ✏️ panel and insert panel under a row */
+.at-gps-panel {
+    padding: 10px;
+    background: #fffbea;
+    border-left: 6px solid #f1c40f;
+    border-bottom: 1px solid #eee;
+    font-size: 14px;
+}
+
+.at-gps-panel label {
+    display: block;
+    font-weight: 600;
+    margin: 8px 0 4px;
+}
+
+.at-gps-panel .at-gps-time-input,
+.at-gps-panel .at-gps-income-input {
+    width: 100%;
+    padding: 8px;
+    font-size: 16px;
+}
+
+.at-gps-pick {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+}
+
+.at-gps-pick-btn {
+    border: 3px solid transparent;
+    border-radius: 6px;
+    padding: 8px 4px;
+    font-size: 12px;
+    font-weight: 700;
+    color: #fff;
+    cursor: pointer;
+}
+
+.at-gps-pick-apex { background: #1f4e9c; }
+.at-gps-pick-uber { background: #c0392b; }
+.at-gps-pick-btn.at-gps-pick-on { border-color: #f1c40f; box-shadow: 0 0 0 2px #222; }
+
+.at-gps-panel-btns {
     display: flex;
     flex-wrap: wrap;
     gap: 6px;
-    margin-top: 6px;
+    margin-top: 10px;
+}
+
+.at-gps-panel-btns .page-action-btn {
+    flex: 1;
+    min-width: 0;
+}
+
+.at-gps-insert-line {
+    display: flex;
+    justify-content: center;
+    padding: 4px 0;
+    background: #fafafa;
+    border-bottom: 1px solid #eee;
+}
+
+.at-gps-insert-line button {
+    font-size: 12px;
+    border: 1px dashed #999;
+    background: #fff;
+    border-radius: 12px;
+    padding: 4px 12px;
+    color: #555;
+    cursor: pointer;
 }
 
 /* GPS Report: Time and income, a thin bar with each job type's share of the logged time */

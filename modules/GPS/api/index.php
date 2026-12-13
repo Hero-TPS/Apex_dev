@@ -62,6 +62,34 @@ try {
             $result = gpsSessionEditTime($pdo, $eventId, (string) ($_POST['time'] ?? ''));
             break;
 
+        case 'edit_event':
+            // The GPS Report's ✏️ panel: income of the trip, then the button, then the time. Only what changed is sent.
+            $result = ['ok' => true, 'message' => 'Saved.'];
+            $messages = [];
+            if (isset($_POST['amount'])) {
+                $raw = trim(str_replace(',', '.', (string) $_POST['amount']));
+                $result = ($raw !== '' && !is_numeric($raw))
+                    ? ['ok' => false, 'message' => 'The income is not a number.']
+                    : gpsReportSetIncome($pdo, (int) ($_POST['job_id'] ?? 0), $raw === '' ? null : (float) $raw);
+                $messages[] = $result['message'];
+            }
+            if ($result['ok'] && ($_POST['type'] ?? '') !== '') {
+                $result = gpsSessionChangeType($pdo, $eventId, (string) $_POST['type']);
+                $messages[] = $result['message'];
+            }
+            if ($result['ok'] && ($_POST['time'] ?? '') !== '') {
+                $result = gpsSessionEditTime($pdo, $eventId, (string) $_POST['time']);
+                $messages[] = $result['message'];
+            }
+            if ($result['ok'] && $messages) {
+                $result['message'] = implode(' ', $messages);
+            }
+            break;
+
+        case 'insert_event':
+            $result = gpsSessionInsertEvent($pdo, (int) ($_POST['session_id'] ?? 0), (string) ($_POST['type'] ?? ''), (string) ($_POST['time'] ?? ''));
+            break;
+
         case 'claim_go':
             $result = gpsSessionClaimGo($pdo, $eventId);
             break;

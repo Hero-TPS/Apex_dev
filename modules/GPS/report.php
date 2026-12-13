@@ -338,50 +338,42 @@ include ROOT_DIR . '/includes/header.php';
                             if ($seg['job_id'] !== null && $seg['job_id'] !== $lastJobId): $lastJobId = $seg['job_id']; ?>
                                 <hr class="at-gps-trip-line">
                             <?php endif; ?>
-                            <div class="at-gps-row <?= $class ?>">
+                            <?php
+                            // What the ✏️ panel works on: the button press this stretch starts at (start, end, pause and
+                            // resume only get a time), and the trip's income on a pickup trip
+                            $ev = $seg['event'] ?? null;
+                            $evEditable = $ev !== null && $ev['press'];
+                            $tripJob = ($seg['kind'] === 'trip' && $seg['job_id'] !== null) ? ($s['jobs'][$seg['job_id']] ?? null) : null;
+                            ?>
+                            <div class="at-gps-row <?= $class ?>" data-session="<?= (int) $s['session']['id'] ?>"
+                                data-from="<?= date('Y-m-d\TH:i:s', $seg['from']) ?>" data-to="<?= date('Y-m-d\TH:i:s', $seg['to']) ?>"
+                                <?php if ($evEditable): ?>data-event="<?= (int) $ev['id'] ?>" data-type="<?= $h($ev['type']) ?>"
+                                data-time="<?= $h(str_replace(' ', 'T', $ev['time'])) ?>" data-fixed="<?= gpsSessionParseType($ev['type']) === null ? 1 : 0 ?>"<?php endif; ?>
+                                <?php if ($tripJob !== null): ?>data-job="<?= (int) $tripJob['id'] ?>"
+                                data-income="<?= $tripJob['income'] !== null ? $h(number_format($tripJob['income'], 2, '.', '')) : '' ?>"<?php endif; ?>>
                                 <span class="at-gps-row-time"><?= date('H:i', $seg['from']) ?></span>
-                                <div class="at-gps-row-name"><?= $h($seg['label']) ?><?php
-                                    // The button press this stretch starts at, with the same tools as the GPS Log events list
-                                    $ev = $seg['event'] ?? null;
-                                    if ($ev !== null && $ev['press']):
-                                        $evParsed = gpsSessionParseType($ev['type']);
-                                        $evLabel = gpsSessionLabel($ev['type']); ?>
-                                        <small class="at-gps-row-event" data-event="<?= (int) $ev['id'] ?>" data-label="<?= $h($evLabel) ?>" data-time="<?= $h(str_replace(' ', 'T', $ev['time'])) ?>">
-                                            <?= $h($evLabel) ?>
-                                            <button type="button" class="at-gps-icon at-gps-ev-edit" title="Change time">✏️</button>
-                                            <?php if ($evParsed !== null): ?>
-                                                <button type="button" class="at-gps-icon at-gps-ev-delete" title="Delete">🗑️</button>
-                                            <?php endif; ?>
-                                            <?php if ($evParsed !== null && $evParsed['step'] === 1): ?>
-                                                <button type="button" class="at-gps-icon at-gps-ev-switch" data-other="<?= $evParsed['job'] === 'uber' ? 'Apex' : 'Uber' ?>" title="Switch to <?= $evParsed['job'] === 'uber' ? 'Apex' : 'Uber' ?>">⇄</button>
-                                            <?php endif; ?>
-                                        </small>
-                                    <?php endif; ?>
+                                <div class="at-gps-row-name"><?= $h($seg['label']) ?><?php if ($ev !== null): ?>
+                                    <small class="at-gps-row-event"><?= $h(gpsSessionLabel($ev['type'])) ?><?= $ev['press'] ? '' : ' (filled in)' ?></small><?php endif; ?>
                                     <?php if ($seg['claim'] !== null): ?>
                                         <button type="button" class="page-action-btn edit at-gps-small at-gps-claim" data-event="<?= (int) $seg['claim']['event_id'] ?>"
                                             data-label="<?= $h(gpsSessionLabel($seg['claim']['type'])) ?>">→ <?= $h(gpsSessionLabel($seg['claim']['type'])) ?></button>
                                     <?php endif; ?></div>
                                 <div class="at-gps-row-nums"><?= $h($time($seg['to'] - $seg['from'])) ?> · <?= $h($km($seg['km'])) ?><br><?= $h($fuel($seg['km'])) ?></div>
+                                <button type="button" class="at-gps-icon at-gps-row-pen" title="Edit">✏️</button>
                             </div>
                             <?php if ($seg['job_last'] && isset($s['jobs'][$seg['job_id']])):
                                 $job = $s['jobs'][$seg['job_id']];
                                 $jobFuel = $rates['rand'] !== null ? $job['km'] * $rates['rand'] : null;
                                 ?>
-                                <form class="at-gps-income-row <?= $class ?>" data-job="<?= (int) $job['id'] ?>">
-                                    <div class="at-gps-income-line">
-                                        <label class="at-gps-income-label" for="income-<?= (int) $job['id'] ?>">Income R</label>
-                                        <input type="number" inputmode="decimal" step="0.01" min="0" name="amount" id="income-<?= (int) $job['id'] ?>" class="at-gps-income-input"
-                                            value="<?= $job['income'] !== null ? $h(number_format($job['income'], 2, '.', '')) : '' ?>">
-                                        <button type="submit" class="action-btn <?= $job['income'] !== null ? 'edit-btn' : 'at-gps-save-btn' ?>"><?= $job['income'] !== null ? 'Update' : 'Save' ?></button>
-                                    </div>
-                                    <?php if ($job['income'] !== null && $jobFuel !== null):
-                                        $profit = $job['income'] - $jobFuel; ?>
-                                        <div class="at-gps-income-result"><b>Profit <?= $h($money($profit)) ?></b>
-                                            · Fuel <?= $h($money($jobFuel)) ?> · <?= $h(number_format($job['km'] * $rates['litres'], 1)) ?> l</div>
+                                <div class="at-gps-income-row <?= $class ?>">
+                                    <?php if ($job['income'] !== null): ?>
+                                        <div class="at-gps-income-result"><b>Income <?= $h($money($job['income'])) ?></b>
+                                            <?php if ($jobFuel !== null): ?> · <?= $h($profitText($job['income'], $job['km'])) ?>
+                                                · fuel <?= $h($money($jobFuel)) ?><?php endif; ?></div>
                                     <?php else: ?>
-                                        <div class="at-gps-income-result"><?= $h($time($job['seconds'])) ?> · <?= $h($km($job['km'])) ?></div>
+                                        <div class="at-gps-income-result">No income yet: ✏️ on the trip to add it · <?= $h($time($job['seconds'])) ?> · <?= $h($km($job['km'])) ?></div>
                                     <?php endif; ?>
-                                </form>
+                                </div>
                             <?php endif; ?>
                         <?php endforeach; ?>
                         <?php $showMarks(null); ?>
@@ -452,8 +444,13 @@ include ROOT_DIR . '/includes/header.php';
                                 location.reload();
                                 return;
                             }
-                            $('#gpsIncomeMessage').empty().append($('<div>').addClass('error-message').text(response.message));
-                            $('#gpsIncomeMessage')[0].scrollIntoView({ behavior: 'smooth', block: 'center' });
+                            var $panel = $buttons.first().closest('.at-gps-panel');
+                            if ($panel.length) {
+                                alertBox($panel, response.message);
+                            } else {
+                                $('#gpsIncomeMessage').empty().append($('<div>').addClass('error-message').text(response.message));
+                                $('#gpsIncomeMessage')[0].scrollIntoView({ behavior: 'smooth', block: 'center' });
+                            }
                             $buttons.prop('disabled', false);
                         },
                         error: function () {
@@ -463,63 +460,121 @@ include ROOT_DIR . '/includes/header.php';
                     });
                 }
 
-                $('.at-gps-ev-edit').on('click', function () {
-                    var $ev = $(this).closest('.at-gps-row-event');
-                    if ($ev.find('.at-gps-time-input').length) return;
-                    var input = $('<input type="datetime-local" step="1" class="at-gps-time-input">').val($ev.data('time'));
-                    var save = $('<button type="button" class="page-action-btn save at-gps-small">').text('Save');
-                    var cancel = $('<button type="button" class="page-action-btn back at-gps-small">').text('Cancel');
-                    var box = $('<span class="at-gps-row-edit">').append(input, save, cancel);
-                    $ev.append(box);
-                    save.on('click', function () {
-                        eventAction('edit_time', { event_id: $ev.data('event'), time: input.val() }, $ev.find('button'));
+                // ✏️ panel: change the button, its time, the trip's income (pickup), or delete it; insert a button
+                var BUTTONS = [['go_apex', 'Go to Apex pickup'], ['pickup_apex', 'Apex pickup'], ['drop_apex', 'Apex drop off'],
+                    ['go_uber', 'Go to Uber pickup'], ['pickup_uber', 'Uber pickup'], ['drop_uber', 'Uber drop off']];
+
+                function buttonPicker(selected) {
+                    var box = $('<div class="at-gps-pick">');
+                    $.each(BUTTONS, function (i, b) {
+                        $('<button type="button">').addClass('at-gps-pick-btn ' + (/_uber$/.test(b[0]) ? 'at-gps-pick-uber' : 'at-gps-pick-apex'))
+                            .toggleClass('at-gps-pick-on', b[0] === selected).attr('data-type', b[0]).text(b[1])
+                            .on('click', function () {
+                                box.find('.at-gps-pick-btn').removeClass('at-gps-pick-on');
+                                $(this).addClass('at-gps-pick-on');
+                                box.trigger('picked', b[0]);
+                            }).appendTo(box);
                     });
-                    cancel.on('click', function () { box.remove(); });
-                });
+                    return box;
+                }
 
-                $('.at-gps-ev-delete').on('click', function () {
-                    var $ev = $(this).closest('.at-gps-row-event');
-                    if (confirm('Delete "' + $ev.data('label') + '" and the steps filled in for it?')) {
-                        eventAction('delete', { event_id: $ev.data('event') }, $ev.find('button'));
+                function closePanels() {
+                    $('.at-gps-panel, .at-gps-insert-line').remove();
+                }
+
+                function insertLine($row) {
+                    var from = $row.attr('data-from').substring(11, 16), to = $row.attr('data-to').substring(11, 16);
+                    var line = $('<div class="at-gps-insert-line">');
+                    $('<button type="button">').text('＋ Insert a button between ' + from + ' and ' + to).on('click', function () {
+                        line.remove();
+                        openInsert($row);
+                    }).appendTo(line);
+                    return line;
+                }
+
+                function openInsert($row) {
+                    closePanels();
+                    var type = null;
+                    var from = new Date($row.attr('data-from')), to = new Date($row.attr('data-to'));
+                    var middle = new Date((from.getTime() + to.getTime()) / 2);
+                    var pad = function (n) { return (n < 10 ? '0' : '') + n; };
+                    var value = middle.getFullYear() + '-' + pad(middle.getMonth() + 1) + '-' + pad(middle.getDate()) + 'T'
+                        + pad(middle.getHours()) + ':' + pad(middle.getMinutes()) + ':00';
+                    var panel = $('<div class="at-gps-panel">');
+                    var picker = buttonPicker(null).on('picked', function (e, picked) { type = picked; });
+                    var input = $('<input type="datetime-local" step="1" class="at-gps-time-input">').val(value);
+                    panel.append($('<label>').text('New button'), picker,
+                        $('<label>').text('Time (between ' + $row.attr('data-from').substring(11, 16) + ' and ' + $row.attr('data-to').substring(11, 16) + ')'), input);
+                    var add = $('<button type="button" class="page-action-btn save">').text('＋ Insert');
+                    var cancel = $('<button type="button" class="page-action-btn back">').text('Cancel').on('click', closePanels);
+                    add.on('click', function () {
+                        if (!type) { alertBox(panel, 'Pick the button to insert.'); return; }
+                        eventAction('insert_event', { session_id: $row.data('session'), type: type, time: input.val() }, panel.find('button'));
+                    });
+                    panel.append($('<div class="at-gps-panel-btns">').append(add, cancel));
+                    $row.after(panel);
+                }
+
+                function alertBox(panel, text) {
+                    panel.find('.at-gps-panel-error').remove();
+                    panel.prepend($('<div class="error-message at-gps-panel-error">').text(text));
+                }
+
+                $('.at-gps-row-pen').on('click', function () {
+                    var $row = $(this).closest('.at-gps-row');
+                    var open = $row.next('.at-gps-panel').length;
+                    closePanels();
+                    if (open) return;
+                    var panel = $('<div class="at-gps-panel">');
+                    var eventId = $row.data('event');
+                    var startType = $row.attr('data-type') || '';
+                    var fixed = $row.attr('data-fixed') === '1';
+                    var type = startType;
+                    var income = null, incomeBox = null;
+
+                    if (eventId && !fixed) {
+                        panel.append($('<label>').text('Button'), buttonPicker(startType).on('picked', function (e, picked) {
+                            type = picked;
+                            if (incomeBox) incomeBox.prop('hidden', !/^pickup_/.test(type));
+                        }));
                     }
-                });
-
-                // A forgotten go to pickup: this between-jobs stretch becomes the next trip's going to pickup
-                $('.at-gps-claim').on('click', function () {
-                    if (confirm('Count this between jobs as "' + $(this).data('label') + '"? You can change the start time afterwards with ✏️.')) {
-                        eventAction('claim_go', { event_id: $(this).data('event') }, $(this));
+                    var input = null;
+                    if (eventId) {
+                        input = $('<input type="datetime-local" step="1" class="at-gps-time-input">').val($row.attr('data-time'));
+                        panel.append($('<label>').text(fixed ? 'Time of ' + $row.find('.at-gps-row-event').text() : 'Time'), input);
                     }
-                });
-
-                $('.at-gps-ev-switch').on('click', function () {
-                    var $ev = $(this).closest('.at-gps-row-event');
-                    if (confirm('Change "' + $ev.data('label') + '" to ' + $(this).data('other') + '? Its time stays the same.')) {
-                        eventAction('switch_job', { event_id: $ev.data('event') }, $ev.find('button'));
+                    if ($row.attr('data-job') !== undefined) {
+                        income = $('<input type="number" inputmode="decimal" step="0.01" min="0" class="at-gps-income-input">').val($row.attr('data-income'));
+                        incomeBox = $('<div>').append($('<label>').text('Income R (for the whole trip)'), income)
+                            .prop('hidden', eventId && !/^pickup_/.test(type));
+                        panel.append(incomeBox);
                     }
-                });
+                    if (!eventId && !income) {
+                        panel.append($('<p>').text('This stretch starts at a filled-in step. Change the button around it, or insert one.'));
+                    }
 
-                $('.at-gps-income-row').on('submit', function (event) {
-                    event.preventDefault();
-                    var form = $(this);
-                    form.find('button').prop('disabled', true);
-                    $.ajax({
-                        type: 'POST',
-                        url: '<?= BASE_URL ?>/modules/GPS/api/index.php?action=income',
-                        data: { csrf: <?= json_encode($csrf) ?>, job_id: form.data('job'), amount: form.find('input').val() },
-                        dataType: 'json',
-                        success: function (response) {
-                            if (response.success) {
-                                location.reload();
-                                return;
-                            }
-                            $('#gpsIncomeMessage').empty().append($('<div>').addClass('error-message').text(response.message));
-                            form.find('button').prop('disabled', false);
-                        },
-                        error: function () {
-                            $('#gpsIncomeMessage').empty().append($('<div>').addClass('error-message').text('Request failed. Reload the page and try again.'));
-                            form.find('button').prop('disabled', false);
+                    var save = $('<button type="button" class="page-action-btn save">').text('Save').on('click', function () {
+                        var data = { event_id: eventId || 0 };
+                        if (eventId && type !== startType) data.type = type;
+                        if (input && input.val() !== $row.attr('data-time').substring(0, input.val().length)) data.time = input.val();
+                        if (income && income.val() !== ($row.attr('data-income') || '')) {
+                            data.amount = income.val();
+                            data.job_id = $row.attr('data-job');
                         }
+                        eventAction('edit_event', data, panel.find('button'));
                     });
+                    var cancel = $('<button type="button" class="page-action-btn back">').text('Cancel').on('click', closePanels);
+                    var btns = $('<div class="at-gps-panel-btns">').append(save, cancel);
+                    if (eventId && !fixed) {
+                        btns.append($('<button type="button" class="page-action-btn delete">').text('🗑️ Delete').on('click', function () {
+                            if (confirm('Delete "' + $row.find('.at-gps-row-event').text() + '" and the steps filled in for it?')) {
+                                eventAction('delete', { event_id: eventId }, panel.find('button'));
+                            }
+                        }));
+                    }
+                    panel.append(btns);
+                    $row.after(panel);
+                    panel.after(insertLine($row));
                 });
             });
         </script>
