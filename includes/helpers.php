@@ -372,6 +372,12 @@ const SYSTEM_VARIABLES = [
         'hint' => 'Receives the weekly Uber report from the Uber Fleet Report page. Local (082 123 4567) or international (+44 ...). Leave empty to switch sending off.',
     ],
     'gps_inbox_keep_days' => ['label' => 'GPS Inbox: Keep Imported Files (days, 0 = forever)', 'type' => 'number', 'default' => 14],
+    'client_relationships' => [
+        'label' => 'Client Relationships (one per line)',
+        'type' => 'textarea',
+        'default' => "Partner / spouse\nParent\nChild\nBrother / sister\nOther family\nFriend\nColleague\nHousehold",
+        'hint' => 'Choices for "Who are they to this client?" when adding or linking a friend or family member on a client\'s page.',
+    ],
 ];
 /**
  * Get a system variable value from the database.
@@ -942,6 +948,41 @@ function addressColumnsReady(PDO $pdo): bool
     if ($ready === null) {
         try {
             $pdo->query("SELECT address_place_id, address_verified_at FROM contacts LIMIT 0");
+            $ready = true;
+        } catch (PDOException $ex) {
+            $ready = false;
+        }
+    }
+    return $ready;
+}
+
+/**
+ * The relationship choices for linked clients (system variable client_relationships), one per line, blanks and repeats dropped.
+ * Used by: modules/Clients/add.php, modules/Clients/bookings.php
+ */
+function getClientRelationships(PDO $pdo): array
+{
+    $lines = preg_split('/\R/', (string) getSystemVariable($pdo, 'client_relationships'));
+    $list = [];
+    foreach ($lines as $line) {
+        $line = trim($line);
+        if ($line !== '' && !in_array($line, $list, true)) {
+            $list[] = mb_substr($line, 0, 50);
+        }
+    }
+    return $list ?: ['Household'];
+}
+
+/**
+ * True once contact_links has the linked_from_id column (migration 20261213_1600_contact_links_relationships.sql).
+ * Used by: modules/Clients/bookings.php, modules/Clients/add.php, modules/Clients/api/index.php
+ */
+function contactLinksReady(PDO $pdo): bool
+{
+    static $ready = null;
+    if ($ready === null) {
+        try {
+            $pdo->query("SELECT linked_from_id FROM contact_links LIMIT 0");
             $ready = true;
         } catch (PDOException $ex) {
             $ready = false;

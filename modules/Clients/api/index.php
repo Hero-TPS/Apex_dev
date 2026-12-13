@@ -49,6 +49,15 @@ try {
         case 'group_message':
             handleGroupMessage();
             break;
+        case 'link':
+            handleLinkClient();
+            break;
+        case 'unlink':
+            handleUnlinkClient();
+            break;
+        case 'link_search':
+            handleLinkSearch();
+            break;
         default:
             jsonResponse(['success' => false, 'message' => 'Unknown action'], 400);
     }
@@ -330,6 +339,17 @@ function handleAddClient()
             'client_id' => $clientId,
             'name' => $name
         ]);
+
+        // Added as a friend / family member from another client's page: link the two
+        $linkTo = intval($_POST['link_to'] ?? 0);
+        if ($linkTo > 0 && contactLinksReady($pdo)) {
+            try {
+                saveContactLink($pdo, $linkTo, (int) $clientId, (string) ($_POST['relationship'] ?? ''));
+            } catch (PDOException $e) {
+                // The client itself is saved; only the link failed
+                logError('CLIENT', 'Failed to link new client', ['error' => $e->getMessage(), 'client_id' => $clientId, 'link_to' => $linkTo]);
+            }
+        }
         
         jsonResponse([
             'success' => true,
@@ -488,6 +508,9 @@ function handleDeleteClient()
         $stmt->execute([$id]);
         
         if ($stmt->rowCount() > 0) {
+            // Its friend / family links go with it
+            $pdo->prepare("DELETE FROM contact_links WHERE contact_id_a = ? OR contact_id_b = ?")->execute([$id, $id]);
+
             logInfo('CLIENT', 'Client deleted', [
                 'client_id' => $id,
                 'name' => $clientName
@@ -810,4 +833,111 @@ function handleGroupMessage()
         'text' => $text,
         'url' => 'https://wa.me/' . $waPhone . '?text=' . rawurlencode($text),
     ]);
+}
+
+// ========== FRIEND / FAMILY LINKS ==========
+
+/**
+ * Links two clients, or updates the relationship when they are already linked.
+ * $fromId is the client whose page the link is made from; $relationship is what $otherId is to $fromId.
+ * Pairs are stored smallest id first, as the Duplicates page does.
+ */
+function saveContactLink(PDO $pdo, int $fromId, int $otherId, string $relationship): void
+{
+    $relationship = mb_substr(trim($relationship), 0, 50);
+    if ($relationship === '') {
+        $relationship = 'Household';
+    }
+    [$a, $b] = $fromId < $otherId ? [$fromId, $otherId] : [$otherId, $fromId];
+
+    $stmt = $pdo->prepare("SELECT COUNT(*) FROM contact_links WHERE contact_id_a = ? AND contact_id_b = ?");
+    $stmt->execute([$a, $b]);
+    if ((int) $stmt->fetchColumn() > 0) {
+        $pdo->prepare("UPDATE contact_links SET link_type = ?, linked_from_id = ? WHERE contact_id_a = ? AND contact_id_b = ?")
+            ->execute([$relationship, $fromId, $a, $b]);
+    } else {
+        $pdo->prepare("INSERT INTO contact_links (contact_id_a, contact_id_b, link_type, linked_from_id) VALUES (?, ?, ?, ?)")
+            ->execute([$a, $b, $relationship, $fromId]);
+    }
+    logInfo('CLIENT', 'Clients linked', ['from_id' => $fromId, 'other_id' => $otherId, 'relationship' => $relationship]);
+}
+
+/** POST: client_id (the page's client), other_id, relationship. */
+function handleLinkClient()
+{
+    global $pdo;
+    $clientId = intval($_POST['client_id'] ?? 0);
+    $otherId  = intval($_POST['other_id'] ?? 0);
+    if ($clientId <= 0 || $otherId <= 0 || $clientId === $otherId) {
+        jsonResponse(['success' => false, 'message' => 'Pick another client to link'], 400);
+    }
+    if (!contactLinksReady($pdo)) {
+        jsonResponse(['success' => false, 'message' => 'Run Services → Database Updates first'], 400);
+    }
+    try {
+        $stmt = $pdo->prepare("SELECT COUNT(*) FROM contacts WHERE id IN (?, ?)");
+        $stmt->execute([$clientId, $otherId]);
+        if ((int) $stmt->fetchColumn() !== 2) {
+            jsonResponse(['success' => false, 'message' => 'Client not found'], 404);
+        }
+        saveContactLink($pdo, $clientId, $otherId, (string) ($_POST['relationship'] ?? ''));
+        jsonResponse(['success' => true, 'message' => 'Linked']);
+    } catch (PDOException $e) {
+        logError('CLIENT', 'Failed to link clients', ['error' => $e->getMessage(), 'client_id' => $clientId, 'other_id' => $otherId]);
+        jsonResponse(['success' => false, 'message' => 'Failed to link'], 500);
+    }
+}
+
+/** POST: client_id, other_id. Removes the link between the two, whichever way round it was made. */
+function handleUnlinkClient()
+{
+    global $pdo;
+    $clientId = intval($_POST['client_id'] ?? 0);
+    $otherId  = intval($_POST['other_id'] ?? 0);
+    if ($clientId <= 0 || $otherId <= 0) {
+        jsonResponse(['success' => false, 'message' => 'Invalid client'], 400);
+    }
+    try {
+        $pdo->prepare("
+            DELETE FROM contact_links
+            WHERE (contact_id_a = ? AND contact_id_b = ?) OR (contact_id_a = ? AND contact_id_b = ?)
+        ")->execute([$clientId, $otherId, $otherId, $clientId]);
+        logInfo('CLIENT', 'Clients unlinked', ['client_id' => $clientId, 'other_id' => $otherId]);
+        jsonResponse(['success' => true, 'message' => 'Unlinked']);
+    } catch (PDOException $e) {
+        logError('CLIENT', 'Failed to unlink clients', ['error' => $e->getMessage(), 'client_id' => $clientId, 'other_id' => $otherId]);
+        jsonResponse(['success' => false, 'message' => 'Failed to unlink'], 500);
+    }
+}
+
+/** GET: client_id, q. Up to 10 clients matching name or phone, leaving out the client itself and anyone already linked. */
+function handleLinkSearch()
+{
+    global $pdo;
+    $clientId = intval($_GET['client_id'] ?? 0);
+    $q = trim($_GET['q'] ?? '');
+    if (mb_strlen($q) < 2) {
+        jsonResponse(['success' => true, 'clients' => []]);
+    }
+    // Phones are stored as 27..., so a typed leading 0 is dropped before matching
+    $digits = ltrim(preg_replace('/\D/', '', $q), '0');
+    try {
+        $stmt = $pdo->prepare("
+            SELECT c.id, c.name, c.phone, c.address
+            FROM contacts c
+            WHERE c.id <> ?
+              AND (c.name LIKE ? OR (? <> '' AND c.phone LIKE ?))
+              AND NOT EXISTS (
+                  SELECT 1 FROM contact_links cl
+                  WHERE (cl.contact_id_a = ? AND cl.contact_id_b = c.id) OR (cl.contact_id_b = ? AND cl.contact_id_a = c.id)
+              )
+            ORDER BY c.name ASC
+            LIMIT 10
+        ");
+        $stmt->execute([$clientId, '%' . $q . '%', $digits, '%' . $digits . '%', $clientId, $clientId]);
+        jsonResponse(['success' => true, 'clients' => $stmt->fetchAll(PDO::FETCH_ASSOC)]);
+    } catch (PDOException $e) {
+        logError('CLIENT', 'Link search failed', ['error' => $e->getMessage()]);
+        jsonResponse(['success' => false, 'message' => 'Search failed'], 500);
+    }
 }

@@ -14,9 +14,42 @@ $breadcrumb = buildBreadcrumb([
 include ROOT_DIR . '/includes/header.php';
 // Opened from Location Services → Client Addresses: go back there after saving
 $returnUrl = (($_GET['return'] ?? '') === 'client_addresses') ? BASE_URL . '/services/client_addresses.php' : null;
+
+// Opened with "+ Add friend / family" on a client's page: the new client is linked to that one
+$linkFrom = null;
+$linkToId = intval($_GET['link_to'] ?? 0);
+if ($linkToId > 0 && contactLinksReady($pdo)) {
+    $cols = addressColumnsReady($pdo) ? ', address_place_id, address_verified_at' : '';
+    $stmt = $pdo->prepare("SELECT id, name, address{$cols} FROM contacts WHERE id = ?");
+    $stmt->execute([$linkToId]);
+    $linkFrom = $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
+}
+if ($linkFrom) {
+    $returnUrl = BASE_URL . '/modules/Clients/bookings.php?id=' . (int) $linkFrom['id'];
+}
+$linkFromAddress = trim((string) ($linkFrom['address'] ?? ''));
+$linkFromPlaceId = (string) ($linkFrom['address_place_id'] ?? '');
+$linkFromVerified = !empty($linkFrom['address_verified_at']) || $linkFromPlaceId !== '';
 ?>
 
+<?php if ($linkFrom): ?>
+<div class="at-link-banner">
+    🔗 Adding a friend or family member of <strong><?= e($linkFrom['name']) ?></strong>. They will be linked on both client pages.
+</div>
+<?php endif; ?>
+
 <form id="contactForm">
+    <?php if ($linkFrom): ?>
+    <input type="hidden" name="link_to" value="<?= (int) $linkFrom['id'] ?>">
+    <div class="form-group">
+        <label for="relationship">Who are they to <?= e($linkFrom['name']) ?>?</label>
+        <select id="relationship" name="relationship">
+            <?php foreach (getClientRelationships($pdo) as $rel): ?>
+                <option value="<?= e($rel) ?>"><?= e($rel) ?></option>
+            <?php endforeach; ?>
+        </select>
+    </div>
+    <?php endif; ?>
     <div class="form-group">
         <label for="name">Full Name <span class="required">*</span></label>
         <input type="text" id="client-name" name="name" required placeholder="Enter full name">
@@ -32,10 +65,16 @@ $returnUrl = (($_GET['return'] ?? '') === 'client_addresses') ? BASE_URL . '/ser
     </div>
     <div class="form-group">
         <label for="address">Address</label>
+        <?php if ($linkFrom && $linkFromAddress !== ''): ?>
+        <label class="at-wa-check-label at-link-copy">
+            <input type="checkbox" id="copyAddress" checked>
+            Same address as <?= e($linkFrom['name']) ?>
+        </label>
+        <?php endif; ?>
         <input type="text" id="addressFind" class="at-addr-find" autocomplete="off" placeholder="🔍 Search Google to fill in the address (optional)">
-        <textarea id="address" name="address" placeholder="Full address for pickup location"></textarea>
-        <input type="hidden" id="address_place_id" name="address_place_id" value="">
-        <input type="hidden" id="address_verified" name="address_verified" value="0">
+        <textarea id="address" name="address" placeholder="Full address for pickup location"><?= $linkFrom ? e($linkFromAddress) : '' ?></textarea>
+        <input type="hidden" id="address_place_id" name="address_place_id" value="<?= $linkFrom ? e($linkFromPlaceId) : '' ?>">
+        <input type="hidden" id="address_verified" name="address_verified" value="<?= ($linkFrom && $linkFromAddress !== '' && $linkFromVerified) ? '1' : '0' ?>">
         <div class="at-addr-row">
             <button type="button" class="page-action-btn edit" id="addressCheckBtn">📍 Check address</button>
             <div id="addressStatus" class="at-addr-note"></div>
@@ -52,10 +91,10 @@ $returnUrl = (($_GET['return'] ?? '') === 'client_addresses') ? BASE_URL . '/ser
         </label>
     </div>
     <button type="submit" class="btn" id="submitBtn">
-        👤 Add Client
+        <?= $linkFrom ? '💾 Save &amp; Link' : '👤 Add Client' ?>
     </button>
     <button type="submit" name="save_and_book" value="1" class="page-action-btn save">
-        💾 Save & Create Booking
+        <?= $linkFrom ? '💾 Save, Link &amp; Book' : '💾 Save & Create Booking' ?>
     </button>
 </form>
 
@@ -73,6 +112,27 @@ $(document).ready(function() {
         villageMatch: '<?= e(getSystemVariable($pdo, 'village_match_text')) ?>',
         hasPin: false
     });
+    addressField.refresh();
+
+    // "Same address as ..." (adding a friend / family member): ticked fills in that client's address, unticked clears it
+    var linkAddress = <?= json_encode($linkFromAddress) ?>;
+    var linkPlaceId = <?= json_encode($linkFromPlaceId) ?>;
+    var linkVerified = <?= json_encode($linkFromVerified ? '1' : '0') ?>;
+    $('#copyAddress').on('change', function () {
+        if (this.checked) {
+            $('#address').val(linkAddress);
+            $('#address_place_id').val(linkPlaceId);
+            $('#address_verified').val(linkVerified);
+        } else {
+            $('#address').val('');
+            $('#address_place_id').val('');
+            $('#address_verified').val('0');
+        }
+        addressField.refresh();
+    });
+    // Typing a different address, or picking one from Google, means it is no longer the same address
+    $('#address').on('input', function () { $('#copyAddress').prop('checked', false); });
+    $('#addressFind').on('input', function () { $('#copyAddress').prop('checked', false); });
 
     $('#contactForm').on('submit', function(e) {
         e.preventDefault();
@@ -100,9 +160,13 @@ $(document).ready(function() {
                     } else {
                         result.html('<div class="success-message">' + response.message + '. Redirecting...</div>');
                         
-                        // Redirect to clients list after 2 seconds
+                        // Redirect to clients list after 2 seconds (or back to the client they were added from)
                         setTimeout(function() {
+                            <?php if ($linkFrom): ?>
+                            window.location.href = <?= json_encode($returnUrl) ?>;
+                            <?php else: ?>
                             window.location.href = <?= $returnUrl ? json_encode($returnUrl . '?highlight=') : "'" . BASE_URL . "/modules/Clients/?highlight='" ?> + response.contact_id;
+                            <?php endif; ?>
                         }, 2000);
                     }
                 } else {

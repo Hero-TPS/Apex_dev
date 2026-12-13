@@ -1,3 +1,4 @@
+/* assets/css/modules/clients.css */
 /* ========================
    Clients module
    Loaded via @import from the base styles.css
@@ -282,3 +283,85 @@
 .at-addr-info { color: #555; }
 .at-addr-warn { color: #8a6d0b; }
 .at-addr-fail { color: #b3261e; }
+
+/* ========================
+   Friend / family links (client page and Add Client)
+======================== */
+
+.at-link-banner {
+    background: #e8f0fb;
+    border-left: 4px solid #1e5aa8;
+    border-radius: 6px;
+    padding: 10px 14px;
+    margin-bottom: 16px;
+}
+
+.at-link-copy {
+    font-weight: normal;
+    margin: 4px 0 8px;
+}
+
+.at-link-tag {
+    display: inline-block;
+    background: #e8f0fb;
+    color: #1e5aa8;
+    border-radius: 10px;
+    padding: 2px 9px;
+    font-size: 0.85em;
+    font-weight: 600;
+}
+
+.at-link-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 12px;
+}
+
+.at-link-panel {
+    margin-top: 12px;
+    padding: 12px;
+    border: 1px solid #ddd;
+    border-radius: 6px;
+    background: #f8f9fb;
+}
+
+.at-link-panel input[type="text"],
+.at-link-panel select {
+    width: 100%;
+    max-width: 420px;
+    padding: 8px;
+    margin: 4px 0 8px;
+    box-sizing: border-box;
+}
+
+.at-link-results {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    max-width: 420px;
+}
+
+.at-link-result {
+    text-align: left;
+    background: #fff;
+    border: 1px solid #ddd;
+    border-radius: 5px;
+    padding: 7px 10px;
+    cursor: pointer;
+}
+
+.at-link-result:hover {
+    border-color: #1e5aa8;
+}
+
+.at-link-result small {
+    color: #777;
+}
+
+.at-unlink-btn {
+    background: #95a5a6;
+    color: #fff;
+    border: none;
+    cursor: pointer;
+}

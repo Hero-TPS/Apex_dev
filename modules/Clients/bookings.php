@@ -54,9 +54,11 @@ try {
     $stmt->execute([$client_id]);
     $bookings = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-    // Get linked contacts
+    // Get linked contacts (friends, family, household). Once the links migration has run each link also
+    // carries the client it was made from, so a relationship can be read the right way round.
+    $linksReady = contactLinksReady($pdo);
     $linkedStmt = $pdo->prepare("
-        SELECT c.id, c.name, c.phone,
+        SELECT c.id, c.name, c.phone, cl.link_type" . ($linksReady ? ", cl.linked_from_id" : ", NULL AS linked_from_id") . ",
                (SELECT COUNT(*) FROM bookings b WHERE b.contact_id = c.id) AS booking_count
         FROM contact_links cl
         JOIN contacts c ON c.id = CASE
@@ -64,6 +66,7 @@ try {
             ELSE cl.contact_id_a
         END
         WHERE cl.contact_id_a = ? OR cl.contact_id_b = ?
+        ORDER BY c.name ASC
     ");
     $linkedStmt->execute([$client_id, $client_id, $client_id]);
     $linkedContacts = $linkedStmt->fetchAll(PDO::FETCH_ASSOC);
@@ -123,13 +126,26 @@ try {
     </div>
 </div>
 
-<?php if (!empty($linkedContacts)): ?>
-<div class="menu-section">
+<?php
+$clientFirstName = strtok(trim($client['name']), ' ') ?: $client['name'];
+// What the linked person is to this client. A link made from the other client's page reads the other way round.
+$linkLabel = function (array $lc) use ($client_id, $clientFirstName): string {
+    $type = trim((string) ($lc['link_type'] ?? ''));
+    $type = ($type === '' || strtolower($type) === 'household') ? 'Household' : $type;
+    if ($lc['linked_from_id'] !== null && (int) $lc['linked_from_id'] === (int) $lc['id'] && $type !== 'Household') {
+        return $clientFirstName . ' is their ' . mb_strtolower($type);
+    }
+    return $type;
+};
+?>
+<div class="menu-section at-links-section">
     <h3>🔗 Linked Contacts</h3>
+    <?php if (!empty($linkedContacts)): ?>
     <table class="bookings-table">
         <thead>
             <tr>
                 <th>Name</th>
+                <th>Link</th>
                 <th>Phone</th>
                 <th>Bookings</th>
                 <th>Actions</th>
@@ -139,17 +155,46 @@ try {
             <?php foreach ($linkedContacts as $lc): ?>
             <tr>
                 <td data-label="Name"><?= htmlspecialchars($lc['name']) ?></td>
+                <td data-label="Link"><span class="at-link-tag"><?= htmlspecialchars($linkLabel($lc)) ?></span></td>
                 <td data-label="Phone"><?= htmlspecialchars($lc['phone'] ?? '—') ?></td>
                 <td data-label="Bookings"><?= (int)$lc['booking_count'] ?></td>
                 <td data-label="Actions">
                     <a href="<?= BASE_URL ?>/modules/Clients/bookings.php?id=<?= (int)$lc['id'] ?>" class="action-btn view-details-btn">View Bookings</a>
+                    <button type="button" class="action-btn at-unlink-btn" data-id="<?= (int)$lc['id'] ?>" data-name="<?= htmlspecialchars($lc['name']) ?>" title="Unlink">✖</button>
                 </td>
             </tr>
             <?php endforeach; ?>
         </tbody>
     </table>
+    <?php else: ?>
+    <p class="client-subline">No friends or family linked yet.</p>
+    <?php endif; ?>
+
+    <?php if ($linksReady): ?>
+    <div class="at-link-actions">
+        <a href="<?= BASE_URL ?>/modules/Clients/add.php?link_to=<?= $client_id ?>" class="page-action-btn primary">+ Add friend / family</a>
+        <button type="button" id="linkExistingBtn" class="page-action-btn back">🔗 Link existing client</button>
+    </div>
+    <div id="linkExistingPanel" class="at-link-panel" style="display:none;">
+        <label for="linkSearch">Find a client (name or phone)</label>
+        <input type="text" id="linkSearch" autocomplete="off" placeholder="Start typing…">
+        <div id="linkResults" class="at-link-results"></div>
+        <div id="linkPicked" style="display:none;">
+            <p>Link <strong id="linkPickedName"></strong> to <?= htmlspecialchars($client['name']) ?></p>
+            <label for="linkRelationship">Who are they to <?= htmlspecialchars($client['name']) ?>?</label>
+            <select id="linkRelationship">
+                <?php foreach (getClientRelationships($pdo) as $rel): ?>
+                    <option value="<?= htmlspecialchars($rel) ?>"><?= htmlspecialchars($rel) ?></option>
+                <?php endforeach; ?>
+            </select>
+            <button type="button" id="linkSaveBtn" class="page-action-btn save">🔗 Link</button>
+        </div>
+        <div id="linkNotice"></div>
+    </div>
+    <?php else: ?>
+    <p class="client-subline">To add friends and family, run Services → Database Updates first.</p>
+    <?php endif; ?>
 </div>
-<?php endif; ?>
 
 <h2>📅 Bookings (<?= count($bookings) ?>)</h2>
 
@@ -242,6 +287,75 @@ try {
 
 <script>
     $(document).ready(function () {
+        // Friend / family links: link an existing client, or unlink one
+        var linksApi = '<?= BASE_URL ?>/modules/Clients/api/index.php';
+        var linkClientId = <?= (int) $client_id ?>;
+        var linkPickedId = 0;
+        var linkTimer = null;
+        function linkEsc(str) {
+            var d = document.createElement('div');
+            d.textContent = String(str || '');
+            return d.innerHTML;
+        }
+        $('#linkExistingBtn').on('click', function () {
+            $('#linkExistingPanel').toggle();
+            $('#linkSearch').trigger('focus');
+        });
+        $('#linkSearch').on('input', function () {
+            var q = $.trim(this.value);
+            linkPickedId = 0;
+            $('#linkPicked').hide();
+            clearTimeout(linkTimer);
+            if (q.length < 2) {
+                $('#linkResults').empty();
+                return;
+            }
+            linkTimer = setTimeout(function () {
+                $.getJSON(linksApi, { action: 'link_search', client_id: linkClientId, q: q }, function (res) {
+                    var html = '';
+                    $.each(res.clients || [], function (i, c) {
+                        html += '<button type="button" class="at-link-result" data-id="' + parseInt(c.id) + '" data-name="' + linkEsc(c.name) + '">' +
+                            '<strong>' + linkEsc(c.name) + '</strong> <small>' + linkEsc(c.phone || '') + (c.address ? ' · ' + linkEsc(c.address) : '') + '</small></button>';
+                    });
+                    $('#linkResults').html(html || '<p class="client-subline">No match (or already linked).</p>');
+                });
+            }, 250);
+        });
+        $(document).on('click', '.at-link-result', function () {
+            linkPickedId = parseInt($(this).data('id'));
+            $('#linkPickedName').text($(this).data('name'));
+            $('#linkResults').empty();
+            $('#linkPicked').show();
+        });
+        $('#linkSaveBtn').on('click', function () {
+            if (!linkPickedId) {
+                return;
+            }
+            var btn = $(this).prop('disabled', true);
+            $.post(linksApi + '?action=link', { client_id: linkClientId, other_id: linkPickedId, relationship: $('#linkRelationship').val() }, function (res) {
+                if (res.success) {
+                    location.reload();
+                } else {
+                    btn.prop('disabled', false);
+                    $('#linkNotice').html('<div class="error-message">' + linkEsc(res.message) + '</div>');
+                }
+            }, 'json').fail(function () {
+                btn.prop('disabled', false);
+                $('#linkNotice').html('<div class="error-message">Could not link. Please try again.</div>');
+            });
+        });
+        $('.at-unlink-btn').on('click', function () {
+            var btn = $(this);
+            if (!confirm('Unlink ' + btn.data('name') + '? Both clients stay; only the link is removed.')) {
+                return;
+            }
+            $.post(linksApi + '?action=unlink', { client_id: linkClientId, other_id: btn.data('id') }, function (res) {
+                if (res.success) {
+                    btn.closest('tr').remove();
+                }
+            }, 'json');
+        });
+
         var clientId = <?= (int) $client_id ?>;
 
         // Combined WhatsApp message: tick two or more bookings, then send them as one message
