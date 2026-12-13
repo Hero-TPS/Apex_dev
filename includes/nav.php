@@ -3,7 +3,7 @@
 // The intranet's page list: each section and its pages, in Dashboard order.
 // Read by buildBreadcrumb() (includes/helpers.php) for the Home menu and section dropdowns,
 // so a page added here shows up in the breadcrumb dropdowns on its own.
-// The Dashboard and the ☰ menu still keep their own copies of these links.
+// The ☰ menu still keeps its own copy of some of these links.
 
 /**
  * All sections with their pages. 'url' values are relative to BASE_URL.
@@ -16,12 +16,14 @@ function navSections(): array
     return [
         'bookings' => [
             'label' => 'Bookings', 'icon' => '📅', 'main' => '/modules/Bookings/',
-            'dirs'  => ['/modules/Bookings/'],
+            'dirs'  => ['/modules/Bookings/', '/modules/Prebookings/'],
             'pages' => [
-                ['label' => 'View Bookings',   'url' => '/modules/Bookings/'],
-                ['label' => 'Add Booking',     'url' => '/modules/Bookings/add.php'],
-                ['label' => 'Booking Reports', 'url' => '/modules/Bookings/reports.php'],
-                ['label' => 'Double Bookings', 'url' => '/modules/Bookings/clashes.php'],
+                ['label' => 'View Bookings',    'url' => '/modules/Bookings/'],
+                ['label' => 'Add Booking',      'url' => '/modules/Bookings/add.php'],
+                ['label' => 'View Prebookings', 'url' => '/modules/Prebookings/'],
+                ['label' => 'Add Prebooking',   'url' => '/modules/Prebookings/add.php'],
+                ['label' => 'Booking Reports',  'url' => '/modules/Bookings/reports.php'],
+                ['label' => 'Double Bookings',  'url' => '/modules/Bookings/clashes.php'],
             ],
         ],
         'invoices' => [
@@ -30,14 +32,6 @@ function navSections(): array
             'pages' => [
                 ['label' => 'Create Invoice', 'url' => '/modules/Invoices/create.php'],
                 ['label' => 'View Invoices',  'url' => '/modules/Invoices/'],
-            ],
-        ],
-        'prebookings' => [
-            'label' => 'Prebookings', 'icon' => '📋', 'main' => '/modules/Prebookings/',
-            'dirs'  => ['/modules/Prebookings/'],
-            'pages' => [
-                ['label' => 'Add Prebooking',   'url' => '/modules/Prebookings/add.php'],
-                ['label' => 'View Prebookings', 'url' => '/modules/Prebookings/'],
             ],
         ],
         'clients' => [
