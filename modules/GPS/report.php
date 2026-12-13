@@ -499,10 +499,10 @@ include ROOT_DIR . '/includes/header.php';
                     var middle = new Date((from.getTime() + to.getTime()) / 2);
                     var pad = function (n) { return (n < 10 ? '0' : '') + n; };
                     var value = middle.getFullYear() + '-' + pad(middle.getMonth() + 1) + '-' + pad(middle.getDate()) + 'T'
-                        + pad(middle.getHours()) + ':' + pad(middle.getMinutes()) + ':00';
+                        + pad(middle.getHours()) + ':' + pad(middle.getMinutes());
                     var panel = $('<div class="at-gps-panel">');
                     var picker = buttonPicker(null).on('picked', function (e, picked) { type = picked; });
-                    var input = $('<input type="datetime-local" step="1" class="at-gps-time-input">').val(value);
+                    var input = $('<input type="datetime-local" step="60" class="at-gps-time-input">').val(value);
                     panel.append($('<label>').text('New button'), picker,
                         $('<label>').text('Time (between ' + $row.attr('data-from').substring(11, 16) + ' and ' + $row.attr('data-to').substring(11, 16) + ')'), input);
                     var add = $('<button type="button" class="page-action-btn save">').text('＋ Insert');
@@ -540,7 +540,8 @@ include ROOT_DIR . '/includes/header.php';
                     }
                     var input = null;
                     if (eventId) {
-                        input = $('<input type="datetime-local" step="1" class="at-gps-time-input">').val($row.attr('data-time'));
+                        // Minutes only: the seconds are kept unless the time is changed
+                        input = $('<input type="datetime-local" step="60" class="at-gps-time-input">').val($row.attr('data-time').substring(0, 16));
                         panel.append($('<label>').text(fixed ? 'Time of ' + $row.find('.at-gps-row-event').text() : 'Time'), input);
                     }
                     if ($row.attr('data-job') !== undefined) {
@@ -556,7 +557,7 @@ include ROOT_DIR . '/includes/header.php';
                     var save = $('<button type="button" class="page-action-btn save">').text('Save').on('click', function () {
                         var data = { event_id: eventId || 0 };
                         if (eventId && type !== startType) data.type = type;
-                        if (input && input.val() !== $row.attr('data-time').substring(0, input.val().length)) data.time = input.val();
+                        if (input && input.val() !== $row.attr('data-time').substring(0, 16)) data.time = input.val();
                         if (income && income.val() !== ($row.attr('data-income') || '')) {
                             data.amount = income.val();
                             data.job_id = $row.attr('data-job');

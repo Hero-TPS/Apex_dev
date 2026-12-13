@@ -292,8 +292,8 @@ include ROOT_DIR . '/includes/header.php';
                         var date = ev.time.substring(0, 10);
 
                         if (editingId === ev.id) {
-                            var input = $('<input type="datetime-local" step="1" class="at-gps-time-input">')
-                                .val(ev.time.replace(' ', 'T'));
+                            var input = $('<input type="datetime-local" step="60" class="at-gps-time-input">')
+                                .val(ev.time.replace(' ', 'T').substring(0, 16));
                             row.addClass('at-gps-event-editing')
                                 .append($('<span>').addClass('at-gps-event-label').text(ev.label))
                                 .append(input)
