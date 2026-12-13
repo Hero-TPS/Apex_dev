@@ -159,7 +159,7 @@ $linkLabel = function (array $lc) use ($client_id, $clientFirstName): string {
                 <td data-label="Phone"><?= htmlspecialchars($lc['phone'] ?? '—') ?></td>
                 <td data-label="Bookings"><?= (int)$lc['booking_count'] ?></td>
                 <td data-label="Actions">
-                    <a href="<?= BASE_URL ?>/modules/Clients/bookings.php?id=<?= (int)$lc['id'] ?>" class="action-btn view-details-btn">View Bookings</a>
+                    <a href="<?= BASE_URL ?>/modules/Clients/bookings.php?id=<?= (int)$lc['id'] ?>" class="action-btn view-details-btn">View Client</a>
                     <button type="button" class="action-btn at-unlink-btn" data-id="<?= (int)$lc['id'] ?>" data-name="<?= htmlspecialchars($lc['name']) ?>" title="Unlink">✖</button>
                 </td>
             </tr>
