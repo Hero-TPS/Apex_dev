@@ -66,9 +66,11 @@ try {
             // The GPS Report's ✏️ panel: income of the trip, then the button, then the time. Only what changed is sent.
             $result = ['ok' => true, 'message' => 'Saved.'];
             $messages = [];
-            // A filled-in step that is changed becomes a normal button first
+            // Every row of the report stands on its own: a filled-in step that is changed becomes a normal button,
+            // and the steps filled in for a changed button stay where they are (they are not moved or removed with it)
             if ($eventId > 0 && (($_POST['type'] ?? '') !== '' || ($_POST['time'] ?? '') !== '')) {
                 gpsSessionDetach($pdo, $eventId);
+                $pdo->prepare("UPDATE gps_events SET auto_for = NULL WHERE auto_for = ?")->execute([$eventId]);
             }
             if (isset($_POST['amount'])) {
                 $raw = trim(str_replace(',', '.', (string) $_POST['amount']));
@@ -82,7 +84,7 @@ try {
                 $messages[] = $result['message'];
             }
             if ($result['ok'] && ($_POST['time'] ?? '') !== '') {
-                $result = gpsSessionEditTime($pdo, $eventId, (string) $_POST['time']);
+                $result = gpsSessionSetTime($pdo, $eventId, (string) $_POST['time']);
                 $messages[] = $result['message'];
             }
             if ($result['ok'] && $messages) {
@@ -100,7 +102,9 @@ try {
 
         case 'delete':
             if (($_POST['from'] ?? '') === 'report') {
+                // Only that row goes: the steps filled in for it stay
                 gpsSessionDetach($pdo, $eventId);
+                $pdo->prepare("UPDATE gps_events SET auto_for = NULL WHERE auto_for = ?")->execute([$eventId]);
             }
             $result = gpsSessionDeleteEvent($pdo, $eventId);
             break;

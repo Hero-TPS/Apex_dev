@@ -85,8 +85,12 @@ function gpsSessionOpen(PDO $pdo): ?array
 function gpsSessionEvents(PDO $pdo, int $sessionId): array
 {
     // In time order. Buttons inserted or filled in later from the GPS Report get a higher id than the ones around
-    // them, so the id alone is not the order. At the same moment, filled-in steps come before the press they belong to.
-    $stmt = $pdo->prepare("SELECT * FROM gps_events WHERE session_id = ? ORDER BY occurred_at, source = 'press', id");
+    // them, so the id alone is not the order. At the same moment Start logging comes first and End logging last,
+    // and filled-in steps come before the press they belong to.
+    $stmt = $pdo->prepare(
+        "SELECT * FROM gps_events WHERE session_id = ?
+         ORDER BY occurred_at, event_type = 'start' DESC, event_type = 'end', source = 'press', id"
+    );
     $stmt->execute([$sessionId]);
     return $stmt->fetchAll();
 }
@@ -512,6 +516,73 @@ function gpsSessionEditTime(PDO $pdo, int $eventId, string $input, ?int $now = n
 }
 
 /**
+ * Set the time of one button from the GPS Report. Unlike the GPS Log's time edit it may pass the buttons around it:
+ * the list is in time order, so the button just moves to its new place. A job button has to stay inside the session;
+ * Start logging cannot go after the first other button, End logging not before the last one. Nothing else moves.
+ */
+function gpsSessionSetTime(PDO $pdo, int $eventId, string $input, ?int $now = null): array
+{
+    $now = $now ?? time();
+    $event = gpsSessionPressedEvent($pdo, $eventId);
+    if ($event === null) {
+        return ['ok' => false, 'message' => 'That row no longer exists. Reload the page.'];
+    }
+    $time = gpsSessionParseTime($input);
+    if ($time === null) {
+        return ['ok' => false, 'message' => 'That is not a valid date and time.'];
+    }
+    if ($time > $now + 60) {
+        return ['ok' => false, 'message' => 'The time cannot be in the future.'];
+    }
+    $stmt = $pdo->prepare("SELECT * FROM gps_sessions WHERE id = ?");
+    $stmt->execute([$event['session_id']]);
+    $session = $stmt->fetch();
+    $first = null;
+    $last = null;
+    foreach (gpsSessionEvents($pdo, (int) $event['session_id']) as $row) {
+        if ((int) $row['id'] === $eventId || $row['event_type'] === 'start' || $row['event_type'] === 'end') {
+            continue;
+        }
+        $at = strtotime($row['occurred_at']);
+        $first = $first === null ? $at : min($first, $at);
+        $last = $last === null ? $at : max($last, $at);
+    }
+    $start = strtotime($session['started_at']);
+    $end = $session['ended_at'] !== null ? strtotime($session['ended_at']) : $now;
+    $hm = fn(int $at): string => date('H:i', $at);
+    if ($event['event_type'] === 'start') {
+        if ($first !== null && $time > $first) {
+            return ['ok' => false, 'message' => 'Start logging cannot be after the first trip row (' . $hm($first) . ').'];
+        }
+    } elseif ($event['event_type'] === 'end') {
+        if ($last !== null && $time < $last) {
+            return ['ok' => false, 'message' => 'End logging cannot be before the last trip row (' . $hm($last) . ').'];
+        }
+    } elseif ($time < $start || $time > $end) {
+        return ['ok' => false, 'message' => 'The time has to be between Start logging (' . $hm($start) . ') and '
+            . ($session['ended_at'] !== null ? 'End logging (' . $hm($end) . ')' : 'now') . '.'];
+    }
+
+    $when = date('Y-m-d H:i:s', $time);
+    $pdo->beginTransaction();
+    try {
+        $pdo->prepare("UPDATE gps_events SET occurred_at = ? WHERE id = ?")->execute([$when, $eventId]);
+        if ($event['event_type'] === 'start') {
+            $pdo->prepare("UPDATE gps_sessions SET started_at = ? WHERE id = ?")->execute([$when, $event['session_id']]);
+        } elseif ($event['event_type'] === 'end') {
+            $pdo->prepare("UPDATE gps_sessions SET ended_at = ? WHERE id = ?")->execute([$when, $event['session_id']]);
+        }
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $e;
+    }
+    return ['ok' => true, 'message' => 'Time changed.'];
+}
+
+/**
  * Switch a pressed "go to pickup" to the other job (Uber <-> Apex), keeping its time, for a press made for the wrong job.
  * Allowed only while no pickup or drop off of the old job follows it. When the next job step is a "go to pickup" of the
  * new job that was filled in, it is removed: the switched press takes its place.
@@ -613,8 +684,9 @@ function gpsSessionInsertEvent(PDO $pdo, int $sessionId, string $type, string $i
     }
     $start = strtotime($session['started_at']);
     $end = $session['ended_at'] !== null ? strtotime($session['ended_at']) : $now;
-    if ($time <= $start || $time >= $end) {
-        return ['ok' => false, 'message' => 'The time has to be inside the session (' . date('H:i', $start) . ' to ' . date('H:i', $end) . ').'];
+    if ($time < $start || $time > $end) {
+        return ['ok' => false, 'message' => 'The time has to be between Start logging (' . date('H:i', $start) . ') and '
+            . ($session['ended_at'] !== null ? 'End logging (' . date('H:i', $end) . ')' : 'now') . '.'];
     }
     $pdo->prepare("INSERT INTO gps_events (session_id, event_type, occurred_at, source) VALUES (?, ?, ?, 'press')")
         ->execute([$sessionId, $type, date('Y-m-d H:i:s', $time)]);
