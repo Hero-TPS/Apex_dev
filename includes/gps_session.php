@@ -10,7 +10,7 @@
 // (migration 20261209_1300_gps_events_job_ref.sql). Uber jobs are never paused. End logging ends the session as
 // normal and leaves paused jobs as they were: each counts up to the moment it was paused.
 // Nothing here reads or changes other modules. The GPS points stay in gps_log and are matched by time later.
-// Used by: modules/GPS/index.php, modules/GPS/api/index.php, includes/header.php (banner)
+// Used by: modules/GPS/index.php, modules/GPS/report.php, modules/GPS/api/index.php, includes/header.php (banner), dashboard/index.php
 // gpsSessionState() also needs includes/gps_import.php for the time of the last upload.
 
 /** Seconds within which the same button pressed again is taken as an accidental double tap */
