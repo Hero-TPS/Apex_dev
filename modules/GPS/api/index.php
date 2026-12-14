@@ -66,6 +66,10 @@ try {
             // The GPS Report's ✏️ panel: income of the trip, then the button, then the time. Only what changed is sent.
             $result = ['ok' => true, 'message' => 'Saved.'];
             $messages = [];
+            // A filled-in step that is changed becomes a normal button first
+            if ($eventId > 0 && (($_POST['type'] ?? '') !== '' || ($_POST['time'] ?? '') !== '')) {
+                gpsSessionDetach($pdo, $eventId);
+            }
             if (isset($_POST['amount'])) {
                 $raw = trim(str_replace(',', '.', (string) $_POST['amount']));
                 $result = ($raw !== '' && !is_numeric($raw))
@@ -90,15 +94,14 @@ try {
             $result = gpsSessionInsertEvent($pdo, (int) ($_POST['session_id'] ?? 0), (string) ($_POST['type'] ?? ''), (string) ($_POST['time'] ?? ''));
             break;
 
-        case 'claim_go':
-            $result = gpsSessionClaimGo($pdo, $eventId);
-            break;
-
         case 'switch_job':
             $result = gpsSessionSwitchJob($pdo, $eventId);
             break;
 
         case 'delete':
+            if (($_POST['from'] ?? '') === 'report') {
+                gpsSessionDetach($pdo, $eventId);
+            }
             $result = gpsSessionDeleteEvent($pdo, $eventId);
             break;
 

@@ -108,24 +108,9 @@ function gpsReportSession(PDO $pdo, int $sessionId, ?int $now = null): ?array
         $segments[] = ['cat' => $cat, 'kind' => $kind, 'label' => $label, 'job_id' => $jobId, 'from' => $cursor, 'to' => $end, 'event' => $from];
     }
     foreach ($segments as &$segment) {
-        $segment += ['km' => 0.0, 'moving_seconds' => 0, 'points' => 0, 'job_last' => false, 'claim' => null];
+        $segment += ['km' => 0.0, 'moving_seconds' => 0, 'points' => 0, 'job_last' => false];
     }
     unset($segment);
-
-    // A between-jobs stretch straight before a trip whose "go to pickup" was filled in at the pickup (it was not
-    // pressed) can be turned into that trip's going to pickup: 'claim' names the filled-in event
-    $byId = array_column($sessionEvents, null, 'id');
-    $shown = array_values(array_filter(array_keys($segments), fn($i) => $segments[$i]['to'] - $segments[$i]['from'] >= 1));
-    foreach ($shown as $n => $i) {
-        $next = $shown[$n + 1] ?? null;
-        if ($segments[$i]['kind'] !== 'between' || $next === null || $segments[$next]['kind'] !== 'trip') {
-            continue;
-        }
-        $go = $byId[$segments[$next]['job_id']] ?? null;
-        if ($go !== null && $go['source'] === 'auto' && strtotime($go['occurred_at']) === $segments[$next]['from']) {
-            $segments[$i]['claim'] = ['event_id' => (int) $go['id'], 'type' => $go['event_type']];
-        }
-    }
 
     // Walk the points once and give each step between two points to the stretch it ends in
     $pointStmt = $pdo->prepare(
@@ -202,6 +187,7 @@ function gpsReportSession(PDO $pdo, int $sessionId, ?int $now = null): ?array
         'seconds'  => $end - $start,
         'segments' => $segments,
         'marks'    => $marks,
+        'events'   => $sessionEvents,
         'jobs'     => $jobs,
         'totals'   => $totals,
     ];

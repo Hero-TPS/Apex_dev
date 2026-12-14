@@ -393,13 +393,32 @@
     width: 100%;
 }
 
-/* GPS Report: the button press a stretch starts at, under its name */
-.at-gps-row-event {
-    display: block;
+/* GPS Report session list: one row per button; filled-in steps carry a tag; between jobs is a filler row */
+.at-gps-plain-row { border-left-color: #95a5a6; }
+
+.at-gps-tag-auto {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 0 6px;
+    border-radius: 8px;
+    background: #eceff1;
+    color: #607d8b;
+    font-size: 11px;
     font-weight: 400;
-    color: #777;
-    font-size: 12px;
-    margin-top: 2px;
+}
+
+.at-gps-filler {
+    background: #fff8ec;
+}
+
+.at-gps-row-insert {
+    border: 1px dashed #999;
+    background: #fff;
+    border-radius: 12px;
+    padding: 2px 9px;
+    font-size: 15px;
+    color: #555;
+    cursor: pointer;
 }
 
 .at-gps-row-pen {
@@ -498,9 +517,3 @@
 .at-gps-bar-apex { background: #1f4e9c; }
 .at-gps-bar-between { background: #f39c12; }
 
-/* GPS Report: turn a between-jobs stretch into the next trip's going to pickup */
-.page-action-btn.at-gps-claim {
-    display: block;
-    margin-top: 6px;
-    font-size: 13px;
-}

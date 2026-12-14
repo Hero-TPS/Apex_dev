@@ -445,6 +445,17 @@ function gpsSessionPressNeighbours(PDO $pdo, array $event): array
     return [$before, $after];
 }
 
+/**
+ * A filled-in step that is edited from the GPS Report becomes a normal button: it no longer belongs to the press
+ * it was filled in for, so it keeps its own time and is not removed with that press. Returns true when it was one.
+ */
+function gpsSessionDetach(PDO $pdo, int $eventId): bool
+{
+    $stmt = $pdo->prepare("UPDATE gps_events SET source = 'press', auto_for = NULL WHERE id = ? AND source = 'auto'");
+    $stmt->execute([$eventId]);
+    return $stmt->rowCount() > 0;
+}
+
 /** Fetch an event that was pressed by hand (not filled in), or null */
 function gpsSessionPressedEvent(PDO $pdo, int $eventId): ?array
 {
@@ -551,64 +562,6 @@ function gpsSessionSwitchJob(PDO $pdo, int $eventId): array
 }
 
 /**
- * A "go to pickup" that was filled in at the pickup (forgotten) is moved back to the button before it, so the
- * between-jobs stretch in front of the trip becomes its going to pickup. It becomes a pressed event, so its time
- * can then be changed like any other press.
- */
-function gpsSessionClaimGo(PDO $pdo, int $eventId): array
-{
-    $stmt = $pdo->prepare("SELECT * FROM gps_events WHERE id = ? AND source = 'auto'");
-    $stmt->execute([$eventId]);
-    $event = $stmt->fetch() ?: null;
-    $parsed = $event !== null ? gpsSessionParseType($event['event_type']) : null;
-    if ($parsed === null || $parsed['step'] !== 1) {
-        return ['ok' => false, 'message' => 'Only a filled-in go to pickup can be moved.'];
-    }
-    $before = false;
-    foreach (gpsSessionEvents($pdo, (int) $event['session_id']) as $row) {
-        if ((int) $row['id'] === $eventId) {
-            break;
-        }
-        $before = $row['occurred_at'];
-    }
-    if ($before === false || strtotime($before) >= strtotime($event['occurred_at'])) {
-        return ['ok' => false, 'message' => 'There is no time between jobs before this trip to use.'];
-    }
-    $pdo->prepare("UPDATE gps_events SET occurred_at = ?, source = 'press', auto_for = NULL WHERE id = ?")
-        ->execute([$before, $eventId]);
-    return ['ok' => true, 'message' => gpsSessionLabel($event['event_type']) . ' moved to ' . substr($before, 11, 5) . '.'];
-}
-
-/**
- * After a "go to pickup" is set by hand (inserted or changed), a "go to pickup" of the same job that was filled in
- * right after it (for a pickup pressed without one) is no longer needed: it would cut the job in two. Remove it.
- */
-function gpsSessionDropNextAutoGo(PDO $pdo, int $eventId): void
-{
-    $stmt = $pdo->prepare("SELECT * FROM gps_events WHERE id = ?");
-    $stmt->execute([$eventId]);
-    $event = $stmt->fetch() ?: null;
-    $parsed = $event !== null ? gpsSessionParseType($event['event_type']) : null;
-    if ($parsed === null || $parsed['step'] !== 1) {
-        return;
-    }
-    $seen = false;
-    foreach (gpsSessionEvents($pdo, (int) $event['session_id']) as $row) {
-        if ((int) $row['id'] === $eventId) {
-            $seen = true;
-            continue;
-        }
-        if (!$seen || gpsSessionParsePause($row['event_type']) !== null) {
-            continue;
-        }
-        if ($row['source'] === 'auto' && $row['event_type'] === $event['event_type']) {
-            $pdo->prepare("DELETE FROM gps_events WHERE id = ?")->execute([(int) $row['id']]);
-        }
-        return;
-    }
-}
-
-/**
  * Change a pressed job button into another job button (any of go to pickup, pickup and drop off, Uber or Apex),
  * keeping its time. The steps filled in for it are removed; the report reads the buttons in their new order.
  */
@@ -624,13 +577,10 @@ function gpsSessionChangeType(PDO $pdo, int $eventId, string $type): array
     if ($type === $event['event_type']) {
         return ['ok' => true, 'message' => 'No change.'];
     }
-    $next = gpsSessionGoNeededBy($pdo, $event);
     $pdo->beginTransaction();
     try {
         $pdo->prepare("DELETE FROM gps_events WHERE auto_for = ?")->execute([$eventId]);
         $pdo->prepare("UPDATE gps_events SET event_type = ? WHERE id = ?")->execute([$type, $eventId]);
-        gpsSessionRefillGo($pdo, $event, $next);
-        gpsSessionDropNextAutoGo($pdo, $eventId);
         $pdo->commit();
     } catch (Throwable $e) {
         if ($pdo->inTransaction()) {
@@ -668,41 +618,7 @@ function gpsSessionInsertEvent(PDO $pdo, int $sessionId, string $type, string $i
     }
     $pdo->prepare("INSERT INTO gps_events (session_id, event_type, occurred_at, source) VALUES (?, ?, ?, 'press')")
         ->execute([$sessionId, $type, date('Y-m-d H:i:s', $time)]);
-    gpsSessionDropNextAutoGo($pdo, (int) $pdo->lastInsertId());
     return ['ok' => true, 'message' => gpsSessionLabel($type) . ' inserted at ' . date('H:i', $time) . '.'];
-}
-
-/**
- * When a pressed "go to pickup" is deleted or changed, the pickup or drop off of its job that comes next (pressed)
- * still needs one. Returns that next event, or null. Call before the change.
- */
-function gpsSessionGoNeededBy(PDO $pdo, array $event): ?array
-{
-    $parsed = gpsSessionParseType($event['event_type']);
-    if ($parsed === null || $parsed['step'] !== 1) {
-        return null;
-    }
-    $seen = false;
-    foreach (gpsSessionEvents($pdo, (int) $event['session_id']) as $row) {
-        if ((int) $row['id'] === (int) $event['id']) {
-            $seen = true;
-            continue;
-        }
-        if ($seen && gpsSessionParsePause($row['event_type']) === null && (int) ($row['auto_for'] ?? 0) !== (int) $event['id']) {
-            $next = gpsSessionParseType($row['event_type']);
-            return ($next !== null && $next['job'] === $parsed['job'] && $next['step'] > 1 && $row['source'] === 'press') ? $row : null;
-        }
-    }
-    return null;
-}
-
-/** Fill in the "go to pickup" of $event's job at the $next button, as if it had been skipped (see gpsSessionGoNeededBy) */
-function gpsSessionRefillGo(PDO $pdo, array $event, ?array $next): void
-{
-    if ($next !== null) {
-        $pdo->prepare("INSERT INTO gps_events (session_id, event_type, occurred_at, source, auto_for) VALUES (?, ?, ?, 'auto', ?)")
-            ->execute([(int) $event['session_id'], $event['event_type'], $next['occurred_at'], (int) $next['id']]);
-    }
 }
 
 /** Delete a pressed job event and the steps filled in for it. Start, End, Pause and Resume are removed with Undo instead. */
@@ -715,11 +631,9 @@ function gpsSessionDeleteEvent(PDO $pdo, int $eventId): array
     if (gpsSessionParseType($event['event_type']) === null) {
         return ['ok' => false, 'message' => 'Start, End, Pause and Resume are removed with Undo last.'];
     }
-    $next = gpsSessionGoNeededBy($pdo, $event);
     $pdo->beginTransaction();
     try {
         $pdo->prepare("DELETE FROM gps_events WHERE id = ? OR auto_for = ?")->execute([$eventId, $eventId]);
-        gpsSessionRefillGo($pdo, $event, $next);
         $pdo->commit();
     } catch (Throwable $e) {
         if ($pdo->inTransaction()) {

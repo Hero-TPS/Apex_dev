@@ -308,7 +308,7 @@ include ROOT_DIR . '/includes/header.php';
                 <?php if ($hiddenSessions > 0): ?>
                     <p class="at-update-empty"><?= $hiddenSessions === 1 ? '1 session' : $hiddenSessions . ' sessions' ?> without trips not shown (counted under between jobs).</p>
                 <?php endif; ?>
-                <?php foreach ($withTrips as $s): $lastJobId = null; ?>
+                <?php foreach ($withTrips as $s): ?>
                     <h3>Session <?= $h(substr($s['session']['started_at'], 11, 5)) ?> to
                         <?= $s['open'] ? 'now (still logging)' : $h(substr($s['session']['ended_at'], 11, 5)) ?></h3>
                     <p><?= $time($s['seconds']) ?> · <?= $km($s['km']) ?> · <?= (int) $s['points'] ?> GPS points</p>
@@ -318,65 +318,97 @@ include ROOT_DIR . '/includes/header.php';
                         <div class="at-addr-note at-gps-map-info"></div>
                     <?php endif; ?>
                     <div class="at-gps-card at-gps-timeline">
-                        <?php $marks = $s['marks'];
-                        $showMarks = function (?int $until) use (&$marks, $h, $time): void {
-                            // Pause and resume lines, each just before the stretch that starts at its time
-                            while ($marks && ($until === null || $marks[0]['at'] <= $until)):
-                                $mark = array_shift($marks); ?>
-                                <div class="at-gps-row at-gps-pause-row">
-                                    <span class="at-gps-row-time"><?= date('H:i', $mark['at']) ?></span>
-                                    <div class="at-gps-row-name"><?= $h($mark['label']) ?></div>
-                                    <div class="at-gps-row-nums"><?= isset($mark['paused_seconds']) ? 'paused ' . $h($time($mark['paused_seconds'])) . '<br>not counted' : '' ?></div>
-                                </div>
-                            <?php endwhile;
-                        }; ?>
-                        <?php foreach ($s['segments'] as $seg): if ($seg['to'] - $seg['from'] < 1) { continue; }
-                            $showMarks($seg['from']);
-                            $class = $seg['kind'] === 'between' ? 'at-gps-between-row'
-                                : 'at-gps-' . $seg['cat'] . ($seg['kind'] === 'to_pickup' ? '-go' : '') . '-row';
-                            // A line above each trip: above its going to pickup, or above the trip itself when there was none
-                            if ($seg['job_id'] !== null && $seg['job_id'] !== $lastJobId): $lastJobId = $seg['job_id']; ?>
-                                <hr class="at-gps-trip-line">
-                            <?php endif; ?>
-                            <?php
-                            // What the ✏️ panel works on: the button press this stretch starts at (start, end, pause and
-                            // resume only get a time), and the trip's income on a pickup trip
-                            $ev = $seg['event'] ?? null;
-                            $evEditable = $ev !== null && $ev['press'];
-                            $tripJob = ($seg['kind'] === 'trip' && $seg['job_id'] !== null) ? ($s['jobs'][$seg['job_id']] ?? null) : null;
+                        <?php
+                        // One row per button (filled-in steps too), in time order, to fix the day's logging mistakes.
+                        // Going to pickup and the trip carry the time, km and fuel up to the next button. Between jobs
+                        // is only a filler where there is a gap after a drop off, Start or Pause.
+                        $stretchOf = [];
+                        foreach ($s['segments'] as $seg) {
+                            if ($seg['to'] - $seg['from'] >= 1 && $seg['event'] !== null) {
+                                $stretchOf[$seg['event']['id']] = $seg;
+                            }
+                        }
+                        $startTimes = array_column(array_map(fn($e) => [(int) $e['id'], substr($e['occurred_at'], 11, 5)], $s['events']), 1, 0);
+                        $events = array_values($s['events']);
+                        $open = null;     // job running in the list: ['job', 'step']
+                        $jobId = null;    // its go to pickup (the key of its income)
+                        $iso = fn(string $value): string => str_replace(' ', 'T', $value);
+                        $figures = function (array $seg) use ($h, $time, $km, $fuel): string {
+                            return $h($time($seg['to'] - $seg['from'])) . ' · ' . $h($km($seg['km'])) . '<br>' . $h($fuel($seg['km']));
+                        };
+                        foreach ($events as $n => $e):
+                            $id = (int) $e['id'];
+                            $type = $e['event_type'];
+                            $parsed = gpsSessionParseType($type);
+                            $pause = gpsSessionParsePause($type);
+                            $label = gpsSessionLabel($type);
+                            $ref = (int) ($e['job_ref'] ?? 0);
+                            if ($pause !== null && isset($startTimes[$ref])) {
+                                $label .= ' (trip from ' . $startTimes[$ref] . ')';
+                            }
+                            $next = isset($events[$n + 1]) ? $events[$n + 1]['occurred_at'] : date('Y-m-d H:i:s', $s['end']);
+                            $stretch = $stretchOf[$id] ?? null;
+                            $lineAbove = false;
+                            $class = 'at-gps-plain-row';
+                            if ($parsed !== null) {
+                                $class = 'at-gps-' . $parsed['job'] . ($parsed['step'] === 1 ? '-go' : '') . '-row';
+                                if ($parsed['step'] === 1) {
+                                    $lineAbove = true;
+                                    $jobId = $id;
+                                } elseif ($open === null || $open['job'] !== $parsed['job']) {
+                                    $lineAbove = true;   // a trip without a go to pickup
+                                    $jobId = null;
+                                }
+                                $open = $parsed['step'] === 3 ? null : $parsed;
+                            } elseif ($pause !== null) {
+                                $class = 'at-gps-' . $pause['job'] . '-row';
+                                $open = $pause['resume'] ? ['job' => $pause['job'], 'step' => 2] : null;
+                                $jobId = $pause['resume'] ? $ref : null;
+                            } else {
+                                $open = null;
+                                $jobId = null;
+                            }
+                            $job = ($parsed !== null && $parsed['step'] === 2 && $jobId !== null) ? ($s['jobs'][$jobId] ?? null) : null;
+                            $hasFigures = $stretch !== null && $stretch['kind'] !== 'between';
                             ?>
+                            <?php if ($lineAbove): ?><hr class="at-gps-trip-line"><?php endif; ?>
                             <div class="at-gps-row <?= $class ?>" data-session="<?= (int) $s['session']['id'] ?>"
-                                data-from="<?= date('Y-m-d\TH:i:s', $seg['from']) ?>" data-to="<?= date('Y-m-d\TH:i:s', $seg['to']) ?>"
-                                <?php if ($evEditable): ?>data-event="<?= (int) $ev['id'] ?>" data-type="<?= $h($ev['type']) ?>"
-                                data-time="<?= $h(str_replace(' ', 'T', $ev['time'])) ?>" data-fixed="<?= gpsSessionParseType($ev['type']) === null ? 1 : 0 ?>"<?php endif; ?>
-                                <?php if ($tripJob !== null): ?>data-job="<?= (int) $tripJob['id'] ?>"
-                                data-income="<?= $tripJob['income'] !== null ? $h(number_format($tripJob['income'], 2, '.', '')) : '' ?>"<?php endif; ?>>
-                                <span class="at-gps-row-time"><?= date('H:i', $seg['from']) ?></span>
-                                <div class="at-gps-row-name"><?= $h($seg['label']) ?><?php if ($ev !== null): ?>
-                                    <small class="at-gps-row-event"><?= $h(gpsSessionLabel($ev['type'])) ?><?= $ev['press'] ? '' : ' (filled in)' ?></small><?php endif; ?>
-                                    <?php if ($seg['claim'] !== null): ?>
-                                        <button type="button" class="page-action-btn edit at-gps-small at-gps-claim" data-event="<?= (int) $seg['claim']['event_id'] ?>"
-                                            data-label="<?= $h(gpsSessionLabel($seg['claim']['type'])) ?>">→ <?= $h(gpsSessionLabel($seg['claim']['type'])) ?></button>
-                                    <?php endif; ?></div>
-                                <div class="at-gps-row-nums"><?= $h($time($seg['to'] - $seg['from'])) ?> · <?= $h($km($seg['km'])) ?><br><?= $h($fuel($seg['km'])) ?></div>
+                                data-from="<?= $h($iso($e['occurred_at'])) ?>" data-to="<?= $h($iso($next)) ?>"
+                                data-event="<?= $id ?>" data-type="<?= $h($type) ?>" data-time="<?= $h($iso($e['occurred_at'])) ?>"
+                                data-fixed="<?= $parsed === null ? 1 : 0 ?>"
+                                <?php if ($job !== null): ?>data-job="<?= (int) $job['id'] ?>"
+                                data-income="<?= $job['income'] !== null ? $h(number_format($job['income'], 2, '.', '')) : '' ?>"<?php endif; ?>>
+                                <span class="at-gps-row-time"><?= $h(substr($e['occurred_at'], 11, 5)) ?></span>
+                                <div class="at-gps-row-name"><span class="at-gps-row-label"><?= $h($label) ?></span><?php if ($e['source'] === 'auto'): ?>
+                                    <span class="at-gps-tag-auto">filled in</span><?php endif; ?></div>
+                                <div class="at-gps-row-nums"><?php if ($hasFigures): ?><?= $figures($stretch) ?><?php elseif ($parsed !== null && $parsed['step'] < 3): ?>0 min<?php endif; ?></div>
                                 <button type="button" class="at-gps-icon at-gps-row-pen" title="Edit">✏️</button>
                             </div>
-                            <?php if ($seg['job_last'] && isset($s['jobs'][$seg['job_id']])):
-                                $job = $s['jobs'][$seg['job_id']];
-                                $jobFuel = $rates['rand'] !== null ? $job['km'] * $rates['rand'] : null;
-                                ?>
+                            <?php if ($parsed !== null && $parsed['step'] === 3 && $jobId !== null && isset($s['jobs'][$jobId])):
+                                $done = $s['jobs'][$jobId];
+                                $jobFuel = $rates['rand'] !== null ? $done['km'] * $rates['rand'] : null; ?>
                                 <div class="at-gps-income-row <?= $class ?>">
-                                    <?php if ($job['income'] !== null): ?>
-                                        <div class="at-gps-income-result"><b>Income <?= $h($money($job['income'])) ?></b>
-                                            <?php if ($jobFuel !== null): ?> · <?= $h($profitText($job['income'], $job['km'])) ?>
-                                                · fuel <?= $h($money($jobFuel)) ?><?php endif; ?></div>
+                                    <?php if ($done['income'] !== null): ?>
+                                        <div class="at-gps-income-result"><b>Income <?= $h($money($done['income'])) ?></b>
+                                            <?php if ($jobFuel !== null): ?> · <?= $h($profitText($done['income'], $done['km'])) ?> · fuel <?= $h($money($jobFuel)) ?><?php endif; ?></div>
                                     <?php else: ?>
-                                        <div class="at-gps-income-result">No income yet: ✏️ on the trip to add it · <?= $h($time($job['seconds'])) ?> · <?= $h($km($job['km'])) ?></div>
+                                        <div class="at-gps-income-result">No income yet: ✏️ on the pickup to add it · <?= $h($time($done['seconds'])) ?> · <?= $h($km($done['km'])) ?></div>
                                     <?php endif; ?>
                                 </div>
                             <?php endif; ?>
+                            <?php if ($parsed !== null && $parsed['step'] === 3) {
+                                $jobId = null;
+                            } ?>
+                            <?php if ($stretch !== null && $stretch['kind'] === 'between'): ?>
+                                <div class="at-gps-row at-gps-between-row at-gps-filler" data-session="<?= (int) $s['session']['id'] ?>"
+                                    data-from="<?= date('Y-m-d\TH:i:s', $stretch['from']) ?>" data-to="<?= date('Y-m-d\TH:i:s', $stretch['to']) ?>">
+                                    <span class="at-gps-row-time"><?= date('H:i', $stretch['from']) ?></span>
+                                    <div class="at-gps-row-name">Between jobs</div>
+                                    <div class="at-gps-row-nums"><?= $figures($stretch) ?></div>
+                                    <button type="button" class="at-gps-row-insert" title="Insert a button here">＋</button>
+                                </div>
+                            <?php endif; ?>
                         <?php endforeach; ?>
-                        <?php $showMarks(null); ?>
                     </div>
                 <?php endforeach; ?>
             <?php endif; ?>
@@ -520,6 +552,14 @@ include ROOT_DIR . '/includes/header.php';
                     panel.prepend($('<div class="error-message at-gps-panel-error">').text(text));
                 }
 
+                // ＋ on a between-jobs filler: insert a button in that gap
+                $('.at-gps-row-insert').on('click', function () {
+                    var $row = $(this).closest('.at-gps-row');
+                    var open = $row.next('.at-gps-panel').length;
+                    closePanels();
+                    if (!open) openInsert($row);
+                });
+
                 $('.at-gps-row-pen').on('click', function () {
                     var $row = $(this).closest('.at-gps-row');
                     var open = $row.next('.at-gps-panel').length;
@@ -542,16 +582,13 @@ include ROOT_DIR . '/includes/header.php';
                     if (eventId) {
                         // Minutes only: the seconds are kept unless the time is changed
                         input = $('<input type="datetime-local" step="60" class="at-gps-time-input">').val($row.attr('data-time').substring(0, 16));
-                        panel.append($('<label>').text(fixed ? 'Time of ' + $row.find('.at-gps-row-event').text() : 'Time'), input);
+                        panel.append($('<label>').text(fixed ? 'Time of ' + $row.find('.at-gps-row-label').text() : 'Time'), input);
                     }
                     if ($row.attr('data-job') !== undefined) {
                         income = $('<input type="number" inputmode="decimal" step="0.01" min="0" class="at-gps-income-input">').val($row.attr('data-income'));
                         incomeBox = $('<div>').append($('<label>').text('Income R (for the whole trip)'), income)
                             .prop('hidden', eventId && !/^pickup_/.test(type));
                         panel.append(incomeBox);
-                    }
-                    if (!eventId && !income) {
-                        panel.append($('<p>').text('This stretch starts at a filled-in step. Change the button around it, or insert one.'));
                     }
 
                     var save = $('<button type="button" class="page-action-btn save">').text('Save').on('click', function () {
@@ -568,8 +605,8 @@ include ROOT_DIR . '/includes/header.php';
                     var btns = $('<div class="at-gps-panel-btns">').append(save, cancel);
                     if (eventId && !fixed) {
                         btns.append($('<button type="button" class="page-action-btn delete">').text('🗑️ Delete').on('click', function () {
-                            if (confirm('Delete "' + $row.find('.at-gps-row-event').text() + '" and the steps filled in for it?')) {
-                                eventAction('delete', { event_id: eventId }, panel.find('button'));
+                            if (confirm('Delete "' + $row.find('.at-gps-row-label').text() + '"?')) {
+                                eventAction('delete', { event_id: eventId, from: 'report' }, panel.find('button'));
                             }
                         }));
                     }
