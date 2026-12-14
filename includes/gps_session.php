@@ -233,6 +233,7 @@ function gpsSessionPress(PDO $pdo, string $type, ?int $now = null, bool $switch 
             $eventId = gpsSessionInsertGroup($pdo, $sessionId, $autos, 'end', $when);
             $pdo->prepare("UPDATE gps_sessions SET ended_at = ? WHERE id = ?")->execute([$when, $sessionId]);
             $pdo->commit();
+            gpsSessionBackup($pdo, $sessionId);
             return ['ok' => true, 'message' => $message, 'event_id' => $eventId];
         }
 
@@ -513,6 +514,130 @@ function gpsSessionEditTime(PDO $pdo, int $eventId, string $input, ?int $now = n
         throw $e;
     }
     return ['ok' => true, 'message' => 'Time changed.'];
+}
+
+/** Columns of gps_events kept in a backup and put back on a reset */
+const GPS_SESSION_BACKUP_COLUMNS = ['id', 'session_id', 'event_type', 'occurred_at', 'source', 'auto_for', 'job_ref',
+    'latitude', 'longitude', 'accuracy_m'];
+
+/**
+ * Save the session's buttons as they are now as its backup (taken at End logging; a later one replaces it).
+ * Never stops End logging: without the gps_session_backups table (migration not run) it only logs a warning.
+ */
+function gpsSessionBackup(PDO $pdo, int $sessionId): void
+{
+    try {
+        $stmt = $pdo->prepare("SELECT * FROM gps_sessions WHERE id = ?");
+        $stmt->execute([$sessionId]);
+        $session = $stmt->fetch();
+        if (!$session || $session['ended_at'] === null) {
+            return;
+        }
+        $rows = [];
+        foreach (gpsSessionEvents($pdo, $sessionId) as $row) {
+            $rows[] = array_intersect_key($row, array_flip(GPS_SESSION_BACKUP_COLUMNS));
+        }
+        $pdo->prepare("DELETE FROM gps_session_backups WHERE session_id = ?")->execute([$sessionId]);
+        $pdo->prepare("INSERT INTO gps_session_backups (session_id, started_at, ended_at, events, created_at) VALUES (?, ?, ?, ?, ?)")
+            ->execute([$sessionId, $session['started_at'], $session['ended_at'], json_encode($rows), date('Y-m-d H:i:s')]);
+    } catch (PDOException $e) {
+        if (function_exists('logWarning')) {
+            logWarning('GPS', 'GPS session backup not saved (run Services → Database Updates)', ['error' => $e->getMessage()]);
+        }
+    }
+}
+
+/** When the session's backup was taken (its End logging time), or null when it has none */
+function gpsSessionBackupEnded(PDO $pdo, int $sessionId): ?string
+{
+    try {
+        $stmt = $pdo->prepare("SELECT ended_at FROM gps_session_backups WHERE session_id = ?");
+        $stmt->execute([$sessionId]);
+        $value = $stmt->fetchColumn();
+        return $value === false ? null : (string) $value;
+    } catch (PDOException $e) {
+        return null;
+    }
+}
+
+/**
+ * Put the session's buttons back as they were at End logging, throwing away the corrections made since. Income stays
+ * on the trips that come back; income of trips that were inserted afterwards goes with them.
+ */
+function gpsSessionRestore(PDO $pdo, int $sessionId): array
+{
+    try {
+        $stmt = $pdo->prepare("SELECT * FROM gps_session_backups WHERE session_id = ?");
+        $stmt->execute([$sessionId]);
+        $backup = $stmt->fetch();
+    } catch (PDOException $e) {
+        return ['ok' => false, 'message' => 'Backups are not set up yet. Run Services → Database Updates.'];
+    }
+    if (!$backup) {
+        return ['ok' => false, 'message' => 'This session has no backup.'];
+    }
+    $rows = json_decode($backup['events'], true);
+    if (!is_array($rows)) {
+        return ['ok' => false, 'message' => 'The backup of this session cannot be read.'];
+    }
+    $keep = array_map(fn($row) => (int) $row['id'], $rows);
+    $pdo->beginTransaction();
+    try {
+        foreach (gpsSessionEvents($pdo, $sessionId) as $row) {
+            if (!in_array((int) $row['id'], $keep, true)) {
+                $pdo->prepare("DELETE FROM gps_job_income WHERE go_event_id = ?")->execute([(int) $row['id']]);
+            }
+        }
+        $pdo->prepare("DELETE FROM gps_events WHERE session_id = ?")->execute([$sessionId]);
+        foreach ($rows as $row) {
+            $row = array_intersect_key($row, array_flip(GPS_SESSION_BACKUP_COLUMNS));
+            $columns = array_keys($row);
+            $pdo->prepare("INSERT INTO gps_events (" . implode(', ', $columns) . ") VALUES ("
+                . implode(', ', array_fill(0, count($columns), '?')) . ")")->execute(array_values($row));
+        }
+        $pdo->prepare("UPDATE gps_sessions SET started_at = ?, ended_at = ? WHERE id = ?")
+            ->execute([$backup['started_at'], $backup['ended_at'], $sessionId]);
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $e;
+    }
+    return ['ok' => true, 'message' => 'Session reset to its backup from ' . substr($backup['ended_at'], 11, 5) . '.'];
+}
+
+/** Delete an ended session for good: its buttons, income and backup. The GPS points stay (they are only the track). */
+function gpsSessionDeleteSession(PDO $pdo, int $sessionId): array
+{
+    $stmt = $pdo->prepare("SELECT * FROM gps_sessions WHERE id = ?");
+    $stmt->execute([$sessionId]);
+    $session = $stmt->fetch();
+    if (!$session) {
+        return ['ok' => false, 'message' => 'That session no longer exists.'];
+    }
+    if ($session['ended_at'] === null) {
+        return ['ok' => false, 'message' => 'This session is still logging. End logging first.'];
+    }
+    $pdo->beginTransaction();
+    try {
+        $pdo->prepare("DELETE FROM gps_job_income WHERE go_event_id IN (SELECT id FROM gps_events WHERE session_id = ?)")
+            ->execute([$sessionId]);
+        $pdo->prepare("DELETE FROM gps_events WHERE session_id = ?")->execute([$sessionId]);
+        $pdo->prepare("DELETE FROM gps_sessions WHERE id = ?")->execute([$sessionId]);
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $e;
+    }
+    try {
+        $pdo->prepare("DELETE FROM gps_session_backups WHERE session_id = ?")->execute([$sessionId]);
+    } catch (PDOException $e) {
+        // No backups table yet: nothing to remove
+    }
+    return ['ok' => true, 'message' => 'Session from ' . substr($session['started_at'], 0, 16) . ' deleted.'];
 }
 
 /**

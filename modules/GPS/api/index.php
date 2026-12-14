@@ -92,6 +92,17 @@ try {
             }
             break;
 
+        case 'restore_session':
+            $result = gpsSessionRestore($pdo, (int) ($_POST['session_id'] ?? 0));
+            break;
+
+        case 'delete_session':
+            $result = gpsSessionDeleteSession($pdo, (int) ($_POST['session_id'] ?? 0));
+            if ($result['ok']) {
+                logInfo('GPS', $result['message']);
+            }
+            break;
+
         case 'insert_event':
             $result = gpsSessionInsertEvent($pdo, (int) ($_POST['session_id'] ?? 0), (string) ($_POST['type'] ?? ''), (string) ($_POST['time'] ?? ''));
             break;

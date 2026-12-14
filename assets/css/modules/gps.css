@@ -517,3 +517,10 @@
 .at-gps-bar-apex { background: #1f4e9c; }
 .at-gps-bar-between { background: #f39c12; }
 
+/* GPS Report: reset to backup and delete, under a session's heading */
+.at-gps-session-tools {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 0 0 10px;
+}

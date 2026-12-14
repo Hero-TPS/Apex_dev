@@ -312,6 +312,16 @@ include ROOT_DIR . '/includes/header.php';
                     <h3>Session <?= $h(substr($s['session']['started_at'], 11, 5)) ?> to
                         <?= $s['open'] ? 'now (still logging)' : $h(substr($s['session']['ended_at'], 11, 5)) ?></h3>
                     <p><?= $time($s['seconds']) ?> · <?= $km($s['km']) ?> · <?= (int) $s['points'] ?> GPS points</p>
+                    <?php $backupEnded = gpsSessionBackupEnded($pdo, (int) $s['session']['id']); ?>
+                    <?php if (!$s['open']): ?>
+                        <div class="at-gps-session-tools">
+                            <?php if ($backupEnded !== null): ?>
+                                <button type="button" class="page-action-btn back at-gps-small at-gps-session-reset" data-session="<?= (int) $s['session']['id'] ?>">↺ Reset to backup (End <?= $h(substr($backupEnded, 11, 5)) ?>)</button>
+                            <?php endif; ?>
+                            <button type="button" class="page-action-btn delete at-gps-small at-gps-session-delete" data-session="<?= (int) $s['session']['id'] ?>"
+                                data-label="<?= $h(substr($s['session']['started_at'], 11, 5) . ' to ' . substr((string) $s['session']['ended_at'], 11, 5)) ?>">🗑️ Delete session</button>
+                        </div>
+                    <?php endif; ?>
                     <?php if ($s['points'] > 1): ?>
                         <button type="button" class="page-action-btn toggle at-gps-map-btn" data-session="<?= (int) $s['session']['id'] ?>">🗺️ Show map</button>
                         <div class="at-trip-map at-gps-map" hidden></div>
@@ -551,6 +561,18 @@ include ROOT_DIR . '/includes/header.php';
                     panel.find('.at-gps-panel-error').remove();
                     panel.prepend($('<div class="error-message at-gps-panel-error">').text(text));
                 }
+
+                $('.at-gps-session-reset').on('click', function () {
+                    if (confirm('Throw away every change made to this session in the report and put the buttons back as they were logged?')) {
+                        eventAction('restore_session', { session_id: $(this).data('session') }, $(this));
+                    }
+                });
+
+                $('.at-gps-session-delete').on('click', function () {
+                    if (confirm('Delete the session ' + $(this).data('label') + ' for good, with its buttons and income?')) {
+                        eventAction('delete_session', { session_id: $(this).data('session') }, $(this));
+                    }
+                });
 
                 // ＋ on a between-jobs filler: insert a button in that gap
                 $('.at-gps-row-insert').on('click', function () {
