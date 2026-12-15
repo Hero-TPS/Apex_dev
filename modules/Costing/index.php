@@ -144,7 +144,7 @@ include ROOT_DIR . '/includes/header.php';
                 $prevRef = null;
                 foreach ($data['fuel_months'] as $m):
                     if ($m['price'] === null) {
-                        $row('at-cost-small', $m['month']->format('M Y'), 'no fill-up from Wed ' . $m['wednesday']->format('j M'), '—');
+                        $row('at-cost-small', $m['month']->format('M Y'), 'no fill-up after the first Wednesday (' . $m['wednesday']->format('D j M') . ')', '—');
                         continue;
                     }
                     $change = $prevPrice === null ? '' : ($m['price'] >= $prevPrice ? '+' : '−') . $money(abs($m['price'] - $prevPrice)) . ' at the pump';
@@ -152,7 +152,7 @@ include ROOT_DIR . '/includes/header.php';
                         : 'reference ' . ($m['reference'] > $prevRef ? 'up' : 'down') . ' R' . number_format(abs($m['reference'] - $prevRef), 0));
                     $row(($prevRef !== null && $m['reference'] != $prevRef) ? 'at-cost-apex' : 'at-cost-small',
                         $m['month']->format('M Y') . ' · ' . $money($m['price']) . ' / l',
-                        trim('fill-up ' . $m['date']->format('D j M') . ($change !== '' ? ' · ' . $change : '')),
+                        trim('first fill-up after the first Wednesday: ' . $m['date']->format('D j M') . ($change !== '' ? ' · ' . $change : '')),
                         'R' . number_format($m['reference'], 0) . ' ' . $refNote,
                         '+' . $money($m['reference'] - $m['price']) . ' / l recovered');
                     $prevPrice = $m['price'];
@@ -174,7 +174,8 @@ include ROOT_DIR . '/includes/header.php';
                 }
                 ?>
             </div>
-            <p class="at-cost-note">Reference = the month's pump price rounded up to the next R5. A R5 step is about
+            <p class="at-cost-note">The month's pump price is that of the first fill-up after the first Wednesday (a fill-up on
+                the Wednesday itself counts, as the new price starts at midnight). Reference = that price rounded up to the next R5. A R5 step is about
                 <?= $data['consumption'] !== null ? $h($money($data['consumption'] * COSTING_FUEL_STEP)) : 'R0.40' ?> per km.
                 Shown for interest: the fuel per km above still uses the pump price.</p>
         </details>
