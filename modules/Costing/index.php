@@ -159,6 +159,10 @@ include ROOT_DIR . '/includes/header.php';
             $flaggedCount = count($data['flagged']);
             $row('at-cost-apex', 'Booking km', $data['apex_bookings'] . ' of your own bookings',
                 $km($data['apex_km']), $km($data['apex_km_week']) . ' a week');
+            if ($data['airport'] > 0) {
+                $row('at-cost-apex at-cost-muted', 'Airport trips counted twice', $data['airport'] . ' one-way airport bookings, base to base',
+                    '+' . $km($data['airport_km']), 'included above');
+            }
             if ($flaggedCount > 0) {
                 $row('at-cost-apex at-cost-muted', 'Left out, over ' . $km($data['limit']) . ' one way',
                     'listed below to check', (string) $flaggedCount);
@@ -208,7 +212,8 @@ include ROOT_DIR . '/includes/header.php';
             <summary>Week by week</summary>
             <div class="at-cost-card">
                 <?php foreach ($data['apex_weeks'] as $monday => $w):
-                    $row('at-cost-apex at-cost-small', (new DateTime($monday))->format('j M'), $w['bookings'] . ' bookings', $km($w['km']));
+                    $row('at-cost-apex at-cost-small', (new DateTime($monday))->format('j M'),
+                        $w['bookings'] . ' bookings' . ($w['airport'] > 0 ? ', ' . $w['airport'] . ' airport' : ''), $km($w['km']));
                 endforeach; ?>
             </div>
         </details>
@@ -274,6 +279,9 @@ include ROOT_DIR . '/includes/header.php';
                 <li>Apex km are the distances saved on your own bookings (no other driver): pickup to drop-off, doubled for a round trip.
                     A booking over <?= $h($km($data['limit'])) ?> one way (Distance Warning in System Variables) is left out and listed
                     to check, because its address is most likely wrong.</li>
+                <li>An airport trip (the word "airport" in the pickup or destination, not marked as a round trip) counts its km twice:
+                    you drive from base to the client, to the airport and back to base. Only the Rate Check counts it this way;
+                    the booking is not changed. Airport trips are also left out of Possible return trips.</li>
                 <li>Check bookings recalculates the km of those bookings and of bookings with no km, with today's address rules,
                     exactly as opening and saving the booking would. Only the km changes, never the price.</li>
                 <li>Possible return trips: Mark as return trip ticks round trip on the booking and doubles its km; the price stays

@@ -5,6 +5,7 @@
 //   Shortfall      = car rental less Uber card income, averaged over the weeks that have an Uber entry
 //   Apex km        = booking distances of your own bookings, no other driver. A booking whose one-way km is over the
 //                    Distance Warning (System Variables) is left out and listed to check, as its address is likely wrong.
+//                    An airport trip (one way) counts twice: you drive base to client to airport and back to base.
 //   Basic rate     = (fuel per week + shortfall per week) / Apex km per week
 // Apex pays all the fuel (Uber's too) and the shortfall, so the fuel is not split between Uber and Apex here.
 // Only the "Check bookings" button changes anything: it recalculates the saved km of suspect bookings, exactly as
@@ -101,27 +102,41 @@ function costingUberWeeks(PDO $pdo, array $mondays): array
 const COSTING_LEG_KM_SQL = "(distance_km / CASE WHEN is_round_trip = 1 OR is_same_day_return = 1 THEN 2 ELSE 1 END)";
 
 /**
+ * SQL that is true for a one-way airport trip: "airport" in the pickup or destination (as the transport icons work it
+ * out, modules/Bookings/helpers.php), not already a round trip or same-day round trip. Its km count twice in the
+ * Rate Check only; the booking itself is not changed.
+ */
+const COSTING_AIRPORT_SQL = "((original_pickup LIKE '%airport%' OR original_destination LIKE '%airport%')
+    AND is_round_trip = 0 AND is_same_day_return = 0)";
+
+/**
  * Apex km per week from your own bookings (no other driver), as saved on the booking.
  * Bookings with a one-way km over $limit are not added: they are counted under 'flagged' and listed by costingFlaggedBookings().
- * @return array<string, array{bookings: int, km: float, missing: int, flagged: int}> keyed by the Monday (Y-m-d)
+ * One-way airport trips count twice (COSTING_AIRPORT_SQL); 'airport' and 'airport_km' are their count and the km added.
+ * @return array<string, array{bookings: int, km: float, missing: int, flagged: int, airport: int, airport_km: float}> keyed by the Monday (Y-m-d)
  */
 function costingApexWeeks(PDO $pdo, array $mondays, float $limit): array
 {
     $leg = COSTING_LEG_KM_SQL;
+    $airport = COSTING_AIRPORT_SQL;
     $stmt = $pdo->prepare(
         "SELECT COUNT(*) AS bookings,
-                COALESCE(SUM(CASE WHEN $leg > CAST(? AS DECIMAL(10,2)) THEN 0 ELSE distance_km END), 0) AS km,
+                COALESCE(SUM(CASE WHEN $leg > CAST(? AS DECIMAL(10,2)) THEN 0
+                                  WHEN $airport THEN distance_km * 2 ELSE distance_km END), 0) AS km,
                 COALESCE(SUM(CASE WHEN distance_km IS NULL OR distance_km <= 0 THEN 1 ELSE 0 END), 0) AS missing,
-                COALESCE(SUM(CASE WHEN $leg > CAST(? AS DECIMAL(10,2)) THEN 1 ELSE 0 END), 0) AS flagged
+                COALESCE(SUM(CASE WHEN $leg > CAST(? AS DECIMAL(10,2)) THEN 1 ELSE 0 END), 0) AS flagged,
+                COALESCE(SUM(CASE WHEN $leg > CAST(? AS DECIMAL(10,2)) THEN 0 WHEN $airport THEN 1 ELSE 0 END), 0) AS airport,
+                COALESCE(SUM(CASE WHEN $leg > CAST(? AS DECIMAL(10,2)) THEN 0 WHEN $airport THEN distance_km ELSE 0 END), 0) AS airport_km
          FROM bookings WHERE driver_id IS NULL AND trip_date BETWEEN ? AND ?"
     );
     $weeks = [];
     foreach ($mondays as $monday) {
-        $stmt->execute([$limit, $limit, $monday->format('Y-m-d'), (clone $monday)->modify('+6 days')->format('Y-m-d')]);
+        $stmt->execute([$limit, $limit, $limit, $limit, $monday->format('Y-m-d'), (clone $monday)->modify('+6 days')->format('Y-m-d')]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
         $weeks[$monday->format('Y-m-d')] = [
             'bookings' => (int) $row['bookings'], 'km' => (float) $row['km'],
             'missing' => (int) $row['missing'], 'flagged' => (int) $row['flagged'],
+            'airport' => (int) $row['airport'], 'airport_km' => (float) $row['airport_km'],
         ];
     }
     return $weeks;
@@ -204,8 +219,8 @@ function costingRecheckBookings(PDO $pdo, DateTime $from, DateTime $to, float $l
 const COSTING_RETURN_RATIO = 1.4;
 
 /**
- * Possible return trips: your own one-way bookings in the period (not round trip, km saved and not over $limit,
- * not looked at before) whose price per km is at least COSTING_RETURN_RATIO times the rate per km of that day.
+ * Possible return trips: your own one-way bookings in the period (not round trip, not an airport trip as those already
+ * count twice, km saved and not over $limit, not looked at before) whose price per km is at least COSTING_RETURN_RATIO times the rate per km of that day.
  * The price leaves out the after-hours surcharge. Highest ratio first.
  * Needs the costing_return_checks table (migration 20261215_1330); throws PDOException without it.
  * @return array{list: array<int, array>, below: int}  below = bookings checked but under the ratio
@@ -221,7 +236,8 @@ function costingPossibleReturns(PDO $pdo, DateTime $from, DateTime $to, float $l
          WHERE b.driver_id IS NULL AND b.trip_date BETWEEN ? AND ?
            AND b.is_round_trip = 0 AND b.is_same_day_return = 0
            AND b.distance_km > 0 AND b.distance_km <= CAST(? AS DECIMAL(10,2))
-           AND r.booking_id IS NULL"
+           AND r.booking_id IS NULL
+           AND b.original_pickup NOT LIKE '%airport%' AND b.original_destination NOT LIKE '%airport%'"
     );
     $stmt->execute([$from->format('Y-m-d'), $to->format('Y-m-d'), $limit]);
     $rates = [];
@@ -331,6 +347,8 @@ function costingRateCheck(PDO $pdo, int $weeks): array
         'apex_weeks'     => $apexWeeks,
         'apex_km'        => $apexKm,
         'apex_bookings'  => array_sum(array_column($apexWeeks, 'bookings')),
+        'airport'        => array_sum(array_column($apexWeeks, 'airport')),
+        'airport_km'     => array_sum(array_column($apexWeeks, 'airport_km')),
         'apex_missing'   => array_sum(array_column($apexWeeks, 'missing')),
         'limit'          => $limit,
         'flagged'        => costingFlaggedBookings($pdo, $period['from'], $period['to'], $limit),
