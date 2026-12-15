@@ -54,6 +54,17 @@ try {
     $stmt->execute([$client_id]);
     $bookings = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
+    // Tentative bookings (prebookings) not yet converted to a booking, newest first like the bookings
+    $preStmt = $pdo->prepare("
+        SELECT p.*, d.name AS driver_name
+        FROM prebookings p
+        LEFT JOIN drivers d ON p.driver_id = d.id
+        WHERE p.contact_id = ? AND p.converted_booking_id IS NULL
+        ORDER BY p.trip_date DESC, p.start_time DESC
+    ");
+    $preStmt->execute([$client_id]);
+    $prebookings = $preStmt->fetchAll(PDO::FETCH_ASSOC);
+
     // Get linked contacts (friends, family, household). Once the links migration has run each link also
     // carries the client it was made from, so a relationship can be read the right way round.
     $linksReady = contactLinksReady($pdo);
@@ -195,6 +206,60 @@ $linkLabel = function (array $lc) use ($client_id, $clientFirstName): string {
     <p class="client-subline">To add friends and family, run Services → Database Updates first.</p>
     <?php endif; ?>
 </div>
+
+<?php if (!empty($prebookings)): ?>
+<h2>📋 Tentative / Prebookings (<?= count($prebookings) ?>)</h2>
+<div id="prebookingNotice"></div>
+<table class="bookings-table">
+    <thead>
+        <tr>
+            <th>Date</th>
+            <th>Time</th>
+            <th>Pickup</th>
+            <th>Destination</th>
+            <th>Cost</th>
+            <th>Notes</th>
+            <th>Actions</th>
+        </tr>
+    </thead>
+    <tbody>
+        <?php foreach ($prebookings as $pre): ?>
+            <?php
+            $prePickup = !empty($pre['was_swapped']) ? ($pre['original_destination'] ?? '') : ($pre['original_pickup'] ?? '');
+            $preDest   = !empty($pre['was_swapped']) ? ($pre['original_pickup'] ?? '') : ($pre['original_destination'] ?? '');
+            $preFlight = trim((string) ($pre['flight_number'] ?? ''));
+            if (strcasecmp($preFlight, 'TBC') === 0) {
+                $preFlight = '';
+            }
+            ?>
+            <tr id="pre-row-<?= (int) $pre['id'] ?>" class="prebooking-row-info">
+                <td data-label="Date"><?= date('d/m/Y', strtotime($pre['trip_date'])) ?></td>
+                <td data-label="Time"><?= $pre['start_time'] ? e(substr($pre['start_time'], 0, 5)) : '<em>TBC</em>' ?></td>
+                <td data-label="Pickup">
+                    <?= $prePickup !== '' ? e($prePickup) : '<em>TBC</em>' ?>
+                    <?php if ($preFlight !== ''): ?>
+                        <div class="at-flight-line">✈️ <?= e($preFlight) ?> <a href="<?= e(buildFlightradarUrl($preFlight)) ?>" target="_blank" rel="noopener" class="map-link">Track Flight</a></div>
+                    <?php endif; ?>
+                </td>
+                <td data-label="Destination"><?= $preDest !== '' ? e($preDest) : '<em>TBC</em>' ?></td>
+                <td data-label="Cost"><?= $pre['cost'] ? 'R' . number_format((float) $pre['cost'], 2) : '<em>TBC</em>' ?></td>
+                <td data-label="Notes">
+                    <span class="prebooking-label">Tentative</span>
+                    <?php if (!empty($pre['description'])): ?>
+                        <div class="prebooking-description"><?= e($pre['description']) ?></div>
+                    <?php endif; ?>
+                </td>
+                <td data-label="Actions">
+                    <div class="actions-container">
+                        <a href="<?= BASE_URL ?>/modules/Prebookings/edit.php?id=<?= (int) $pre['id'] ?>" class="action-btn edit-btn">✏️ Edit</a>
+                        <button type="button" class="action-btn convert-btn at-convert-prebooking" data-id="<?= (int) $pre['id'] ?>">🚗 Convert</button>
+                    </div>
+                </td>
+            </tr>
+        <?php endforeach; ?>
+    </tbody>
+</table>
+<?php endif; ?>
 
 <h2>📅 Bookings (<?= count($bookings) ?>)</h2>
 
@@ -357,6 +422,25 @@ $linkLabel = function (array $lc) use ($client_id, $clientFirstName): string {
         });
 
         var clientId = <?= (int) $client_id ?>;
+
+        // Convert a tentative booking: same as on the Bookings index (opens the booking form prefilled)
+        $('.at-convert-prebooking').on('click', function () {
+            if (!confirm('Convert this tentative booking? The calendar event will be removed and the booking form will open prefilled.')) {
+                return;
+            }
+            var btn = $(this).prop('disabled', true).text('Converting…');
+            $.post('<?= BASE_URL ?>/modules/Prebookings/api/index.php?action=convert', { id: btn.data('id') }, function (res) {
+                if (res.success && res.redirect_url) {
+                    window.location.href = res.redirect_url;
+                } else {
+                    btn.prop('disabled', false).text('🚗 Convert');
+                    $('#prebookingNotice').html($('<div>').addClass('error-message').text(res.message || 'Could not convert the prebooking.'));
+                }
+            }, 'json').fail(function () {
+                btn.prop('disabled', false).text('🚗 Convert');
+                $('#prebookingNotice').html($('<div>').addClass('error-message').text('Request failed. Please try again.'));
+            });
+        });
 
         // Combined WhatsApp message: tick two or more bookings, then send them as one message
         var groupBtn = $('#groupWaBtn');

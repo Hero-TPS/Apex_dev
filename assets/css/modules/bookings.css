@@ -563,3 +563,6 @@
 
 /* Bookings index: Book Again action (opens the booking page's Book Again choices) */
 .action-btn.at-rebook-btn { background: linear-gradient(135deg, #2af598, #009efd); color: #fff; }
+
+/* Bookings index: Client Bookings action (the client's page with all their bookings and prebookings) */
+.action-btn.at-client-bookings-btn { background: linear-gradient(135deg, #9b59b6, #8e44ad); color: #fff; }

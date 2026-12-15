@@ -186,6 +186,7 @@ include ROOT_DIR . '/includes/header.php';
                                 '<a href="<?= BASE_URL ?>/modules/Bookings/view.php?id=' + booking.id + '" class="action-btn view-details-btn">View</a>' +
                                 '<a href="<?= BASE_URL ?>/modules/Bookings/edit.php?id=' + booking.id + '" class="action-btn edit-btn">Edit</a>' +
                                 '<a href="<?= BASE_URL ?>/modules/Bookings/view.php?id=' + booking.id + '&book_again=1" class="action-btn at-rebook-btn">Book Again</a>' +
+                                '<a href="<?= BASE_URL ?>/modules/Clients/bookings.php?id=' + booking.contact_id + '" class="action-btn at-client-bookings-btn">Client Bookings</a>' +
                                 (hasWaTarget(booking) ? buildWaMenu(booking) : '') +
                                 '<button class="action-btn delete-btn" data-id="' + booking.id + '">Delete</button>' 
 
@@ -684,6 +685,7 @@ include ROOT_DIR . '/includes/header.php';
                             '<div class="actions-container">' +
                             waLink +
                             '<a href="<?= BASE_URL ?>/modules/Prebookings/edit.php?id=' + p.id + '" class="action-btn edit-btn">✏️ Edit</a>' +
+                            '<a href="<?= BASE_URL ?>/modules/Clients/bookings.php?id=' + p.contact_id + '" class="action-btn at-client-bookings-btn">Client Bookings</a>' +
                             '<button class="action-btn convert-btn convert-prebooking-btn" data-id="' + p.id + '">🚗 Convert</button>' +
                             '<button class="action-btn delete-btn delete-prebooking-btn" data-id="' + p.id + '">🗑️ Delete</button>' +
                             '</div>' +
