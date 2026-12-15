@@ -170,3 +170,27 @@
     padding: 10px 8px;
     font-size: 14px;
 }
+
+/* Page sections: small headings inside a section, and the folded Fuel insights / Clean up bookings sections */
+.at-cost-h4 {
+    margin: 14px 0 6px;
+    font-size: 14px;
+    color: #444;
+}
+
+.at-cost-section {
+    margin: 16px 0 8px;
+    background: #fff;
+    border-radius: 8px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+    padding: 8px 10px;
+}
+
+.at-cost-section > summary {
+    font-size: 15px;
+    padding: 6px 0;
+}
+
+.at-cost-section .at-cost-card {
+    box-shadow: 0 0 0 1px #eee;
+}

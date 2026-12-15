@@ -120,7 +120,23 @@ include ROOT_DIR . '/includes/header.php';
             <?php endforeach; ?>
         </p>
 
-        <h3>1. Fuel for the whole car</h3>
+        <h3>Basic rate (before profit)</h3>
+        <div class="at-cost-card">
+            <?php
+            $row('', 'To cover per week',
+                $data['fuel_week'] !== null ? 'fuel ' . $rand($data['fuel_week']) . ' + shortfall ' . $rand($data['shortfall_week']) : '',
+                $data['cover_week'] !== null ? $rand($data['cover_week']) : '—');
+            $row('at-cost-result', 'Basic rate',
+                $data['cover_week'] !== null ? $rand($data['cover_week']) . ' ÷ ' . $km($data['apex_km_week']) : '',
+                $data['basic_rate'] !== null ? $money($data['basic_rate']) . ' / km' : '—');
+            $diff = $data['basic_rate'] !== null ? $data['current_rate'] - $data['basic_rate'] : null;
+            $row('at-cost-apex', 'Your rate today', 'Rate per Km in System Variables', $money($data['current_rate']) . ' / km',
+                $diff === null ? '' : ($diff >= 0 ? $money($diff) . ' above basic' : $money(-$diff) . ' below basic'));
+            ?>
+        </div>
+
+        <h3>What goes into it</h3>
+        <h4 class="at-cost-h4">1. Fuel for the whole car</h4>
         <div class="at-cost-card">
             <?php
             $row('', 'Car km driven', $f['fillups'] . ' fill-ups', $km($f['km']), $km($data['car_km_week']) . ' a week');
@@ -134,8 +150,87 @@ include ROOT_DIR . '/includes/header.php';
             ?>
         </div>
 
-        <details class="at-cost-details" open>
-            <summary>Fuel price, month by month</summary>
+        <h4 class="at-cost-h4">2. Uber shortfall (paid by Apex)</h4>
+        <div class="at-cost-card">
+            <?php
+            $row('at-cost-uber', 'Car rental', $data['uber_logged'] . ' of ' . $weeks . ' weeks have an Uber entry', $rand($data['rental_total']));
+            $row('at-cost-uber', 'Uber card income', 'income less cash received', $rand($data['card_total']));
+            $row('at-cost-uber at-cost-sum', 'Shortfall per week', 'average of the weeks with an entry', $rand($data['shortfall_week']));
+            ?>
+        </div>
+        <details class="at-cost-details">
+            <summary>Week by week</summary>
+            <div class="at-cost-card">
+                <?php foreach ($data['uber_weeks'] as $w):
+                    $s = $w['shortfall'];
+                    $row('at-cost-uber at-cost-small', $w['monday']->format('j M'), '',
+                        !$w['logged'] ? 'no entry' : ($s >= 0 ? $rand($s) . ' short' : $rand(-$s) . ' over'));
+                endforeach; ?>
+            </div>
+        </details>
+
+        <h4 class="at-cost-h4">3. Apex km charged</h4>
+        <div class="at-cost-card">
+            <?php
+            $flaggedCount = count($data['flagged']);
+            $row('at-cost-apex', 'Booking km', $data['apex_bookings'] . ' of your own bookings',
+                $km($data['apex_km']), $km($data['apex_km_week']) . ' a week');
+            if ($data['airport'] > 0) {
+                $row('at-cost-apex at-cost-muted', 'Airport trips counted twice', $data['airport'] . ' one-way airport bookings, base to base',
+                    '+' . $km($data['airport_km']), 'included above');
+            }
+            if ($flaggedCount > 0) {
+                $row('at-cost-apex at-cost-muted', 'Left out, over ' . $km($data['limit']) . ' one way',
+                    'listed under Clean up bookings', (string) $flaggedCount);
+            }
+            if ($data['apex_missing'] > 0) {
+                $row('at-cost-apex at-cost-muted', 'Bookings without km', 'counted as 0 km, so the rate reads high', (string) $data['apex_missing']);
+            }
+            ?>
+        </div>
+
+        <details class="at-cost-details">
+            <summary>Week by week</summary>
+            <div class="at-cost-card">
+                <?php foreach ($data['apex_weeks'] as $monday => $w):
+                    $row('at-cost-apex at-cost-small', (new DateTime($monday))->format('j M'),
+                        $w['bookings'] . ' bookings' . ($w['airport'] > 0 ? ', ' . $w['airport'] . ' airport' : ''), $km($w['km']));
+                endforeach; ?>
+            </div>
+        </details>
+
+        <details class="at-cost-details at-cost-section">
+            <summary>⛽ Fuel insights</summary>
+        <h4 class="at-cost-h4">Where the fuel goes</h4>
+        <div class="at-cost-card">
+            <?php
+            // Apex fuel = Apex km (as counted above, airport trips twice) at the fuel per km; the rest of the car's km and fuel is
+            // Uber and offline driving. A month is an average month (the week x 52 / 12).
+            if ($data['fuel_per_km'] !== null && $data['car_km_week'] > 0) {
+                $perMonth = 52 / 12;
+                $carKm = $data['car_km_week'];
+                $apexKm = $data['apex_km_week'];
+                $restKm = $carKm - $apexKm;
+                $share = fn(float $part): string => round($part / $carKm * 100) . '%';
+                $fuelRow = function (string $class, string $name, float $kmWeek, string $small) use ($row, $rand, $data, $perMonth): void {
+                    $cost = $kmWeek * $data['fuel_per_km'];
+                    $row($class, $name, $small, $rand($cost) . ' a week', $rand($cost * $perMonth) . ' a month');
+                };
+                $fuelRow('at-cost-apex', 'Apex fuel', $apexKm, $km($apexKm) . ' a week · ' . $share($apexKm) . ' of the car\'s km');
+                if ($restKm >= 0) {
+                    $fuelRow('at-cost-uber', 'Uber and offline fuel', $restKm, $km($restKm) . ' a week · ' . $share($restKm) . ' of the car\'s km');
+                } else {
+                    $row('at-cost-uber at-cost-muted', 'Uber and offline fuel', 'Apex km are more than the car drove: check the bookings', '—');
+                }
+                $fuelRow('at-cost-sum', 'Whole car', $carKm, $km($carKm) . ' a week');
+            } else {
+                $row('', 'Not enough fuel logs in these weeks', '', '—');
+            }
+            ?>
+        </div>
+        <p class="at-cost-note">A month is an average month (the week × 52 ÷ 12). Apex pays all of it, so the basic rate uses the whole car's fuel.</p>
+
+        <h4 class="at-cost-h4">Fuel price, month by month</h4>
             <div class="at-cost-card">
                 <?php
                 // Each month: pump price of the first fill-up from the first Wednesday, the reference (rounded up to the next R5),
@@ -144,7 +239,7 @@ include ROOT_DIR . '/includes/header.php';
                 $prevRef = null;
                 foreach ($data['fuel_months'] as $m):
                     if ($m['price'] === null) {
-                        $row('at-cost-small', $m['month']->format('M Y'), 'no fill-up after the first Wednesday (' . $m['wednesday']->format('D j M') . ')', '—');
+                        $row('at-cost-small', $m['month']->format('M Y'), 'no fill-up after Wed ' . $m['wednesday']->format('j M'), '—');
                         continue;
                     }
                     $change = $prevPrice === null ? '' : ($m['price'] >= $prevPrice ? '+' : '−') . $money(abs($m['price'] - $prevPrice)) . ' at the pump';
@@ -152,7 +247,7 @@ include ROOT_DIR . '/includes/header.php';
                         : 'reference ' . ($m['reference'] > $prevRef ? 'up' : 'down') . ' R' . number_format(abs($m['reference'] - $prevRef), 0));
                     $row(($prevRef !== null && $m['reference'] != $prevRef) ? 'at-cost-apex' : 'at-cost-small',
                         $m['month']->format('M Y') . ' · ' . $money($m['price']) . ' / l',
-                        trim('first fill-up after the first Wednesday: ' . $m['date']->format('D j M') . ($change !== '' ? ' · ' . $change : '')),
+                        trim('filled ' . $m['date']->format('D j M') . ($change !== '' ? ' · ' . $change : '')),
                         'R' . number_format($m['reference'], 0) . ' ' . $refNote,
                         '+' . $money($m['reference'] - $m['price']) . ' / l recovered');
                     $prevPrice = $m['price'];
@@ -174,82 +269,20 @@ include ROOT_DIR . '/includes/header.php';
                 }
                 ?>
             </div>
-            <p class="at-cost-note">The month's pump price is that of the first fill-up after the first Wednesday (a fill-up on
+            <p class="at-cost-note">Each month's pump price is that of the first fill-up after the first Wednesday (a fill-up on
                 the Wednesday itself counts, as the new price starts at midnight). Reference = that price rounded up to the next R5. A R5 step is about
                 <?= $data['consumption'] !== null ? $h($money($data['consumption'] * COSTING_FUEL_STEP)) : 'R0.40' ?> per km.
                 Shown for interest: the fuel per km above still uses the pump price.</p>
+
         </details>
 
         <?php
-        // Where the fuel goes, for a week and for an average month (52 weeks / 12). Apex fuel = Apex km (as counted in
-        // section 3) at the fuel per km; the rest of the car's km and fuel is Uber and offline driving.
-        $fuelSplit = function (string $title, float $factor) use ($data, $row, $km, $rand): void {
-            echo '<h3>' . htmlspecialchars($title) . '</h3><div class="at-cost-card">';
-            if ($data['fuel_per_km'] !== null && $data['car_km_week'] > 0) {
-                $carKm = $data['car_km_week'] * $factor;
-                $apexKm = $data['apex_km_week'] * $factor;
-                $restKm = $carKm - $apexKm;
-                $share = fn(float $part): string => round($part / $carKm * 100) . '%';
-                $row('at-cost-apex', 'Apex fuel', $km($apexKm) . ' · ' . $share($apexKm) . ' of the car\'s km', $rand($apexKm * $data['fuel_per_km']));
-                if ($restKm >= 0) {
-                    $row('at-cost-uber', 'Uber and offline fuel', $km($restKm) . ' · ' . $share($restKm) . ' of the car\'s km',
-                        $rand($restKm * $data['fuel_per_km']));
-                } else {
-                    $row('at-cost-uber at-cost-muted', 'Uber and offline fuel', 'Apex km are more than the car drove: check the bookings below', '—');
-                }
-                $row('at-cost-sum', 'Whole car', $km($carKm), $rand($carKm * $data['fuel_per_km']));
-            } else {
-                $row('', 'Not enough fuel logs in these weeks', '', '—');
-            }
-            echo '</div>';
-        };
-        $fuelSplit('Where the fuel goes (per week)', 1.0);
-        $fuelSplit('Where the fuel goes (per month)', 52 / 12);
+        $toCheck = count($data['flagged']) + (is_array($data['returns']) ? count($data['returns']['list']) : 0);
+        $openClean = ($flash !== null || $returnFlash !== null);
         ?>
-        <p class="at-cost-note">Apex km are the booking km of section 3 (airport trips twice). Everything else the car drove is Uber and
-            offline driving. A month is an average month (the week × 52 ÷ 12). Apex pays all of it, so the basic rate still uses the whole
-            car's fuel.</p>
-
-        <h3>2. Uber shortfall (paid by Apex)</h3>
-        <div class="at-cost-card">
-            <?php
-            $row('at-cost-uber', 'Car rental', $data['uber_logged'] . ' of ' . $weeks . ' weeks have an Uber entry', $rand($data['rental_total']));
-            $row('at-cost-uber', 'Uber card income', 'income less cash received', $rand($data['card_total']));
-            $row('at-cost-uber at-cost-sum', 'Shortfall per week', 'average of the weeks with an entry', $rand($data['shortfall_week']));
-            ?>
-        </div>
-        <details class="at-cost-details">
-            <summary>Week by week</summary>
-            <div class="at-cost-card">
-                <?php foreach ($data['uber_weeks'] as $w):
-                    $s = $w['shortfall'];
-                    $row('at-cost-uber at-cost-small', $w['monday']->format('j M'), '',
-                        !$w['logged'] ? 'no entry' : ($s >= 0 ? $rand($s) . ' short' : $rand(-$s) . ' over'));
-                endforeach; ?>
-            </div>
-        </details>
-
-        <h3>3. Apex km charged</h3>
-        <div class="at-cost-card">
-            <?php
-            $flaggedCount = count($data['flagged']);
-            $row('at-cost-apex', 'Booking km', $data['apex_bookings'] . ' of your own bookings',
-                $km($data['apex_km']), $km($data['apex_km_week']) . ' a week');
-            if ($data['airport'] > 0) {
-                $row('at-cost-apex at-cost-muted', 'Airport trips counted twice', $data['airport'] . ' one-way airport bookings, base to base',
-                    '+' . $km($data['airport_km']), 'included above');
-            }
-            if ($flaggedCount > 0) {
-                $row('at-cost-apex at-cost-muted', 'Left out, over ' . $km($data['limit']) . ' one way',
-                    'listed below to check', (string) $flaggedCount);
-            }
-            if ($data['apex_missing'] > 0) {
-                $row('at-cost-apex at-cost-muted', 'Bookings without km', 'counted as 0 km, so the rate reads high', (string) $data['apex_missing']);
-            }
-            ?>
-        </div>
-
-        <div id="check" class="at-cost-check">
+        <details class="at-cost-details at-cost-section" id="check"<?= $openClean ? ' open' : '' ?>>
+            <summary>🧹 Clean up bookings<?= $toCheck > 0 ? ' (' . $toCheck . ' to look at)' : '' ?></summary>
+        <div class="at-cost-check">
             <form method="post" action="?weeks=<?= $weeks ?>">
                 <input type="hidden" name="csrf" value="<?= $h($csrf) ?>">
                 <input type="hidden" name="action" value="recheck">
@@ -273,7 +306,7 @@ include ROOT_DIR . '/includes/header.php';
         </div>
 
         <?php if ($flaggedCount > 0): ?>
-            <h3>Check these bookings (<?= $flaggedCount ?>)</h3>
+            <h4 class="at-cost-h4">Check these bookings (<?= $flaggedCount ?>)</h4>
             <div class="at-cost-card">
                 <?php foreach ($data['flagged'] as $b): ?>
                     <a class="at-cost-row at-cost-apex at-cost-link" href="<?= BASE_URL ?>/modules/Bookings/edit.php?id=<?= $b['id'] ?>">
@@ -284,17 +317,7 @@ include ROOT_DIR . '/includes/header.php';
                 <?php endforeach; ?>
             </div>
         <?php endif; ?>
-        <details class="at-cost-details">
-            <summary>Week by week</summary>
-            <div class="at-cost-card">
-                <?php foreach ($data['apex_weeks'] as $monday => $w):
-                    $row('at-cost-apex at-cost-small', (new DateTime($monday))->format('j M'),
-                        $w['bookings'] . ' bookings' . ($w['airport'] > 0 ? ', ' . $w['airport'] . ' airport' : ''), $km($w['km']));
-                endforeach; ?>
-            </div>
-        </details>
-
-        <h3 id="returns">Possible return trips<?= is_array($data['returns']) ? ' (' . count($data['returns']['list']) . ')' : '' ?></h3>
+        <h4 class="at-cost-h4" id="returns">Possible return trips<?= is_array($data['returns']) ? ' (' . count($data['returns']['list']) . ')' : '' ?></h4>
         <?php if ($data['returns'] === null): ?>
             <div class="error-message">Run the pending update in Services → Database Updates to see possible return trips.</div>
         <?php else: ?>
@@ -325,20 +348,7 @@ include ROOT_DIR . '/includes/header.php';
             <?php endif; ?>
         <?php endif; ?>
 
-        <h3>Basic rate (before profit)</h3>
-        <div class="at-cost-card">
-            <?php
-            $row('', 'To cover per week',
-                $data['fuel_week'] !== null ? 'fuel ' . $rand($data['fuel_week']) . ' + shortfall ' . $rand($data['shortfall_week']) : '',
-                $data['cover_week'] !== null ? $rand($data['cover_week']) : '—');
-            $row('at-cost-result', 'Basic rate',
-                $data['cover_week'] !== null ? $rand($data['cover_week']) . ' ÷ ' . $km($data['apex_km_week']) : '',
-                $data['basic_rate'] !== null ? $money($data['basic_rate']) . ' / km' : '—');
-            $diff = $data['basic_rate'] !== null ? $data['current_rate'] - $data['basic_rate'] : null;
-            $row('at-cost-apex', 'Your rate today', 'Rate per Km in System Variables', $money($data['current_rate']) . ' / km',
-                $diff === null ? '' : ($diff >= 0 ? $money($diff) . ' above basic' : $money(-$diff) . ' below basic'));
-            ?>
-        </div>
+        </details>
 
         <details class="at-update-section">
             <summary>How these figures are worked out</summary>
