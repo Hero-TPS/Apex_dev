@@ -560,3 +560,6 @@
     font-weight: 600;
     text-align: center;
 }
+
+/* Bookings index: Book Again action (opens the booking page's Book Again choices) */
+.action-btn.at-rebook-btn { background: linear-gradient(135deg, #2af598, #009efd); color: #fff; }

@@ -836,9 +836,23 @@ if (isset($_GET['id'])) {
             $('#bookAgainBtn').on('click', function () {
                 bookAgainModal.css('display', 'flex');
             });
-            $('#cancelBookAgainBtn').on('click', function () {
+            // Opened from "Book Again" on the Bookings index: show the choices straight away, and closing
+            // them goes back to the index instead of leaving the booking page open
+            var bookAgainFromIndex = new URLSearchParams(window.location.search).get('book_again') === '1';
+            function closeBookAgain() {
                 bookAgainModal.hide();
-            });
+                if (bookAgainFromIndex) {
+                    if (history.length > 1) {
+                        history.back();
+                    } else {
+                        window.location.href = '<?= BASE_URL ?>/modules/Bookings/index.php';
+                    }
+                }
+            }
+            if (bookAgainFromIndex) {
+                bookAgainModal.css('display', 'flex');
+            }
+            $('#cancelBookAgainBtn').on('click', closeBookAgain);
             // Choices that use the carry-over ticks: add the ticked values to the link when it is tapped
             $('.at-bookagain-carry-link').on('click', function (e) {
                 e.preventDefault();
@@ -851,12 +865,12 @@ if (isset($_GET['id'])) {
             });
             bookAgainModal.on('click', function (e) {
                 if (e.target === this) {
-                    bookAgainModal.hide();
+                    closeBookAgain();
                 }
             });
             $(document).on('keydown', function (e) {
-                if (e.key === 'Escape') {
-                    bookAgainModal.hide();
+                if (e.key === 'Escape' && bookAgainModal.is(':visible')) {
+                    closeBookAgain();
                 }
             });
 
