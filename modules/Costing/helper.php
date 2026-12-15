@@ -309,6 +309,52 @@ function costingReturnsOrNull(PDO $pdo, DateTime $from, DateTime $to, float $lim
     }
 }
 
+/** Fuel reference step: a month's pump price is rounded up to the next multiple of this (Quentin's rule, 2026-12-15) */
+const COSTING_FUEL_STEP = 5;
+
+/** A pump price rounded up to the next R5 (R21.50 -> R25, R25.00 -> R25, R25.10 -> R30) */
+function costingFuelReference(float $price): float
+{
+    return ceil(round($price, 2) / COSTING_FUEL_STEP) * COSTING_FUEL_STEP;
+}
+
+/**
+ * The fuel price month by month for the last $months months and this one: the price of the first fill-up on or after
+ * the month's first Wednesday (when the new government price starts), and that price rounded up to the next R5.
+ * A month with no fill-up from its first Wednesday has price null.
+ * @return array<int, array{month: DateTime, wednesday: DateTime, price: ?float, date: ?DateTime, reference: ?float}> oldest first
+ */
+function costingFuelMonths(PDO $pdo, int $months): array
+{
+    $tz = new DateTimeZone(TIME_ZONE);
+    $stmt = $pdo->prepare(
+        "SELECT fuel_price, log_timestamp FROM fuel_logs
+         WHERE fuel_price > 0 AND log_timestamp >= ? AND log_timestamp < ?
+         ORDER BY log_timestamp LIMIT 1"
+    );
+    $list = [];
+    for ($i = $months; $i >= 0; $i--) {
+        $month = new DateTime('first day of this month', $tz);
+        $month->setTime(0, 0, 0)->modify('-' . $i . ' months');
+        $wednesday = (clone $month)->modify('first wednesday of this month');
+        $wednesday->setTime(0, 0, 0);
+        $next = (clone $month)->modify('first day of next month');
+        $stmt->execute([$wednesday->getTimestamp(), $next->getTimestamp()]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        $date = null;
+        if ($row) {
+            $date = new DateTime('@' . (int) $row['log_timestamp']);
+            $date->setTimezone($tz);
+        }
+        $price = $row ? (float) $row['fuel_price'] : null;
+        $list[] = [
+            'month' => $month, 'wednesday' => $wednesday, 'price' => $price, 'date' => $date,
+            'reference' => $price !== null ? costingFuelReference($price) : null,
+        ];
+    }
+    return $list;
+}
+
 /** Everything the Rate Check page shows, for the last $weeks complete weeks */
 function costingRateCheck(PDO $pdo, int $weeks): array
 {
@@ -357,5 +403,6 @@ function costingRateCheck(PDO $pdo, int $weeks): array
         'cover_week'     => $coverWeek,
         'basic_rate'     => $basicRate,
         'current_rate'   => (float) getSystemVariable($pdo, 'rate_per_km'),
+        'fuel_months'    => costingFuelMonths($pdo, 6),
     ];
 }

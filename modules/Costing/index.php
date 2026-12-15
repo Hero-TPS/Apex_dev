@@ -134,6 +134,51 @@ include ROOT_DIR . '/includes/header.php';
             ?>
         </div>
 
+        <details class="at-cost-details" open>
+            <summary>Fuel price, month by month</summary>
+            <div class="at-cost-card">
+                <?php
+                // Each month: pump price of the first fill-up from the first Wednesday, the reference (rounded up to the next R5),
+                // the change against the month before, and how much the reference recovers above the pump price per litre.
+                $prevPrice = null;
+                $prevRef = null;
+                foreach ($data['fuel_months'] as $m):
+                    if ($m['price'] === null) {
+                        $row('at-cost-small', $m['month']->format('M Y'), 'no fill-up from Wed ' . $m['wednesday']->format('j M'), '—');
+                        continue;
+                    }
+                    $change = $prevPrice === null ? '' : ($m['price'] >= $prevPrice ? '+' : '−') . $money(abs($m['price'] - $prevPrice)) . ' at the pump';
+                    $refNote = $prevRef === null ? 'reference' : ($m['reference'] == $prevRef ? 'reference unchanged'
+                        : 'reference ' . ($m['reference'] > $prevRef ? 'up' : 'down') . ' R' . number_format(abs($m['reference'] - $prevRef), 0));
+                    $row(($prevRef !== null && $m['reference'] != $prevRef) ? 'at-cost-apex' : 'at-cost-small',
+                        $m['month']->format('M Y') . ' · ' . $money($m['price']) . ' / l',
+                        trim('fill-up ' . $m['date']->format('D j M') . ($change !== '' ? ' · ' . $change : '')),
+                        'R' . number_format($m['reference'], 0) . ' ' . $refNote,
+                        '+' . $money($m['reference'] - $m['price']) . ' / l recovered');
+                    $prevPrice = $m['price'];
+                    $prevRef = $m['reference'];
+                endforeach;
+                $known = array_filter($data['fuel_months'], fn($m) => $m['price'] !== null);
+                if (count($known) > 1) {
+                    $avgOver = array_sum(array_map(fn($m) => $m['reference'] - $m['price'], $known)) / count($known);
+                    $changes = 0;
+                    $last = null;
+                    foreach ($known as $m) {
+                        if ($last !== null && $m['reference'] != $last) {
+                            $changes++;
+                        }
+                        $last = $m['reference'];
+                    }
+                    $row('at-cost-sum', 'Over these months', $changes . ' reference change' . ($changes === 1 ? '' : 's') . ' in ' . count($known) . ' months',
+                        '+' . $money($avgOver) . ' / l', 'average recovered');
+                }
+                ?>
+            </div>
+            <p class="at-cost-note">Reference = the month's pump price rounded up to the next R5. A R5 step is about
+                <?= $data['consumption'] !== null ? $h($money($data['consumption'] * COSTING_FUEL_STEP)) : 'R0.40' ?> per km.
+                Shown for interest: the fuel per km above still uses the pump price.</p>
+        </details>
+
         <?php
         // Where the fuel goes, for a week and for an average month (52 weeks / 12). Apex fuel = Apex km (as counted in
         // section 3) at the fuel per km; the rest of the car's km and fuel is Uber and offline driving.
