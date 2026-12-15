@@ -134,30 +134,35 @@ include ROOT_DIR . '/includes/header.php';
             ?>
         </div>
 
-        <h3>Where the fuel goes (per week)</h3>
-        <div class="at-cost-card">
-            <?php
-            // Apex fuel = Apex km (as counted in section 3) at the fuel per km; the rest of the car's km and fuel is Uber and offline driving
+        <?php
+        // Where the fuel goes, for a week and for an average month (52 weeks / 12). Apex fuel = Apex km (as counted in
+        // section 3) at the fuel per km; the rest of the car's km and fuel is Uber and offline driving.
+        $fuelSplit = function (string $title, float $factor) use ($data, $row, $km, $rand): void {
+            echo '<h3>' . htmlspecialchars($title) . '</h3><div class="at-cost-card">';
             if ($data['fuel_per_km'] !== null && $data['car_km_week'] > 0) {
-                $apexKmW = $data['apex_km_week'];
-                $restKmW = $data['car_km_week'] - $apexKmW;
-                $apexFuelW = $apexKmW * $data['fuel_per_km'];
-                $restFuelW = $restKmW * $data['fuel_per_km'];
-                $share = fn(float $part): string => round($part / $data['car_km_week'] * 100) . '%';
-                $row('at-cost-apex', 'Apex fuel', $km($apexKmW) . ' · ' . $share($apexKmW) . ' of the car\'s km', $rand($apexFuelW));
-                if ($restKmW >= 0) {
-                    $row('at-cost-uber', 'Uber and offline fuel', $km($restKmW) . ' · ' . $share($restKmW) . ' of the car\'s km', $rand($restFuelW));
+                $carKm = $data['car_km_week'] * $factor;
+                $apexKm = $data['apex_km_week'] * $factor;
+                $restKm = $carKm - $apexKm;
+                $share = fn(float $part): string => round($part / $carKm * 100) . '%';
+                $row('at-cost-apex', 'Apex fuel', $km($apexKm) . ' · ' . $share($apexKm) . ' of the car\'s km', $rand($apexKm * $data['fuel_per_km']));
+                if ($restKm >= 0) {
+                    $row('at-cost-uber', 'Uber and offline fuel', $km($restKm) . ' · ' . $share($restKm) . ' of the car\'s km',
+                        $rand($restKm * $data['fuel_per_km']));
                 } else {
                     $row('at-cost-uber at-cost-muted', 'Uber and offline fuel', 'Apex km are more than the car drove: check the bookings below', '—');
                 }
-                $row('at-cost-sum', 'Whole car', $km($data['car_km_week']), $rand($data['fuel_week']));
+                $row('at-cost-sum', 'Whole car', $km($carKm), $rand($carKm * $data['fuel_per_km']));
             } else {
                 $row('', 'Not enough fuel logs in these weeks', '', '—');
             }
-            ?>
-        </div>
+            echo '</div>';
+        };
+        $fuelSplit('Where the fuel goes (per week)', 1.0);
+        $fuelSplit('Where the fuel goes (per month)', 52 / 12);
+        ?>
         <p class="at-cost-note">Apex km are the booking km of section 3 (airport trips twice). Everything else the car drove is Uber and
-            offline driving. Apex pays all of it, so the basic rate still uses the whole car's fuel.</p>
+            offline driving. A month is an average month (the week × 52 ÷ 12). Apex pays all of it, so the basic rate still uses the whole
+            car's fuel.</p>
 
         <h3>2. Uber shortfall (paid by Apex)</h3>
         <div class="at-cost-card">
