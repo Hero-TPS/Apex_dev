@@ -3,10 +3,12 @@
 // Rate Check: the basic Apex rate per km (before profit), worked out from data the site already keeps.
 //   Fuel per week  = car km per week x consumption (fuel logs) x the latest fill-up's fuel price
 //   Shortfall      = car rental less Uber card income, averaged over the weeks that have an Uber entry
-//   Apex km        = booking distances (base to base) of your own bookings, no other driver
+//   Apex km        = booking distances of your own bookings, no other driver. A booking whose one-way km is over the
+//                    Distance Warning (System Variables) is left out and listed to check, as its address is likely wrong.
 //   Basic rate     = (fuel per week + shortfall per week) / Apex km per week
 // Apex pays all the fuel (Uber's too) and the shortfall, so the fuel is not split between Uber and Apex here.
-// Read only: nothing is saved, and no other module reads from here.
+// Only the "Check bookings" button changes anything: it recalculates the saved km of suspect bookings, exactly as
+// saving the booking would. No other module reads from here.
 // Used by: modules/Costing/index.php
 
 if (!defined('ROOT_DIR')) {
@@ -95,24 +97,107 @@ function costingUberWeeks(PDO $pdo, array $mondays): array
     return $weeks;
 }
 
+/** SQL for a booking's one-way km: the saved km, halved for a round trip or same-day round trip */
+const COSTING_LEG_KM_SQL = "(distance_km / CASE WHEN is_round_trip = 1 OR is_same_day_return = 1 THEN 2 ELSE 1 END)";
+
 /**
- * Apex km per week from your own bookings (no other driver), base to base as saved on the booking.
- * @return array<string, array{bookings: int, km: float, missing: int}> keyed by the Monday (Y-m-d)
+ * Apex km per week from your own bookings (no other driver), as saved on the booking.
+ * Bookings with a one-way km over $limit are not added: they are counted under 'flagged' and listed by costingFlaggedBookings().
+ * @return array<string, array{bookings: int, km: float, missing: int, flagged: int}> keyed by the Monday (Y-m-d)
  */
-function costingApexWeeks(PDO $pdo, array $mondays): array
+function costingApexWeeks(PDO $pdo, array $mondays, float $limit): array
 {
+    $leg = COSTING_LEG_KM_SQL;
     $stmt = $pdo->prepare(
-        "SELECT COUNT(*) AS bookings, COALESCE(SUM(distance_km), 0) AS km,
-                COALESCE(SUM(CASE WHEN distance_km IS NULL OR distance_km <= 0 THEN 1 ELSE 0 END), 0) AS missing
+        "SELECT COUNT(*) AS bookings,
+                COALESCE(SUM(CASE WHEN $leg > CAST(? AS DECIMAL(10,2)) THEN 0 ELSE distance_km END), 0) AS km,
+                COALESCE(SUM(CASE WHEN distance_km IS NULL OR distance_km <= 0 THEN 1 ELSE 0 END), 0) AS missing,
+                COALESCE(SUM(CASE WHEN $leg > CAST(? AS DECIMAL(10,2)) THEN 1 ELSE 0 END), 0) AS flagged
          FROM bookings WHERE driver_id IS NULL AND trip_date BETWEEN ? AND ?"
     );
     $weeks = [];
     foreach ($mondays as $monday) {
-        $stmt->execute([$monday->format('Y-m-d'), (clone $monday)->modify('+6 days')->format('Y-m-d')]);
+        $stmt->execute([$limit, $limit, $monday->format('Y-m-d'), (clone $monday)->modify('+6 days')->format('Y-m-d')]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
-        $weeks[$monday->format('Y-m-d')] = ['bookings' => (int) $row['bookings'], 'km' => (float) $row['km'], 'missing' => (int) $row['missing']];
+        $weeks[$monday->format('Y-m-d')] = [
+            'bookings' => (int) $row['bookings'], 'km' => (float) $row['km'],
+            'missing' => (int) $row['missing'], 'flagged' => (int) $row['flagged'],
+        ];
     }
     return $weeks;
+}
+
+/**
+ * Your own bookings in the period whose one-way km is over $limit, oldest first, with what the page lists.
+ * @return array<int, array{id: int, trip_date: string, client: string, pickup: string, destination: string, km: float, round_trip: bool}>
+ */
+function costingFlaggedBookings(PDO $pdo, DateTime $from, DateTime $to, float $limit): array
+{
+    $leg = COSTING_LEG_KM_SQL;
+    $stmt = $pdo->prepare(
+        "SELECT b.id, b.trip_date, b.original_pickup, b.original_destination, b.distance_km,
+                b.is_round_trip, b.is_same_day_return, c.name AS client
+         FROM bookings b LEFT JOIN contacts c ON c.id = b.contact_id
+         WHERE b.driver_id IS NULL AND b.trip_date BETWEEN ? AND ? AND $leg > CAST(? AS DECIMAL(10,2))
+         ORDER BY b.trip_date, b.start_time"
+    );
+    $stmt->execute([$from->format('Y-m-d'), $to->format('Y-m-d'), $limit]);
+    $list = [];
+    foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        $list[] = [
+            'id' => (int) $r['id'], 'trip_date' => $r['trip_date'], 'client' => (string) $r['client'],
+            'pickup' => (string) $r['original_pickup'], 'destination' => (string) $r['original_destination'],
+            'km' => (float) $r['distance_km'], 'round_trip' => (bool) ($r['is_round_trip'] || $r['is_same_day_return']),
+        ];
+    }
+    return $list;
+}
+
+/**
+ * "Check bookings": recalculate the saved km of your own bookings in the period that are over $limit one way or
+ * have no km, with the same address rules as saving the booking (modules/Bookings/api/index.php, update).
+ * Only distance_km changes, and only when Google gives a distance. Stops after $seconds so the host does not
+ * time out; $skip holds ids already checked in this round, and the result says how many are left.
+ * @return array{checked: int[], changed: int, failed: int, left: int}
+ */
+function costingRecheckBookings(PDO $pdo, DateTime $from, DateTime $to, float $limit, array $skip, int $seconds = 20): array
+{
+    $leg = COSTING_LEG_KM_SQL;
+    $stmt = $pdo->prepare(
+        "SELECT id, contact_id, original_pickup, original_destination, distance_km, is_round_trip, is_same_day_return
+         FROM bookings
+         WHERE driver_id IS NULL AND trip_date BETWEEN ? AND ?
+           AND (distance_km IS NULL OR distance_km <= 0 OR $leg > CAST(? AS DECIMAL(10,2)))
+         ORDER BY trip_date, start_time"
+    );
+    $stmt->execute([$from->format('Y-m-d'), $to->format('Y-m-d'), $limit]);
+    $todo = array_values(array_filter($stmt->fetchAll(PDO::FETCH_ASSOC), fn($r) => !in_array((int) $r['id'], $skip, true)));
+
+    $update = $pdo->prepare("UPDATE bookings SET distance_km = ? WHERE id = ?");
+    $started = time();
+    $checked = [];
+    $changed = 0;
+    $failed = 0;
+    foreach ($todo as $r) {
+        if (time() - $started >= $seconds) {
+            break;
+        }
+        $checked[] = (int) $r['id'];
+        $km = calculateResolvedLegDistance($pdo, fetchClientForLocation($pdo, (int) $r['contact_id']),
+            (string) $r['original_pickup'], (string) $r['original_destination'])['km'];
+        if ($km === null) {
+            $failed++;
+            continue;
+        }
+        if ($r['is_round_trip'] || $r['is_same_day_return']) {
+            $km = round($km * 2, 1);
+        }
+        if ($r['distance_km'] === null || abs((float) $r['distance_km'] - $km) >= 0.1) {
+            $update->execute([$km, (int) $r['id']]);
+            $changed++;
+        }
+    }
+    return ['checked' => $checked, 'changed' => $changed, 'failed' => $failed, 'left' => count($todo) - count($checked)];
 }
 
 /** Everything the Rate Check page shows, for the last $weeks complete weeks */
@@ -121,7 +206,8 @@ function costingRateCheck(PDO $pdo, int $weeks): array
     $period = costingPeriod($weeks);
     $fuel = costingFuel($pdo, $period['from'], $period['to']);
     $uberWeeks = costingUberWeeks($pdo, $period['mondays']);
-    $apexWeeks = costingApexWeeks($pdo, $period['mondays']);
+    $limit = getDistanceWarningKm($pdo);
+    $apexWeeks = costingApexWeeks($pdo, $period['mondays'], $limit);
 
     $consumption = $fuel['km'] > 0 ? $fuel['litres'] / $fuel['km'] : null;       // litres per km
     $fuelPerKm = ($consumption !== null && $fuel['price'] !== null) ? $consumption * $fuel['price'] : null;
@@ -153,6 +239,8 @@ function costingRateCheck(PDO $pdo, int $weeks): array
         'apex_km'        => $apexKm,
         'apex_bookings'  => array_sum(array_column($apexWeeks, 'bookings')),
         'apex_missing'   => array_sum(array_column($apexWeeks, 'missing')),
+        'limit'          => $limit,
+        'flagged'        => costingFlaggedBookings($pdo, $period['from'], $period['to'], $limit),
         'apex_km_week'   => $apexKmWeek,
         'cover_week'     => $coverWeek,
         'basic_rate'     => $basicRate,

@@ -3,6 +3,8 @@
 // Rate Check: what the Apex rate per km needs to be just to cover the fuel and the Uber shortfall (before profit),
 // next to the Rate per Km you use today. Read only, from the fuel logs, Uber weeks and bookings.
 // The figures come from modules/Costing/helper.php. No other module uses this page's figures.
+// "Check bookings" (POST) recalculates the km of suspect bookings in the chosen weeks, then the page lists the ones
+// still over the Distance Warning, which are left out of the Apex km until fixed.
 
 $page_title = 'Rate Check';
 $page_subtitle = 'Rate Check';
@@ -21,6 +23,39 @@ $weeks = (int) ($_GET['weeks'] ?? COSTING_WEEK_CHOICES[0]);
 if (!in_array($weeks, COSTING_WEEK_CHOICES, true)) {
     $weeks = COSTING_WEEK_CHOICES[0];
 }
+
+if (empty($_SESSION['costing_csrf'])) {
+    $_SESSION['costing_csrf'] = bin2hex(random_bytes(16));
+}
+$csrf = $_SESSION['costing_csrf'];
+
+// Check bookings: recalculate, remember what this round has checked (so a second press carries on), then back to the page
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'recheck') {
+    $token = $_POST['csrf'] ?? '';
+    if (is_string($token) && hash_equals($csrf, $token)) {
+        $period = costingPeriod($weeks);
+        $round = $_SESSION['costing_recheck'] ?? [];
+        $skip = (($round['weeks'] ?? 0) === $weeks && ($round['from'] ?? '') === $period['from']->format('Y-m-d')) ? ($round['ids'] ?? []) : [];
+        try {
+            $result = costingRecheckBookings($pdo, $period['from'], $period['to'], getDistanceWarningKm($pdo), $skip);
+            $ids = array_merge($skip, $result['checked']);
+            $_SESSION['costing_recheck'] = $result['left'] > 0
+                ? ['weeks' => $weeks, 'from' => $period['from']->format('Y-m-d'), 'ids' => $ids]
+                : [];
+            $_SESSION['costing_flash'] = [
+                'checked' => count($ids), 'changed' => $result['changed'], 'failed' => $result['failed'], 'left' => $result['left'],
+            ];
+            logInfo('COSTING', 'Rate Check: bookings rechecked', ['weeks' => $weeks] + $_SESSION['costing_flash']);
+        } catch (Throwable $e) {
+            $_SESSION['costing_flash'] = ['error' => true];
+            logError('COSTING', 'Rate Check: checking bookings failed', ['error' => $e->getMessage()]);
+        }
+    }
+    header('Location: ' . BASE_URL . '/modules/Costing/?weeks=' . $weeks . '#check');
+    exit;
+}
+$flash = $_SESSION['costing_flash'] ?? null;
+unset($_SESSION['costing_flash']);
 
 $data = null;
 try {
@@ -99,13 +134,54 @@ include ROOT_DIR . '/includes/header.php';
         <h3>3. Apex km charged</h3>
         <div class="at-cost-card">
             <?php
-            $row('at-cost-apex', 'Booking km', $data['apex_bookings'] . ' of your own bookings, base to base',
+            $flaggedCount = count($data['flagged']);
+            $row('at-cost-apex', 'Booking km', $data['apex_bookings'] . ' of your own bookings',
                 $km($data['apex_km']), $km($data['apex_km_week']) . ' a week');
+            if ($flaggedCount > 0) {
+                $row('at-cost-apex at-cost-muted', 'Left out, over ' . $km($data['limit']) . ' one way',
+                    'listed below to check', (string) $flaggedCount);
+            }
             if ($data['apex_missing'] > 0) {
                 $row('at-cost-apex at-cost-muted', 'Bookings without km', 'counted as 0 km, so the rate reads high', (string) $data['apex_missing']);
             }
             ?>
         </div>
+
+        <div id="check" class="at-cost-check">
+            <form method="post" action="?weeks=<?= $weeks ?>">
+                <input type="hidden" name="csrf" value="<?= $h($csrf) ?>">
+                <input type="hidden" name="action" value="recheck">
+                <button type="submit" class="page-action-btn at-cost-check-btn">🔄 Check bookings</button>
+            </form>
+            <small>Recalculates the km of bookings in these weeks that are over <?= $h($km($data['limit'])) ?> one way or have
+                no km, the same way saving the booking does.</small>
+            <?php if ($flash !== null): ?>
+                <div class="at-cost-flash">
+                    <?php if (!empty($flash['error'])): ?>
+                        The check stopped with an error. The reason is in Services → System Logs (category COSTING).
+                    <?php else: ?>
+                        Checked <?= (int) $flash['checked'] ?> bookings, <?= (int) $flash['changed'] ?> got new km<?=
+                        $flash['failed'] > 0 ? ', Google found no route for ' . (int) $flash['failed'] : '' ?>.
+                        <?php if ($flash['left'] > 0): ?>
+                            <strong><?= (int) $flash['left'] ?> still to check: press Check bookings again.</strong>
+                        <?php endif; ?>
+                    <?php endif; ?>
+                </div>
+            <?php endif; ?>
+        </div>
+
+        <?php if ($flaggedCount > 0): ?>
+            <h3>Check these bookings (<?= $flaggedCount ?>)</h3>
+            <div class="at-cost-card">
+                <?php foreach ($data['flagged'] as $b): ?>
+                    <a class="at-cost-row at-cost-apex at-cost-link" href="<?= BASE_URL ?>/modules/Bookings/edit.php?id=<?= $b['id'] ?>">
+                        <div class="at-cost-row-name"><?= $h((new DateTime($b['trip_date']))->format('D j M y')) ?> · <?= $h($b['client']) ?>
+                            <small><?= $h($b['pickup']) ?> → <?= $h($b['destination']) ?></small></div>
+                        <div class="at-cost-row-nums"><b><?= $h($km($b['km'])) ?></b><?= $b['round_trip'] ? '<br>round trip' : '' ?><br>✏️ Edit</div>
+                    </a>
+                <?php endforeach; ?>
+            </div>
+        <?php endif; ?>
         <details class="at-cost-details">
             <summary>Week by week</summary>
             <div class="at-cost-card">
@@ -142,9 +218,12 @@ include ROOT_DIR . '/includes/header.php';
                 <li>Shortfall is the week's car rental (the week's own rental if you changed it, otherwise the rental as it stood that week)
                     less Uber card income (total income less cash received). A week where Uber was over counts as negative, so it cancels
                     out a short week. Fines and vehicle repairs are not included. Weeks with no Uber entry are left out of the average.</li>
-                <li>Apex km are the distances saved on your own bookings (no other driver), which run from base to pickup, the trip, and
-                    back to base.</li>
-                <li>Nothing here is saved, and no other page uses these figures.</li>
+                <li>Apex km are the distances saved on your own bookings (no other driver): pickup to drop-off, doubled for a round trip.
+                    A booking over <?= $h($km($data['limit'])) ?> one way (Distance Warning in System Variables) is left out and listed
+                    to check, because its address is most likely wrong.</li>
+                <li>Check bookings recalculates the km of those bookings and of bookings with no km, with today's address rules,
+                    exactly as opening and saving the booking would. Only the km changes, never the price.</li>
+                <li>Apart from Check bookings nothing here is saved, and no other page uses these figures.</li>
             </ul>
         </details>
     <?php endif; ?>
