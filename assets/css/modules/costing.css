@@ -139,3 +139,34 @@
 .at-cost-link .at-cost-row-name small {
     white-space: normal;
 }
+
+/* Possible return trips: each booking row with its two buttons under it */
+.at-cost-note {
+    color: #777;
+    font-size: 12px;
+    margin: 0 0 6px;
+}
+
+.at-cost-return {
+    border-bottom: 1px solid #eee;
+}
+
+.at-cost-return:last-child {
+    border-bottom: 0;
+}
+
+.at-cost-return .at-cost-row {
+    border-bottom: 0;
+}
+
+.at-cost-return-actions {
+    display: flex;
+    gap: 8px;
+    padding: 0 10px 10px 16px;
+}
+
+.at-cost-return-actions .page-action-btn {
+    flex: 1;
+    padding: 10px 8px;
+    font-size: 14px;
+}

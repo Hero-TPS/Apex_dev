@@ -54,6 +54,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'reche
     header('Location: ' . BASE_URL . '/modules/Costing/?weeks=' . $weeks . '#check');
     exit;
 }
+// Possible return trips: Mark as return trip / Not a return, one booking per press
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'return_answer') {
+    $token = $_POST['csrf'] ?? '';
+    if (is_string($token) && hash_equals($csrf, $token)) {
+        $bookingId = (int) ($_POST['booking_id'] ?? 0);
+        $verdict = (string) ($_POST['verdict'] ?? '');
+        try {
+            if (costingAnswerReturn($pdo, $bookingId, $verdict)) {
+                logInfo('COSTING', 'Rate Check: return trip answer', ['booking_id' => $bookingId, 'verdict' => $verdict]);
+            } else {
+                $_SESSION['costing_return_flash'] = 'That booking could not be marked (it may already be a round trip, or have a driver).';
+            }
+        } catch (Throwable $e) {
+            $_SESSION['costing_return_flash'] = 'Saving failed. The reason is in Services → System Logs (category COSTING).';
+            logError('COSTING', 'Rate Check: return trip answer failed', ['booking_id' => $bookingId, 'error' => $e->getMessage()]);
+        }
+    }
+    header('Location: ' . BASE_URL . '/modules/Costing/?weeks=' . $weeks . '#returns');
+    exit;
+}
+$returnFlash = $_SESSION['costing_return_flash'] ?? null;
+unset($_SESSION['costing_return_flash']);
 $flash = $_SESSION['costing_flash'] ?? null;
 unset($_SESSION['costing_flash']);
 
@@ -191,6 +213,37 @@ include ROOT_DIR . '/includes/header.php';
             </div>
         </details>
 
+        <h3 id="returns">Possible return trips<?= is_array($data['returns']) ? ' (' . count($data['returns']['list']) . ')' : '' ?></h3>
+        <?php if ($data['returns'] === null): ?>
+            <div class="error-message">Run the pending update in Services → Database Updates to see possible return trips.</div>
+        <?php else: ?>
+            <p class="at-cost-note">One-way bookings whose price per km is <?= COSTING_RETURN_RATIO ?>× your rate of that day or more,
+                highest first. A return trip charged in full shows about 2×.
+                <?= $data['returns']['below'] > 0 ? (int) $data['returns']['below'] . ' other one-way bookings are below that and not listed.' : '' ?></p>
+            <?php if ($returnFlash !== null): ?><div class="at-cost-flash"><?= $h($returnFlash) ?></div><?php endif; ?>
+            <?php if ($data['returns']['list']): ?>
+                <div class="at-cost-card">
+                    <?php foreach ($data['returns']['list'] as $b): ?>
+                        <div class="at-cost-return">
+                            <a class="at-cost-row at-cost-apex at-cost-link" href="<?= BASE_URL ?>/modules/Bookings/view.php?id=<?= $b['id'] ?>">
+                                <div class="at-cost-row-name"><?= $h((new DateTime($b['trip_date']))->format('D j M y')) ?> · <?= $h($b['client']) ?>
+                                    <small><?= $h($b['pickup']) ?> → <?= $h($b['destination']) ?></small></div>
+                                <div class="at-cost-row-nums"><b><?= number_format($b['ratio'], 1) ?>×</b><br><?= $h($money($b['price'])) ?> · <?= $h($km($b['km'])) ?>
+                                    <br><?= $h($money($b['per_km'])) ?> / km</div>
+                            </a>
+                            <form method="post" action="?weeks=<?= $weeks ?>" class="at-cost-return-actions">
+                                <input type="hidden" name="csrf" value="<?= $h($csrf) ?>">
+                                <input type="hidden" name="action" value="return_answer">
+                                <input type="hidden" name="booking_id" value="<?= $b['id'] ?>">
+                                <button type="submit" name="verdict" value="return" class="page-action-btn">🔁 Mark as return trip</button>
+                                <button type="submit" name="verdict" value="not_return" class="page-action-btn back">Not a return</button>
+                            </form>
+                        </div>
+                    <?php endforeach; ?>
+                </div>
+            <?php endif; ?>
+        <?php endif; ?>
+
         <h3>Basic rate (before profit)</h3>
         <div class="at-cost-card">
             <?php
@@ -223,7 +276,9 @@ include ROOT_DIR . '/includes/header.php';
                     to check, because its address is most likely wrong.</li>
                 <li>Check bookings recalculates the km of those bookings and of bookings with no km, with today's address rules,
                     exactly as opening and saving the booking would. Only the km changes, never the price.</li>
-                <li>Apart from Check bookings nothing here is saved, and no other page uses these figures.</li>
+                <li>Possible return trips: Mark as return trip ticks round trip on the booking and doubles its km; the price stays
+                    as it is. Not a return changes nothing on the booking. Either way the booking leaves the list for good.</li>
+                <li>Apart from Check bookings and the return trip buttons nothing here is saved, and no other page uses these figures.</li>
             </ul>
         </details>
     <?php endif; ?>

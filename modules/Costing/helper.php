@@ -200,6 +200,99 @@ function costingRecheckBookings(PDO $pdo, DateTime $from, DateTime $to, float $l
     return ['checked' => $checked, 'changed' => $changed, 'failed' => $failed, 'left' => count($todo) - count($checked)];
 }
 
+/** Price per km at or above this many times the rate per km of the day puts a booking on "Possible return trips" */
+const COSTING_RETURN_RATIO = 1.4;
+
+/**
+ * Possible return trips: your own one-way bookings in the period (not round trip, km saved and not over $limit,
+ * not looked at before) whose price per km is at least COSTING_RETURN_RATIO times the rate per km of that day.
+ * The price leaves out the after-hours surcharge. Highest ratio first.
+ * Needs the costing_return_checks table (migration 20261215_1330); throws PDOException without it.
+ * @return array{list: array<int, array>, below: int}  below = bookings checked but under the ratio
+ */
+function costingPossibleReturns(PDO $pdo, DateTime $from, DateTime $to, float $limit): array
+{
+    $stmt = $pdo->prepare(
+        "SELECT b.id, b.trip_date, b.original_pickup, b.original_destination, b.distance_km,
+                b.cost - COALESCE(b.after_hours_charge, 0) AS price, c.name AS client
+         FROM bookings b
+         LEFT JOIN contacts c ON c.id = b.contact_id
+         LEFT JOIN costing_return_checks r ON r.booking_id = b.id
+         WHERE b.driver_id IS NULL AND b.trip_date BETWEEN ? AND ?
+           AND b.is_round_trip = 0 AND b.is_same_day_return = 0
+           AND b.distance_km > 0 AND b.distance_km <= CAST(? AS DECIMAL(10,2))
+           AND r.booking_id IS NULL"
+    );
+    $stmt->execute([$from->format('Y-m-d'), $to->format('Y-m-d'), $limit]);
+    $rates = [];
+    $list = [];
+    $below = 0;
+    foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        $date = $r['trip_date'];
+        if (!isset($rates[$date])) {
+            $rates[$date] = (float) getHistoricalVariable($pdo, 'rate_per_km', $date);
+        }
+        $rate = $rates[$date];
+        $perKm = (float) $r['price'] / (float) $r['distance_km'];
+        if ($rate <= 0 || $perKm < $rate * COSTING_RETURN_RATIO) {
+            $below++;
+            continue;
+        }
+        $list[] = [
+            'id' => (int) $r['id'], 'trip_date' => $date, 'client' => (string) $r['client'],
+            'pickup' => (string) $r['original_pickup'], 'destination' => (string) $r['original_destination'],
+            'km' => (float) $r['distance_km'], 'price' => (float) $r['price'], 'per_km' => $perKm, 'ratio' => $perKm / $rate,
+        ];
+    }
+    usort($list, fn($a, $b) => $b['ratio'] <=> $a['ratio']);
+    return ['list' => $list, 'below' => $below];
+}
+
+/**
+ * Answer one row of "Possible return trips". 'return' ticks round trip and doubles the saved km (the price is not
+ * touched); 'not_return' changes nothing on the booking. Either way the booking leaves the list.
+ * Only your own one-way bookings can be marked. Returns false when the booking could not be marked.
+ */
+function costingAnswerReturn(PDO $pdo, int $bookingId, string $verdict): bool
+{
+    if (!in_array($verdict, ['return', 'not_return'], true) || $bookingId <= 0) {
+        return false;
+    }
+    $pdo->beginTransaction();
+    try {
+        if ($verdict === 'return') {
+            $stmt = $pdo->prepare(
+                "UPDATE bookings SET is_round_trip = 1, distance_km = ROUND(distance_km * 2, 1)
+                 WHERE id = ? AND driver_id IS NULL AND is_round_trip = 0 AND is_same_day_return = 0"
+            );
+            $stmt->execute([$bookingId]);
+            if ($stmt->rowCount() !== 1) {
+                $pdo->rollBack();
+                return false;
+            }
+        }
+        $now = (new DateTime('now', new DateTimeZone(TIME_ZONE)))->format('Y-m-d H:i:s');
+        $pdo->prepare("REPLACE INTO costing_return_checks (booking_id, verdict, checked_at) VALUES (?, ?, ?)")
+            ->execute([$bookingId, $verdict, $now]);
+        $pdo->commit();
+        return true;
+    } catch (Throwable $e) {
+        $pdo->rollBack();
+        throw $e;
+    }
+}
+
+/** costingPossibleReturns(), or null while the costing_return_checks table does not exist yet */
+function costingReturnsOrNull(PDO $pdo, DateTime $from, DateTime $to, float $limit): ?array
+{
+    try {
+        return costingPossibleReturns($pdo, $from, $to, $limit);
+    } catch (PDOException $e) {
+        logWarning('COSTING', 'Possible return trips not shown (Database Update 20261215_1330 not run?)', ['error' => $e->getMessage()]);
+        return null;
+    }
+}
+
 /** Everything the Rate Check page shows, for the last $weeks complete weeks */
 function costingRateCheck(PDO $pdo, int $weeks): array
 {
@@ -241,6 +334,7 @@ function costingRateCheck(PDO $pdo, int $weeks): array
         'apex_missing'   => array_sum(array_column($apexWeeks, 'missing')),
         'limit'          => $limit,
         'flagged'        => costingFlaggedBookings($pdo, $period['from'], $period['to'], $limit),
+        'returns'        => costingReturnsOrNull($pdo, $period['from'], $period['to'], $limit),
         'apex_km_week'   => $apexKmWeek,
         'cover_week'     => $coverWeek,
         'basic_rate'     => $basicRate,
