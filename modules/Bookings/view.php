@@ -213,6 +213,12 @@ if (isset($_GET['id'])) {
                 </button>
             </div>
             <div id="gate-code-result"></div>
+            <?php if ($showGpsButton && !$hasGps): ?>
+            <!-- Client's home pickup with no GPS pin: warn while a gate code is filled in -->
+            <div id="gate-code-pin-warning" class="at-gate-pin-warning"<?= trim((string) ($booking['gate_code'] ?? '')) === '' ? ' hidden' : '' ?>>
+                ⚠️ No GPS pin for this address. Tap <strong>Mark Pickup GPS</strong> below when you're at the gate.
+            </div>
+            <?php endif; ?>
         </div>
 
         <?php if ($showGpsButton): ?>
@@ -736,6 +742,11 @@ if (isset($_GET['id'])) {
                         }
                     }
                 });
+            });
+
+            // Gate code without a GPS pin: show the warning as soon as a code is typed
+            $('#gate_code').on('input', function () {
+                $('#gate-code-pin-warning').prop('hidden', $.trim($(this).val()) === '');
             });
 
             // Gate code save

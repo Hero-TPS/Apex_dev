@@ -26,6 +26,27 @@
     margin-top: 4px;
 }
 
+/* Gate code entered but the client's home address has no GPS pin */
+.at-gate-pin-warning {
+    margin-top: 6px;
+    padding: 6px 8px;
+    background: #fff4e5;
+    border-left: 4px solid #e67e22;
+    border-radius: 3px;
+    color: #8a4b00;
+    font-size: 0.9em;
+}
+
+.at-gate-pin-warning[hidden] {
+    display: none;
+}
+
+.at-gate-pin-warning strong {
+    display: inline;
+    margin: 0;
+    color: inherit;
+}
+
 /* Collapsible section content panels */
 .section-content {
     display: none;
