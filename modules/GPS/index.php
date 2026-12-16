@@ -12,6 +12,7 @@ require_once ROOT_DIR . '/includes/helpers.php';
 require_once ROOT_DIR . '/includes/gps_import.php';
 require_once ROOT_DIR . '/includes/gps_session.php';
 $breadcrumb = buildBreadcrumb([
+    ['label' => 'Location Services'],
     ['label' => 'GPS Log'],
 ]);
 

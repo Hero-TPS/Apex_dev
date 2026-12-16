@@ -15,7 +15,7 @@ require_once ROOT_DIR . '/includes/auth.php';
 require_once ROOT_DIR . '/includes/helpers.php';
 require_once __DIR__ . '/helper.php';
 $breadcrumb = buildBreadcrumb([
-    ['label' => 'Costing', 'url' => BASE_URL . '/modules/Costing/'],
+    ['label' => 'Location Services'],
     ['label' => 'Rate Check'],
 ]);
 
@@ -233,13 +233,13 @@ include ROOT_DIR . '/includes/header.php';
         <h4 class="at-cost-h4">Fuel price, month by month</h4>
             <div class="at-cost-card">
                 <?php
-                // Each month: pump price of the first fill-up from the first Wednesday, the reference (rounded up to the next R5),
+                // Each month: pump price of the first fill-up from the first Thursday, the reference (rounded up to the next COSTING_FUEL_STEP),
                 // the change against the month before, and how much the reference recovers above the pump price per litre.
                 $prevPrice = null;
                 $prevRef = null;
                 foreach ($data['fuel_months'] as $m):
                     if ($m['price'] === null) {
-                        $row('at-cost-small', $m['month']->format('M Y'), 'no fill-up after Wed ' . $m['wednesday']->format('j M'), '—');
+                        $row('at-cost-small', $m['month']->format('M Y'), 'no fill-up from Thu ' . $m['start']->format('j M'), '—');
                         continue;
                     }
                     $change = $prevPrice === null ? '' : ($m['price'] >= $prevPrice ? '+' : '−') . $money(abs($m['price'] - $prevPrice)) . ' at the pump';
@@ -269,9 +269,9 @@ include ROOT_DIR . '/includes/header.php';
                 }
                 ?>
             </div>
-            <p class="at-cost-note">Each month's pump price is that of the first fill-up after the first Wednesday (a fill-up on
-                the Wednesday itself counts, as the new price starts at midnight). Reference = that price rounded up to the next R5. A R5 step is about
-                <?= $data['consumption'] !== null ? $h($money($data['consumption'] * COSTING_FUEL_STEP)) : 'R0.40' ?> per km.
+            <p class="at-cost-note">Each month's pump price is that of the first fill-up from the first Thursday (the new price starts on the
+                first Wednesday). Reference = that price rounded up to the next R<?= COSTING_FUEL_STEP ?>. A R<?= COSTING_FUEL_STEP ?> step is about
+                <?= $data['consumption'] !== null ? $h($money($data['consumption'] * COSTING_FUEL_STEP)) : '—' ?> per km.
                 Shown for interest: the fuel per km above still uses the pump price.</p>
 
         </details>

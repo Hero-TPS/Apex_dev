@@ -309,10 +309,10 @@ function costingReturnsOrNull(PDO $pdo, DateTime $from, DateTime $to, float $lim
     }
 }
 
-/** Fuel reference step: a month's pump price is rounded up to the next multiple of this (Quentin's rule, 2026-12-15) */
-const COSTING_FUEL_STEP = 5;
+/** Fuel reference step: a month's pump price is rounded up to the next multiple of this (Quentin: R5 on 2026-12-15, trying R2 from 2026-12-16) */
+const COSTING_FUEL_STEP = 2;
 
-/** A pump price rounded up to the next R5 (R21.50 -> R25, R25.00 -> R25, R25.10 -> R30) */
+/** A pump price rounded up to the next COSTING_FUEL_STEP rand (with R2: R21.50 -> R22, R22.00 -> R22, R22.10 -> R24) */
 function costingFuelReference(float $price): float
 {
     return ceil(round($price, 2) / COSTING_FUEL_STEP) * COSTING_FUEL_STEP;
@@ -320,9 +320,9 @@ function costingFuelReference(float $price): float
 
 /**
  * The fuel price month by month for the last $months months and this one: the price of the first fill-up on or after
- * the month's first Wednesday (when the new government price starts), and that price rounded up to the next R5.
- * A month with no fill-up from its first Wednesday has price null.
- * @return array<int, array{month: DateTime, wednesday: DateTime, price: ?float, date: ?DateTime, reference: ?float}> oldest first
+ * the month's first Thursday (the new government price starts on the first Wednesday; Quentin counts from the Thursday),
+ * and that price rounded up (costingFuelReference()). A month with no fill-up from its first Thursday has price null.
+ * @return array<int, array{month: DateTime, start: DateTime, price: ?float, date: ?DateTime, reference: ?float}> oldest first
  */
 function costingFuelMonths(PDO $pdo, int $months): array
 {
@@ -336,10 +336,10 @@ function costingFuelMonths(PDO $pdo, int $months): array
     for ($i = $months; $i >= 0; $i--) {
         $month = new DateTime('first day of this month', $tz);
         $month->setTime(0, 0, 0)->modify('-' . $i . ' months');
-        $wednesday = (clone $month)->modify('first wednesday of this month');
-        $wednesday->setTime(0, 0, 0);
+        $start = (clone $month)->modify('first thursday of this month');
+        $start->setTime(0, 0, 0);
         $next = (clone $month)->modify('first day of next month');
-        $stmt->execute([$wednesday->getTimestamp(), $next->getTimestamp()]);
+        $stmt->execute([$start->getTimestamp(), $next->getTimestamp()]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
         $date = null;
         if ($row) {
@@ -348,7 +348,7 @@ function costingFuelMonths(PDO $pdo, int $months): array
         }
         $price = $row ? (float) $row['fuel_price'] : null;
         $list[] = [
-            'month' => $month, 'wednesday' => $wednesday, 'price' => $price, 'date' => $date,
+            'month' => $month, 'start' => $start, 'price' => $price, 'date' => $date,
             'reference' => $price !== null ? costingFuelReference($price) : null,
         ];
     }
@@ -403,6 +403,6 @@ function costingRateCheck(PDO $pdo, int $weeks): array
         'cover_week'     => $coverWeek,
         'basic_rate'     => $basicRate,
         'current_rate'   => (float) getSystemVariable($pdo, 'rate_per_km'),
-        'fuel_months'    => costingFuelMonths($pdo, 6),
+        'fuel_months'    => costingFuelMonths($pdo, $weeks - 1),   // as many months as weeks chosen, this month included
     ];
 }

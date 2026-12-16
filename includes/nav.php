@@ -69,28 +69,16 @@ function navSections(): array
                 ['label' => 'Balance Sheet',     'url' => '/modules/Financials/balance_sheet.php'],
             ],
         ],
-        'costing' => [
-            'label' => 'Costing', 'icon' => '🧮', 'main' => '/modules/Costing/',
-            'dirs'  => ['/modules/Costing/'],
-            'pages' => [
-                ['label' => 'Rate Check', 'url' => '/modules/Costing/'],
-            ],
-        ],
         'location' => [
             'label' => 'Location Services', 'icon' => '📍', 'main' => '/modules/DistanceCalculator/',
-            'dirs'  => ['/modules/DistanceCalculator/'],
+            'dirs'  => ['/modules/DistanceCalculator/', '/modules/GPS/', '/modules/Costing/'],
             'pages' => [
                 ['label' => 'Destinations',             'url' => '/services/destinations.php'],
                 ['label' => 'Client Addresses',         'url' => '/services/client_addresses.php'],
                 ['label' => 'Trip Distance Calculator', 'url' => '/modules/DistanceCalculator/'],
-            ],
-        ],
-        'gps' => [
-            'label' => 'GPS', 'icon' => '📍', 'main' => '/modules/GPS/',
-            'dirs'  => ['/modules/GPS/'],
-            'pages' => [
-                ['label' => 'GPS Log',    'url' => '/modules/GPS/'],
-                ['label' => 'GPS Report', 'url' => '/modules/GPS/report.php'],
+                ['label' => 'GPS Log',                  'url' => '/modules/GPS/'],
+                ['label' => 'GPS Report',               'url' => '/modules/GPS/report.php'],
+                ['label' => 'Rate Check',               'url' => '/modules/Costing/'],
             ],
         ],
         'services' => [
