@@ -3,7 +3,7 @@
 // Rate Check: what the Apex rate per km needs to be just to cover the fuel and the Uber shortfall (before profit),
 // next to the Rate per Km you use today. Read only, from the fuel logs, Uber weeks and bookings.
 // The figures come from modules/Costing/helper.php. No other module uses this page's figures.
-// "Check bookings" (POST) recalculates the km of suspect bookings in the chosen weeks, then the page lists the ones
+// "Check bookings" (POST) recalculates the km of suspect bookings in the chosen period, then the page lists the ones
 // still over the Distance Warning, which are left out of the Apex km until fixed.
 
 $page_title = 'Rate Check';
@@ -19,10 +19,10 @@ $breadcrumb = buildBreadcrumb([
     ['label' => 'Rate Check'],
 ]);
 
-$weeks = (int) ($_GET['weeks'] ?? COSTING_WEEK_CHOICES[0]);
-if (!in_array($weeks, COSTING_WEEK_CHOICES, true)) {
-    $weeks = COSTING_WEEK_CHOICES[0];
-}
+// Months from System Variables (Financial History), or the 12-month toggle; worked out in complete weeks
+[$months, $defaultMonths] = costingMonths($pdo);
+$weeks = costingWeeksForMonths($months);
+$query = $months !== $defaultMonths ? '?months=' . $months : '';   // keeps the toggle across the page's own buttons
 
 if (empty($_SESSION['costing_csrf'])) {
     $_SESSION['costing_csrf'] = bin2hex(random_bytes(16));
@@ -51,7 +51,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'reche
             logError('COSTING', 'Rate Check: checking bookings failed', ['error' => $e->getMessage()]);
         }
     }
-    header('Location: ' . BASE_URL . '/modules/Costing/?weeks=' . $weeks . '#check');
+    header('Location: ' . BASE_URL . '/modules/Costing/' . $query . '#check');
     exit;
 }
 // Possible return trips: Mark as return trip / Not a return, one booking per press
@@ -71,7 +71,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'retur
             logError('COSTING', 'Rate Check: return trip answer failed', ['booking_id' => $bookingId, 'error' => $e->getMessage()]);
         }
     }
-    header('Location: ' . BASE_URL . '/modules/Costing/?weeks=' . $weeks . '#returns');
+    header('Location: ' . BASE_URL . '/modules/Costing/' . $query . '#returns');
     exit;
 }
 $returnFlash = $_SESSION['costing_return_flash'] ?? null;
@@ -81,7 +81,7 @@ unset($_SESSION['costing_flash']);
 
 $data = null;
 try {
-    $data = costingRateCheck($pdo, $weeks);
+    $data = costingRateCheck($pdo, $weeks, $months);
 } catch (PDOException $e) {
     logError('COSTING', 'Rate Check could not be built', ['error' => $e->getMessage()]);
 }
@@ -113,12 +113,8 @@ include ROOT_DIR . '/includes/header.php';
         $p = $data['period'];
         $f = $data['fuel'];
         ?>
-        <p class="at-cost-sub">Last <?= $weeks ?> weeks · <?= $h($p['from']->format('D j M')) ?> to <?= $h($p['to']->format('D j M Y')) ?></p>
-        <p class="at-cost-weeks">
-            <?php foreach (COSTING_WEEK_CHOICES as $choice): ?>
-                <a class="at-cost-week-btn<?= $choice === $weeks ? ' active' : '' ?>" href="?weeks=<?= $choice ?>"><?= $choice ?> weeks</a>
-            <?php endforeach; ?>
-        </p>
+        <?= renderMonthsOverrideToggle($months, $defaultMonths) ?>
+        <p class="at-cost-sub">Last <?= $months ?> months (<?= $weeks ?> complete weeks) · <?= $h($p['from']->format('D j M Y')) ?> to <?= $h($p['to']->format('D j M Y')) ?></p>
 
         <h3>Basic rate (before profit)</h3>
         <div class="at-cost-card">
@@ -283,7 +279,7 @@ include ROOT_DIR . '/includes/header.php';
         <details class="at-cost-details at-cost-section" id="check"<?= $openClean ? ' open' : '' ?>>
             <summary>🧹 Clean up bookings<?= $toCheck > 0 ? ' (' . $toCheck . ' to look at)' : '' ?></summary>
         <div class="at-cost-check">
-            <form method="post" action="?weeks=<?= $weeks ?>">
+            <form method="post" action="<?= $h($query) ?>">
                 <input type="hidden" name="csrf" value="<?= $h($csrf) ?>">
                 <input type="hidden" name="action" value="recheck">
                 <button type="submit" class="page-action-btn at-cost-check-btn">🔄 Check bookings</button>
@@ -335,7 +331,7 @@ include ROOT_DIR . '/includes/header.php';
                                 <div class="at-cost-row-nums"><b><?= number_format($b['ratio'], 1) ?>×</b><br><?= $h($money($b['price'])) ?> · <?= $h($km($b['km'])) ?>
                                     <br><?= $h($money($b['per_km'])) ?> / km</div>
                             </a>
-                            <form method="post" action="?weeks=<?= $weeks ?>" class="at-cost-return-actions">
+                            <form method="post" action="<?= $h($query) ?>" class="at-cost-return-actions">
                                 <input type="hidden" name="csrf" value="<?= $h($csrf) ?>">
                                 <input type="hidden" name="action" value="return_answer">
                                 <input type="hidden" name="booking_id" value="<?= $b['id'] ?>">
@@ -353,7 +349,8 @@ include ROOT_DIR . '/includes/header.php';
         <details class="at-update-section">
             <summary>How these figures are worked out</summary>
             <ul>
-                <li>The weeks are complete Monday to Sunday weeks, ending last Sunday.</li>
+                <li>The period is Financial History (months) in System Variables, or 12 months with the toggle, worked out as complete
+                    Monday to Sunday weeks (52 ÷ 12 a month) ending last Sunday.</li>
                 <li>Car km and litres come from the fuel logs dated in those weeks (km since the previous fill-up, and the amount
                     paid ÷ the price). Consumption is litres ÷ km.</li>
                 <li>The fuel price is the price of your latest fill-up, so the rate follows the month's price rather than an average

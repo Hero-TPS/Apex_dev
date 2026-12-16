@@ -16,8 +16,25 @@ if (!defined('ROOT_DIR')) {
     die('Direct access not allowed');
 }
 
-/** Week counts offered on the page; the first is the default */
-const COSTING_WEEK_CHOICES = [8, 4, 12];
+/**
+ * How many months the Rate Check covers: Financial History (months) in System Variables, like the other report pages,
+ * or a temporary ?months= override (the "Show Last 12 Months" toggle). Returns [months in effect, default months].
+ * @return array{0: int, 1: int}
+ */
+function costingMonths(PDO $pdo): array
+{
+    $default = (int) getSystemVariable($pdo, 'financial_months_back');
+    if ($default < 1) {
+        $default = 3;
+    }
+    return [applyMonthsOverride($default), $default];
+}
+
+/** The complete Mon-Sun weeks that make up $months months (52 weeks / 12 a month, at least 1) */
+function costingWeeksForMonths(int $months): int
+{
+    return max(1, (int) round($months * 52 / 12));
+}
 
 /**
  * The last $weeks complete Mon-Sun weeks, ending last Sunday.
@@ -356,7 +373,7 @@ function costingFuelMonths(PDO $pdo, int $months): array
 }
 
 /** Everything the Rate Check page shows, for the last $weeks complete weeks */
-function costingRateCheck(PDO $pdo, int $weeks): array
+function costingRateCheck(PDO $pdo, int $weeks, int $months): array
 {
     $period = costingPeriod($weeks);
     $fuel = costingFuel($pdo, $period['from'], $period['to']);
@@ -403,6 +420,6 @@ function costingRateCheck(PDO $pdo, int $weeks): array
         'cover_week'     => $coverWeek,
         'basic_rate'     => $basicRate,
         'current_rate'   => (float) getSystemVariable($pdo, 'rate_per_km'),
-        'fuel_months'    => costingFuelMonths($pdo, $weeks - 1),   // as many months as weeks chosen, this month included
+        'fuel_months'    => costingFuelMonths($pdo, $months - 1),   // the months in effect, this month included
     ];
 }

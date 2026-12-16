@@ -8,27 +8,6 @@
     margin: 0 0 8px;
 }
 
-.at-cost-weeks {
-    display: flex;
-    gap: 8px;
-    margin: 0 0 6px;
-}
-
-.at-cost-week-btn {
-    padding: 8px 12px;
-    border-radius: 6px;
-    background: #eef1f4;
-    color: #333;
-    text-decoration: none;
-    font-size: 14px;
-    font-weight: 600;
-}
-
-.at-cost-week-btn.active {
-    background: #1f4e9c;
-    color: #fff;
-}
-
 .at-cost h3 {
     margin: 16px 0 6px;
     font-size: 15px;
