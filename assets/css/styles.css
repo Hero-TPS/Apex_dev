@@ -1240,3 +1240,31 @@ body:not(.home-page) .floating-menu-toggle {
 .at-map-pin[hidden] {
     display: none;
 }
+
+/* Delete a client's GPS pin: on-page confirm (Bookings view, Clients edit) */
+.at-pin-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.at-pin-delete-confirm {
+  margin-top: 8px;
+  padding: 8px;
+  background: #fdecea;
+  border-left: 4px solid #c0392b;
+  border-radius: 3px;
+  color: #7b1e14;
+  font-size: 0.9em;
+}
+
+.at-pin-delete-confirm[hidden] {
+  display: none;
+}
+
+.at-pin-delete-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 6px;
+}

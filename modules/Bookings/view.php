@@ -229,8 +229,19 @@ if (isset($_GET['id'])) {
                 <button id="markGpsBtn" class="page-action-btn <?= $hasGps ? 'toggle' : 'save' ?>">
                     📍 <?= $hasGps ? 'Update Pickup GPS' : 'Mark Pickup GPS' ?>
                 </button>
-
+                <?php if ($hasGps): ?>
+                <button type="button" id="deleteGpsBtn" class="page-action-btn delete">🗑️ Delete pin</button>
+                <?php endif; ?>
             </div>
+            <?php if ($hasGps): ?>
+            <div class="at-pin-delete-confirm" id="deleteGpsConfirm" hidden>
+                Delete this client's GPS pin? Waze and distances will use the address as typed again.
+                <div class="at-pin-delete-actions">
+                    <button type="button" class="page-action-btn delete" id="deleteGpsYes">Yes, delete</button>
+                    <button type="button" class="page-action-btn back" id="deleteGpsNo">Cancel</button>
+                </div>
+            </div>
+            <?php endif; ?>
             <div id="gps-result"></div>
         </div>
         <?php endif; ?>
@@ -777,6 +788,38 @@ if (isset($_GET['id'])) {
                     },
                     complete: function () {
                         btn.prop('disabled', false).text('💾 Save');
+                    }
+                });
+            });
+
+            // Delete the client's GPS pin (asks on the page first)
+            $('#deleteGpsBtn').on('click', function () {
+                $('#deleteGpsConfirm').prop('hidden', false);
+            });
+            $('#deleteGpsNo').on('click', function () {
+                $('#deleteGpsConfirm').prop('hidden', true);
+            });
+            $('#deleteGpsYes').on('click', function () {
+                var btn = $(this);
+                var resultArea = $('#gps-result');
+                btn.prop('disabled', true).text('Deleting…');
+                $.ajax({
+                    url: '<?= BASE_URL ?>/modules/Clients/api/index.php',
+                    type: 'POST',
+                    data: { action: 'clear_pickup_gps', id: <?= (int) $booking['contact_id'] ?> },
+                    dataType: 'json',
+                    success: function (res) {
+                        if (res.success) {
+                            resultArea.html('<span class="success-message result-sm">✓ Pin deleted</span>');
+                            setTimeout(function () { location.reload(); }, 1000);
+                        } else {
+                            resultArea.html('<span class="error-message result-sm">✗ ' + escapeHtml(res.message) + '</span>');
+                            btn.prop('disabled', false).text('Yes, delete');
+                        }
+                    },
+                    error: function () {
+                        resultArea.html('<span class="error-message result-sm">✗ Failed to delete the pin.</span>');
+                        btn.prop('disabled', false).text('Yes, delete');
                     }
                 });
             });

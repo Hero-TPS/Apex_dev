@@ -68,6 +68,14 @@ if ($client_id <= 0) {
     <div class="form-group">
         <label>Pickup GPS</label>
         <div id="gps-status"></div>
+        <div class="at-pin-delete-confirm" id="deleteGpsConfirm" hidden>
+            Delete this client's GPS pin? Waze and distances will use the address as typed again.
+            <div class="at-pin-delete-actions">
+                <button type="button" class="page-action-btn delete" id="deleteGpsYes">Yes, delete</button>
+                <button type="button" class="page-action-btn back" id="deleteGpsNo">Cancel</button>
+            </div>
+        </div>
+        <div id="gps-result"></div>
     </div>
     
     <div class="action-buttons">
@@ -97,6 +105,48 @@ if ($client_id <= 0) {
 <script>
 $(document).ready(function() {
     var clientId = <?= $client_id ?>;
+
+    // Pickup GPS status, with a Delete pin button when a pin exists (asks on the page first)
+    function renderGpsStatus(hasPin) {
+        if (hasPin) {
+            $('#gps-status').html('<span class="at-pin-status"><span class="success-message">✅ GPS Marked</span>'
+                + '<button type="button" id="deleteGpsBtn" class="page-action-btn delete">🗑️ Delete pin</button></span>');
+        } else {
+            $('#gps-status').html('<span style="color:#888;">— Not set</span>');
+        }
+        $('#deleteGpsConfirm').prop('hidden', true);
+    }
+    $(document).on('click', '#deleteGpsBtn', function () {
+        $('#deleteGpsConfirm').prop('hidden', false);
+    });
+    $('#deleteGpsNo').on('click', function () {
+        $('#deleteGpsConfirm').prop('hidden', true);
+    });
+    $('#deleteGpsYes').on('click', function () {
+        var btn = $(this);
+        btn.prop('disabled', true).text('Deleting…');
+        $.ajax({
+            url: '<?= BASE_URL ?>/modules/Clients/api/index.php',
+            type: 'POST',
+            data: { action: 'clear_pickup_gps', id: clientId },
+            dataType: 'json',
+            success: function (res) {
+                if (res.success) {
+                    renderGpsStatus(false);
+                    addressField.setPin(false);
+                    $('#gps-result').html('<span class="success-message">✓ Pin deleted</span>');
+                } else {
+                    $('#gps-result').html('<span class="error-message">✗ ' + $('<div>').text(res.message).html() + '</span>');
+                }
+            },
+            error: function () {
+                $('#gps-result').html('<span class="error-message">✗ Failed to delete the pin.</span>');
+            },
+            complete: function () {
+                btn.prop('disabled', false).text('Yes, delete');
+            }
+        });
+    });
     AtAddress.init('<?= e(GOOGLE_MAPS_BROWSER_KEY) ?>');
     var addressField = AtAddress.bindClientAddress({
         address: '#address', find: '#addressFind', placeId: '#address_place_id', verified: '#address_verified',
@@ -134,11 +184,7 @@ $(document).ready(function() {
                 $('#additionalInfo').val(client.additional_info || '');
                 $('#language').prop('checked', client.language === 'af');
                 addressField.setPin(!!(client.pickup_lat && client.pickup_lng));
-                if (client.pickup_lat && client.pickup_lng) {
-                    $('#gps-status').html('<span class="success-message">✅ GPS Marked</span>');
-                } else {
-                    $('#gps-status').html('<span style="color:#888;">— Not set</span>');
-                }
+                renderGpsStatus(!!(client.pickup_lat && client.pickup_lng));
                 isArchived = !!parseInt(client.is_archived || 0);
                 renderArchiveBtn();
                 form.show();
