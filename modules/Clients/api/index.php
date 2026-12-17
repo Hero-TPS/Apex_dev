@@ -533,6 +533,23 @@ function handleDeleteClient()
     }
 }
 
+/**
+ * Mark a client whose GPS pin was deleted or moved, so Check bookings on the Rate Check (modules/Costing/)
+ * recalculates the km of their bookings. Kept apart from the pin update, so the pin still saves before
+ * migration 20261217_2230 has run.
+ */
+function markClientLocationChanged(PDO $pdo, int $id): void
+{
+    try {
+        $now = (new DateTime('now', new DateTimeZone(TIME_ZONE)))->format('Y-m-d H:i:s');
+        $pdo->prepare("UPDATE contacts SET location_changed_at = ? WHERE id = ?")->execute([$now, $id]);
+    } catch (PDOException $e) {
+        logWarning('CLIENT', 'Pin change not marked for Check bookings (Database Update 20261217_2230 not run?)', [
+            'client_id' => $id, 'error' => $e->getMessage(),
+        ]);
+    }
+}
+
 function handleSavePickupGps()
 {
     global $pdo;
@@ -552,6 +569,7 @@ function handleSavePickupGps()
     try {
         $stmt = $pdo->prepare("UPDATE contacts SET pickup_lat = ?, pickup_lng = ? WHERE id = ?");
         $stmt->execute([$lat, $lng, $id]);
+        markClientLocationChanged($pdo, $id);
 
         logInfo('CLIENT', 'Pickup GPS saved', [
             'client_id' => $id,
@@ -583,6 +601,7 @@ function handleClearPickupGps()
     try {
         $stmt = $pdo->prepare("UPDATE contacts SET pickup_lat = NULL, pickup_lng = NULL WHERE id = ?");
         $stmt->execute([$id]);
+        markClientLocationChanged($pdo, $id);
 
         logInfo('CLIENT', 'Pickup GPS cleared', ['client_id' => $id]);
 

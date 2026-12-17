@@ -44,6 +44,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'reche
                 : [];
             $_SESSION['costing_flash'] = [
                 'checked' => count($ids), 'changed' => $result['changed'], 'failed' => $result['failed'], 'left' => $result['left'],
+                'pin_clients' => $result['pin_clients'], 'pin_bookings' => $result['pin_bookings'],
             ];
             logInfo('COSTING', 'Rate Check: bookings rechecked', ['weeks' => $weeks] + $_SESSION['costing_flash']);
         } catch (Throwable $e) {
@@ -285,7 +286,7 @@ include ROOT_DIR . '/includes/header.php';
                 <button type="submit" class="page-action-btn at-cost-check-btn">🔄 Check bookings</button>
             </form>
             <small>Recalculates the km of bookings in these weeks that are over <?= $h($km($data['limit'])) ?> one way or have
-                no km, the same way saving the booking does.</small>
+                no km, and the bookings of clients whose GPS pin was deleted or moved, the same way saving the booking does.</small>
             <?php if ($flash !== null): ?>
                 <div class="at-cost-flash">
                     <?php if (!empty($flash['error'])): ?>
@@ -293,6 +294,10 @@ include ROOT_DIR . '/includes/header.php';
                     <?php else: ?>
                         Checked <?= (int) $flash['checked'] ?> bookings, <?= (int) $flash['changed'] ?> got new km<?=
                         $flash['failed'] > 0 ? ', Google found no route for ' . (int) $flash['failed'] : '' ?>.
+                        <?php if (!empty($flash['pin_clients'])): ?>
+                            <?= (int) $flash['pin_bookings'] ?> of them belong to <?= (int) $flash['pin_clients'] ?>
+                            client<?= $flash['pin_clients'] == 1 ? '' : 's' ?> whose pin was deleted or moved.
+                        <?php endif; ?>
                         <?php if ($flash['left'] > 0): ?>
                             <strong><?= (int) $flash['left'] ?> still to check: press Check bookings again.</strong>
                         <?php endif; ?>
@@ -365,7 +370,8 @@ include ROOT_DIR . '/includes/header.php';
                 <li>An airport trip (the word "airport" in the pickup or destination, not marked as a round trip) counts its km twice:
                     you drive from base to the client, to the airport and back to base. Only the Rate Check counts it this way;
                     the booking is not changed. Airport trips are also left out of Possible return trips.</li>
-                <li>Check bookings recalculates the km of those bookings and of bookings with no km, with today's address rules,
+                <li>Check bookings recalculates the km of those bookings, of bookings with no km, and of all bookings of a client
+                    whose GPS pin was deleted or moved since the last check, with today's address rules,
                     exactly as opening and saving the booking would. Only the km changes, never the price.</li>
                 <li>Possible return trips: Mark as return trip ticks round trip on the booking and doubles its km; the price stays
                     as it is. Not a return changes nothing on the booking. Either way the booking leaves the list for good.</li>

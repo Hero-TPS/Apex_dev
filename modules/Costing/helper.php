@@ -187,23 +187,48 @@ function costingFlaggedBookings(PDO $pdo, DateTime $from, DateTime $to, float $l
 
 /**
  * "Check bookings": recalculate the saved km of your own bookings in the period that are over $limit one way or
- * have no km, with the same address rules as saving the booking (modules/Bookings/api/index.php, update).
- * Only distance_km changes, and only when Google gives a distance. Stops after $seconds so the host does not
- * time out; $skip holds ids already checked in this round, and the result says how many are left.
- * @return array{checked: int[], changed: int, failed: int, left: int}
+ * have no km, and of every booking in the period of a client whose GPS pin was deleted or moved
+ * (contacts.location_changed_at), with the same address rules as saving the booking (modules/Bookings/api/index.php,
+ * update). Only distance_km changes, and only when Google gives a distance. A client's mark is cleared once all their
+ * bookings in the period are checked. Stops after $seconds so the host does not time out; $skip holds ids already
+ * checked in this round, and the result says how many are left.
+ * @return array{checked: int[], changed: int, failed: int, left: int, pin_clients: int, pin_bookings: int}
  */
 function costingRecheckBookings(PDO $pdo, DateTime $from, DateTime $to, float $limit, array $skip, int $seconds = 20): array
 {
     $leg = COSTING_LEG_KM_SQL;
+    $range = [$from->format('Y-m-d'), $to->format('Y-m-d')];
+    $cols = "b.id, b.contact_id, b.original_pickup, b.original_destination, b.distance_km, b.is_round_trip, b.is_same_day_return";
     $stmt = $pdo->prepare(
-        "SELECT id, contact_id, original_pickup, original_destination, distance_km, is_round_trip, is_same_day_return
-         FROM bookings
-         WHERE driver_id IS NULL AND trip_date BETWEEN ? AND ?
-           AND (distance_km IS NULL OR distance_km <= 0 OR $leg > CAST(? AS DECIMAL(10,2)))
-         ORDER BY trip_date, start_time"
+        "SELECT $cols FROM bookings b
+         WHERE b.driver_id IS NULL AND b.trip_date BETWEEN ? AND ?
+           AND (b.distance_km IS NULL OR b.distance_km <= 0 OR " . str_replace('distance_km', 'b.distance_km', $leg) . " > CAST(? AS DECIMAL(10,2)))
+         ORDER BY b.trip_date, b.start_time"
     );
-    $stmt->execute([$from->format('Y-m-d'), $to->format('Y-m-d'), $limit]);
-    $todo = array_values(array_filter($stmt->fetchAll(PDO::FETCH_ASSOC), fn($r) => !in_array((int) $r['id'], $skip, true)));
+    $stmt->execute([$range[0], $range[1], $limit]);
+    $rows = [];
+    foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        $rows[(int) $r['id']] = $r;
+    }
+
+    // Clients whose pin was deleted or moved: all their bookings in the period (none before migration 20261217_2230)
+    $pinRows = [];
+    try {
+        $stmt = $pdo->prepare(
+            "SELECT $cols FROM bookings b JOIN contacts c ON c.id = b.contact_id
+             WHERE c.location_changed_at IS NOT NULL AND b.trip_date BETWEEN ? AND ?
+             ORDER BY b.trip_date, b.start_time"
+        );
+        $stmt->execute($range);
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            $pinRows[(int) $r['id']] = $r;
+        }
+        $marked = $pdo->query("SELECT id FROM contacts WHERE location_changed_at IS NOT NULL")->fetchAll(PDO::FETCH_COLUMN);
+    } catch (PDOException $e) {
+        $marked = [];
+    }
+    $all = $rows + $pinRows;
+    $todo = array_values(array_filter($all, fn($r) => !in_array((int) $r['id'], $skip, true)));
 
     $update = $pdo->prepare("UPDATE bookings SET distance_km = ? WHERE id = ?");
     $started = time();
@@ -229,7 +254,28 @@ function costingRecheckBookings(PDO $pdo, DateTime $from, DateTime $to, float $l
             $changed++;
         }
     }
-    return ['checked' => $checked, 'changed' => $changed, 'failed' => $failed, 'left' => count($todo) - count($checked)];
+
+    // Clear the mark of each marked client with nothing left to check in this round
+    $done = array_merge($skip, $checked);
+    $leftByClient = [];
+    foreach ($pinRows as $id => $r) {
+        if (!in_array($id, $done, true)) {
+            $leftByClient[(int) $r['contact_id']] = true;
+        }
+    }
+    if ($marked) {
+        $clear = $pdo->prepare("UPDATE contacts SET location_changed_at = NULL WHERE id = ?");
+        foreach ($marked as $clientId) {
+            if (!isset($leftByClient[(int) $clientId])) {
+                $clear->execute([(int) $clientId]);
+            }
+        }
+    }
+
+    return [
+        'checked' => $checked, 'changed' => $changed, 'failed' => $failed, 'left' => count($todo) - count($checked),
+        'pin_clients' => count($marked), 'pin_bookings' => count(array_intersect(array_keys($pinRows), $checked)),
+    ];
 }
 
 /** Price per km at or above this many times the rate per km of the day puts a booking on "Possible return trips" */
