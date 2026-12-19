@@ -19,6 +19,7 @@ const WHATSAPP_PLACEMENTS = [
     'prebooking'   => 'Prebooking reminder',
     'driver'       => 'Message to driver',
     'booking_group' => 'Combined bookings message (client bookings page)',
+    'driver_group' => 'Combined bookings message to driver (client bookings page, Assign driver)',
     'uber_report'  => 'Uber fleet manager report (Uber Fleet Report page)',
     'snippet'      => 'Snippet: text the system adds to other messages',
 ];
@@ -224,6 +225,36 @@ function getWhatsAppGroupVariables(): array
 }
 
 /**
+ * Placeholders for the combined bookings message to the driver (placement 'driver_group'): several
+ * bookings of one client, all with the same driver and the same payment method.
+ * Used by: getWhatsAppVariables()
+ *
+ * @return array<string,string> name => description
+ */
+function getWhatsAppDriverGroupVariables(): array
+{
+    return [
+        'driver_name'       => 'Driver name',
+        'driver_phone'      => 'Driver phone',
+        'client_name'       => 'Client name',
+        'client_phone'      => 'Client phone number as saved',
+        'trips'             => "One block per trip, in date and time order: date, route, flight and tracking link, the trip's cost and the driver notes, plus the passenger when they differ between trips (layout is fixed)",
+        'booking_count'     => 'Number of bookings in the message',
+        'cost_total'        => 'Total of all the trips with R, e.g. R1,750.00',
+        'passenger_name'    => 'Passenger name. Only filled when every trip has the same passenger (other than the client); otherwise each trip shows its own in {trips}',
+        'passenger_phone'   => 'Passenger phone. Filled together with the passenger name',
+        'payment_method'    => 'Payment method of the bookings (Cash, EFT or Card)',
+        'paid_to_apex'      => 'Filled when the client pays Apex (EFT or Card), for {if}',
+        'no_booking_fee'    => 'Filled when there is no booking fee, for {if}',
+        'has_booking_fee'   => 'Filled when there is a booking fee, for {if}',
+        'booking_fee'       => 'Booking fee of all the trips together, with R',
+        'settlement_amount' => 'What the driver owes Apex (cash) or gets from Apex (EFT / Card) for all the trips together, with R',
+        'business_owner'    => 'Business owner name (config)',
+        'business_name'     => 'Business name (config)',
+    ];
+}
+
+/**
  * Placeholders for the Uber fleet manager report (placement 'uber_report').
  * Used by: getWhatsAppVariables(), buildUberReportMessageVars()
  *
@@ -267,6 +298,9 @@ function getWhatsAppVariables(string $placement, string $key = ''): array
     }
     if ($placement === 'booking_group') {
         return getWhatsAppGroupVariables();
+    }
+    if ($placement === 'driver_group') {
+        return getWhatsAppDriverGroupVariables();
     }
     if ($placement === 'uber_report') {
         return getWhatsAppUberReportVariables();
@@ -755,13 +789,22 @@ function generateWhatsAppTemplateKey(PDO $pdo, string $label): string
 }
 
 /**
+ * True for messages that never go to a client, so they have no Afrikaans text.
+ * Used by: whatsAppListAfrikaansStatus(), modules/WhatsApp/api/index.php, modules/WhatsApp/partials/template_form.php
+ */
+function isWhatsAppEnglishOnlyPlacement(string $placement): bool
+{
+    return in_array($placement, ['driver', 'driver_group', 'uber_report'], true);
+}
+
+/**
  * Afrikaans column text: English-only messages (driver, Uber report, to passenger) say so; the rest
  * show whether an Afrikaans text is saved (without one, the English is sent).
  * Used by: modules/WhatsApp/index.php
  */
 function whatsAppListAfrikaansStatus(array $tpl): string
 {
-    if (in_array($tpl['placement'], ['driver', 'uber_report'], true) || ($tpl['recipient'] ?? 'client') === 'passenger') {
+    if (isWhatsAppEnglishOnlyPlacement($tpl['placement']) || ($tpl['recipient'] ?? 'client') === 'passenger') {
         return 'English only';
     }
     return trim((string) ($tpl['body_af'] ?? '')) !== '' ? '✅' : 'Sends English';
@@ -783,7 +826,7 @@ const WHATSAPP_SNIPPET_PREVIEW_VALUES = [
  */
 function canPreviewWhatsAppPlacement(string $placement): bool
 {
-    return in_array($placement, ['booking_menu', 'evening', 'driver', 'booking_group', 'snippet'], true);
+    return in_array($placement, ['booking_menu', 'evening', 'driver', 'driver_group', 'booking_group', 'snippet'], true);
 }
 
 /**
@@ -811,6 +854,13 @@ function buildWhatsAppPreviewVars(PDO $pdo, string $placement, ?array $booking, 
     $booking['language'] = normalizeWhatsAppLanguage($language);
     if ($placement === 'driver') {
         $vars = buildBookingMessageVars($pdo, buildDriverLegBooking($booking));
+        if ($vars['driver_name'] === '') {
+            $vars['driver_name'] = 'Driver';
+        }
+        return $vars;
+    }
+    if ($placement === 'driver_group') {
+        $vars = buildDriverGroupMessageVars($pdo, (string) ($booking['client_name'] ?? ''), (string) ($booking['client_phone'] ?? ''), [$booking]);
         if ($vars['driver_name'] === '') {
             $vars['driver_name'] = 'Driver';
         }
@@ -1474,6 +1524,141 @@ function getWhatsAppGroupMessage(PDO $pdo, array $client, array $bookings): stri
     $language = normalizeWhatsAppLanguage($client['language'] ?? 'en');
     $vars = buildGroupMessageVars($pdo, (string) ($client['name'] ?? ''), (string) ($client['phone'] ?? ''), $bookings, $language);
     return renderWhatsAppTemplateByKey($pdo, 'booking_group', $vars, $language);
+}
+
+/**
+ * The {trips} text of the combined message to the driver: one block per trip, in date and time order.
+ *   📅 date (and time)
+ *   📍 pickup -> destination
+ *   ✈️ flight number and 📡 tracking link
+ *   💰 the trip's cost (the driver's leg only, for a driver doing one leg of a same-day round trip)
+ *   📝 the driver notes - one line each
+ *   👤 passenger - only when they differ between the trips
+ * What the driver owes or gets is not shown per trip; the template shows it once, after the total.
+ * Used by: buildDriverGroupMessageVars()
+ *
+ * @param array[] $bookings  Rows already passed through buildDriverLegBooking()
+ */
+function buildWhatsAppDriverTripsText(array $bookings, string $clientName): string
+{
+    $tz = new DateTimeZone(TIME_ZONE);
+
+    $passengerKeys = array_map(fn($b) => implode("\n", getWhatsAppGroupPassenger($b, $clientName)), $bookings);
+    $passengersDiffer = count(array_unique($passengerKeys)) > 1;
+
+    $blocks = [];
+    foreach ($bookings as $b) {
+        if (empty($b['trip_date'])) {
+            continue;
+        }
+
+        $start = new DateTime($b['trip_date'] . ' ' . (!empty($b['start_time']) ? $b['start_time'] : '00:00:00'), $tz);
+        $dateLine = '📅 ' . $start->format('d/m/y');
+        if (!empty($b['start_time'])) {
+            $dateLine .= ' at ' . $start->format('H:i');
+        }
+
+        $lines = [$dateLine, '📍 ' . trim((string) ($b['pickup_location'] ?? '')) . ' -> ' . trim((string) ($b['destination'] ?? ''))];
+
+        $flight = trim((string) ($b['flight_number'] ?? ''));
+        if ($flight !== '') {
+            $lines[] = '✈️ ' . $flight;
+            $lines[] = '📡 Track: ' . buildFlightradarUrl($flight);
+        }
+
+        $lines[] = '💰 R' . number_format((float) ($b['cost'] ?? 0), 2);
+
+        foreach (splitWhatsAppNoteLines($b['driver_notes'] ?? '') as $noteLine) {
+            $lines[] = '📝 ' . $noteLine;
+        }
+
+        if ($passengersDiffer) {
+            $passengerLine = formatWhatsAppPersonLine('👤', getWhatsAppGroupPassenger($b, $clientName));
+            if ($passengerLine !== '') {
+                $lines[] = $passengerLine;
+            }
+        }
+
+        $blocks[] = implode("\n", $lines);
+    }
+    return implode("\n\n", $blocks);
+}
+
+/**
+ * Values for the combined message to the driver. The booking fee and what is owed are worked out per
+ * trip with calculateDriverSettlement() (the same as the single driver message) and added up.
+ * Used by: createDriverGroupMessage(), buildWhatsAppPreviewVars()
+ *
+ * @param array[] $bookings  Rows with driver_name / driver_phone joined and pickup_location /
+ *                           destination already resolved for was_swapped; all with the same driver
+ *                           and payment method
+ * @return array<string,string>
+ */
+function buildDriverGroupMessageVars(PDO $pdo, string $clientName, string $clientPhone, array $bookings): array
+{
+    $bookings = array_map('buildDriverLegBooking', $bookings);
+    usort($bookings, fn($a, $b) => [(string) ($a['trip_date'] ?? ''), (string) ($a['start_time'] ?? '')]
+        <=> [(string) ($b['trip_date'] ?? ''), (string) ($b['start_time'] ?? '')]);
+
+    $totalCents = 0;
+    $feeCents = 0;
+    $settlementCents = 0;
+    $anyFee = false;
+    $allNoFee = count($bookings) > 0;
+    foreach ($bookings as $b) {
+        $totalCents += (int) round(((float) ($b['cost'] ?? 0)) * 100);
+        $settlement = calculateDriverSettlement($b);
+        $settlementCents += (int) round($settlement['amount'] * 100);
+        if (!$settlement['no_booking_fee']) {
+            $allNoFee = false;
+        }
+        if ($settlement['fee'] !== null && $settlement['fee'] > 0) {
+            $anyFee = true;
+            $feeCents += (int) round($settlement['fee'] * 100);
+        }
+    }
+
+    $first = $bookings[0] ?? [];
+    $method = normalizePaymentMethod($first['payment_method'] ?? '');
+    [$passengerName, $passengerPhone] = getSharedWhatsAppPair(array_map(fn($b) => getWhatsAppGroupPassenger($b, $clientName), $bookings));
+    [$driverName, $driverPhone] = getWhatsAppGroupDriver($first);
+
+    return [
+        'driver_name'       => $driverName,
+        'driver_phone'      => $driverPhone,
+        'client_name'       => trim($clientName),
+        'client_phone'      => trim($clientPhone),
+        'trips'             => buildWhatsAppDriverTripsText($bookings, $clientName),
+        'booking_count'     => (string) count($bookings),
+        'cost_total'        => 'R' . number_format($totalCents / 100, 2),
+        'passenger_name'    => $passengerName,
+        'passenger_phone'   => $passengerPhone,
+        'payment_method'    => paymentMethodLabel($method),
+        'paid_to_apex'      => isPaidToApexAccount($method) ? '1' : '',
+        'no_booking_fee'    => $allNoFee ? '1' : '',
+        'has_booking_fee'   => (!$allNoFee && $anyFee) ? '1' : '',
+        'booking_fee'       => 'R' . number_format($feeCents / 100, 2),
+        'settlement_amount' => 'R' . number_format($settlementCents / 100, 2),
+        'business_owner'    => BUSINESS_OWNER,
+        'business_name'     => BUSINESS_NAME,
+    ];
+}
+
+/**
+ * The combined message to the driver of several bookings of one client. Always English.
+ * Returns '' when there are no bookings or the 'driver_group' template is missing (logged).
+ * Used by: modules/Clients/api/index.php (assign_driver_group)
+ */
+function createDriverGroupMessage(PDO $pdo, array $client, array $bookings): string
+{
+    if (!$bookings) {
+        return '';
+    }
+    $vars = buildDriverGroupMessageVars($pdo, (string) ($client['name'] ?? ''), (string) ($client['phone'] ?? ''), $bookings);
+    if ($vars['driver_name'] === '') {
+        $vars['driver_name'] = 'Driver';
+    }
+    return renderWhatsAppTemplateByKey($pdo, 'driver_group', $vars);
 }
 
 /**

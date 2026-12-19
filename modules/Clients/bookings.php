@@ -8,6 +8,7 @@ require_once __DIR__ . '/../../config.php';
 require_once ROOT_DIR . '/includes/auth.php';
 require_once ROOT_DIR . '/includes/helpers.php';
 require_once ROOT_DIR . '/modules/WhatsApp/helpers.php';
+require_once ROOT_DIR . '/modules/Bookings/helpers.php'; // booking fee options for Assign driver
 $breadcrumb = buildBreadcrumb([
     ['label' => 'Clients', 'url' => BASE_URL . '/modules/Clients/'],
     ['label' => 'Bookings'],
@@ -276,19 +277,27 @@ $linkLabel = function (array $lc) use ($client_id, $clientFirstName): string {
     $clientWhatsAppPhone = formatPhoneNumberForWhatsApp($client['phone'] ?? '');
     // The combined message only needs a phone number on file, not a number that passes the formatter
     $clientHasPhone = trim((string) ($client['phone'] ?? '')) !== '';
+
+    // Assign driver: one driver for every ticked booking, then the combined message to that driver
+    $groupDrivers = $pdo->query("SELECT id, name, phone FROM drivers WHERE active = 1 ORDER BY name ASC")->fetchAll(PDO::FETCH_ASSOC);
+    $groupFeePctOptions = getBookingFeePctOptions();
+    $groupDefaultFeePct = getDefaultBookingFeePct($pdo);
     ?>
     <div class="at-group-wa-bar">
         <button type="button" id="groupWaBtn" class="page-action-btn whatsapp" disabled
             <?= !$clientHasPhone ? 'title="No phone number on file"' : '' ?>>
             💬 Send combined message (<span id="groupWaCount">0</span>)
         </button>
-        <span class="client-subline">Tick two or more bookings to send them as one WhatsApp message.</span>
+        <button type="button" id="driverGroupBtn" class="page-action-btn primary" disabled>
+            🚗 Assign driver (<span id="driverGroupCount">0</span>)
+        </button>
+        <span class="client-subline">Tick two or more bookings to send them as one WhatsApp message, or tick bookings to give them one driver and send that driver one message.</span>
     </div>
     <div id="groupWaNotice"></div>
     <table class="bookings-table">
         <thead>
             <tr>
-                <th><input type="checkbox" id="groupWaAll" class="at-group-wa-check" aria-label="Tick all bookings"<?= !$clientHasPhone ? ' disabled' : '' ?>></th>
+                <th><input type="checkbox" id="groupWaAll" class="at-group-wa-check" aria-label="Tick all bookings"></th>
                 <th>Date</th>
                 <th>Time</th>
                 <th>Pickup</th>
@@ -318,7 +327,10 @@ $linkLabel = function (array $lc) use ($client_id, $clientFirstName): string {
                 ];
                 ?>
                 <tr>
-                    <td data-label="Select"><input type="checkbox" class="at-group-wa-check at-group-wa-row" value="<?= (int) $booking['id'] ?>" aria-label="Tick booking of <?= e(date('d/m/Y', strtotime($booking['trip_date']))) ?>"<?= !$clientHasPhone ? ' disabled' : '' ?>></td>
+                    <td data-label="Select"><input type="checkbox" class="at-group-wa-check at-group-wa-row" value="<?= (int) $booking['id'] ?>" aria-label="Tick booking of <?= e(date('d/m/Y', strtotime($booking['trip_date']))) ?>"
+                        data-trip="<?= e(date('d/m/y', strtotime($booking['trip_date'])) . ' ' . date('H:i', strtotime($booking['start_time'])) . ' – ' . $pickup . ' → ' . $destination) ?>"
+                        data-driver="<?= e($booking['driver_name'] ?? '') ?>"
+                        data-payment="<?= e(normalizePaymentMethod($booking['payment_method'] ?? '')) ?>"></td>
                     <td data-label="Date"><?= date('d/m/Y', strtotime($booking['trip_date'])) ?></td>
                     <td data-label="Time"><?= date('H:i', strtotime($booking['start_time'])) ?></td>
                     <td data-label="Pickup"><?= htmlspecialchars($pickup) ?></td>
@@ -339,6 +351,35 @@ $linkLabel = function (array $lc) use ($client_id, $clientFirstName): string {
             <?php endforeach; ?>
         </tbody>
     </table>
+
+    <!-- Assign driver modal: one driver for every ticked booking, then the combined message to that driver -->
+    <div id="driverGroupModal" class="modal-overlay">
+        <div class="modal-content">
+            <h3>🚗 Assign driver</h3>
+            <p>The driver you pick replaces any driver on these bookings, then WhatsApp opens with one message to them.</p>
+            <div class="at-driver-group-fields">
+                <label for="driverGroupSelect">Driver</label>
+                <select id="driverGroupSelect">
+                    <option value="">— Choose a driver —</option>
+                    <?php foreach ($groupDrivers as $driver): ?>
+                        <option value="<?= (int) $driver['id'] ?>" data-name="<?= e($driver['name']) ?>"><?= e($driver['name']) ?><?= $driver['phone'] ? ' (' . e($driver['phone']) . ')' : '' ?></option>
+                    <?php endforeach; ?>
+                </select>
+                <label for="driverGroupFeeSelect">Booking Fee</label>
+                <select id="driverGroupFeeSelect">
+                    <?php foreach ($groupFeePctOptions as $opt): ?>
+                        <option value="<?= $opt ?>"<?= $opt === $groupDefaultFeePct ? ' selected' : '' ?>><?= $opt === 0 ? '0% — No booking fee' : $opt . '%' ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+            <div id="driverGroupList" class="at-group-wa-list"></div>
+            <div id="driverGroupNotice"></div>
+            <div class="modal-buttons">
+                <button type="button" id="driverGroupSendBtn" class="modal-btn confirm-btn">Assign and send WhatsApp</button>
+                <button type="button" id="driverGroupCancelBtn" class="modal-btn cancel-btn">Cancel</button>
+            </div>
+        </div>
+    </div>
 <?php endif; ?>
 
 <!-- Message History -->
@@ -446,10 +487,14 @@ $linkLabel = function (array $lc) use ($client_id, $clientFirstName): string {
         var groupBtn = $('#groupWaBtn');
         var groupRows = $('.at-group-wa-row');
 
+        var clientHasPhone = <?= !empty($clientHasPhone) ? 'true' : 'false' ?>;
+
         function updateGroupButton() {
             var ticked = groupRows.filter(':checked').length;
             $('#groupWaCount').text(ticked);
-            groupBtn.prop('disabled', ticked < 2 || groupRows.first().prop('disabled'));
+            groupBtn.prop('disabled', ticked < 2 || !clientHasPhone);
+            $('#driverGroupCount').text(ticked);
+            $('#driverGroupBtn').prop('disabled', ticked < 1);
             $('#groupWaAll').prop('checked', ticked > 0 && ticked === groupRows.length);
         }
 
@@ -492,6 +537,121 @@ $linkLabel = function (array $lc) use ($client_id, $clientFirstName): string {
                     $('#groupWaNotice').html($('<div>').addClass('error-message').text(msg));
                 },
                 complete: updateGroupButton
+            });
+        });
+
+        // Assign driver: the ticked bookings get one driver, then WhatsApp opens with one message to them
+        var driverModal = $('#driverGroupModal');
+        var driverSendBtn = $('#driverGroupSendBtn');
+
+        function tickedDriverRows() {
+            return groupRows.filter(':checked');
+        }
+
+        // The distinct values of a data attribute over the ticked rows
+        function tickedValues(name) {
+            var seen = [];
+            tickedDriverRows().each(function () {
+                var v = String($(this).data(name) || '');
+                if (seen.indexOf(v) === -1) {
+                    seen.push(v);
+                }
+            });
+            return seen;
+        }
+
+        // Each ticked trip with its current driver, and what changes with the driver picked
+        function renderDriverGroupList() {
+            var picked = $('#driverGroupSelect option:selected').data('name') || '';
+            var list = $('#driverGroupList').empty();
+            tickedDriverRows().each(function () {
+                var current = $(this).data('driver') || '';
+                var item = $('<div>').addClass('at-group-wa-item').append($('<span>').text($(this).data('trip')));
+                var who = $('<small>').addClass('at-driver-group-who');
+                if (picked && current && current !== picked) {
+                    who.addClass('at-driver-group-who--change').text(current + ' → ' + picked);
+                } else if (current) {
+                    who.text('🚗 ' + current);
+                } else {
+                    who.text('No driver yet');
+                }
+                list.append(item.append(who));
+            });
+            driverSendBtn.prop('disabled', !$('#driverGroupSelect').val() || tickedValues('payment').length > 1);
+        }
+
+        function closeDriverModal() {
+            driverModal.hide();
+        }
+
+        $('#driverGroupBtn').on('click', function () {
+            var rows = tickedDriverRows();
+            if (!rows.length) {
+                return;
+            }
+            // When every ticked booking already has the same driver, start with that driver
+            var names = tickedValues('driver');
+            $('#driverGroupSelect').val('');
+            if (names.length === 1 && names[0] !== '') {
+                $('#driverGroupSelect option').filter(function () { return $(this).data('name') === names[0]; }).prop('selected', true);
+            }
+            $('#driverGroupNotice').empty();
+            if (tickedValues('payment').length > 1) {
+                $('#driverGroupNotice').html($('<div>').addClass('error-message').text("The ticked bookings don't all have the same payment method. Fix the odd one before sending."));
+            }
+            renderDriverGroupList();
+            driverModal.css('display', 'flex');
+        });
+        $('#driverGroupSelect').on('change', renderDriverGroupList);
+        $('#driverGroupCancelBtn').on('click', closeDriverModal);
+        driverModal.on('click', function (e) {
+            if (e.target === this) {
+                closeDriverModal();
+            }
+        });
+        $(document).on('keydown', function (e) {
+            if (e.key === 'Escape' && driverModal.is(':visible')) {
+                closeDriverModal();
+            }
+        });
+
+        driverSendBtn.on('click', function () {
+            var ids = tickedDriverRows().map(function () { return this.value; }).get();
+            var driverId = $('#driverGroupSelect').val();
+            if (!ids.length || !driverId) {
+                return;
+            }
+            // Open the tab straight from the click so the browser does not block it; it is pointed at WhatsApp once the message is ready.
+            var waTab = window.open('', '_blank');
+            driverSendBtn.prop('disabled', true);
+            $('#driverGroupNotice').empty();
+
+            $.ajax({
+                type: 'POST',
+                url: '<?= BASE_URL ?>/modules/Clients/api/index.php',
+                data: { action: 'assign_driver_group', contact_id: clientId, booking_ids: ids, driver_id: driverId, booking_fee_pct: $('#driverGroupFeeSelect').val() },
+                dataType: 'json',
+                success: function (res) {
+                    if (res.success && res.url) {
+                        if (waTab) {
+                            waTab.location.href = res.url;
+                            // Reload so the bookings show their new driver
+                            location.reload();
+                        } else {
+                            window.location.href = res.url;
+                        }
+                    } else {
+                        if (waTab) { waTab.close(); }
+                        $('#driverGroupNotice').html($('<div>').addClass('error-message').text(res.message || 'Could not assign the driver.'));
+                        driverSendBtn.prop('disabled', false);
+                    }
+                },
+                error: function (xhr) {
+                    if (waTab) { waTab.close(); }
+                    var msg = (xhr.responseJSON && xhr.responseJSON.message) ? xhr.responseJSON.message : 'Could not assign the driver. Please try again.';
+                    $('#driverGroupNotice').html($('<div>').addClass('error-message').text(msg));
+                    driverSendBtn.prop('disabled', false);
+                }
             });
         });
 

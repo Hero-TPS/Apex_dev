@@ -258,6 +258,33 @@
     cursor: pointer;
 }
 
+/* Assign driver modal (client bookings page) */
+.at-driver-group-fields {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 8px 10px;
+    align-items: center;
+    text-align: left;
+    margin: 12px 0;
+}
+
+.at-driver-group-who {
+    display: block;
+    color: #666;
+    margin-top: 2px;
+}
+
+.at-driver-group-who--change {
+    color: #d35400;
+    font-weight: 600;
+}
+
+#driverGroupList .at-group-wa-item {
+    flex-direction: column;
+    gap: 0;
+    cursor: default;
+}
+
 /* ========================
    Address checking: client address field (modules/Clients/add.php, edit.php).
    The .at-addr-note text classes are also used by Services → Dropdown Lists and Address Check.

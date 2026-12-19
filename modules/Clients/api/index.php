@@ -49,6 +49,9 @@ try {
         case 'group_message':
             handleGroupMessage();
             break;
+        case 'assign_driver_group':
+            handleAssignDriverGroup();
+            break;
         case 'link':
             handleLinkClient();
             break;
@@ -851,6 +854,151 @@ function handleGroupMessage()
         'success' => true,
         'text' => $text,
         'url' => 'https://wa.me/' . $waPhone . '?text=' . rawurlencode($text),
+    ]);
+}
+
+/**
+ * Gives several bookings of one client (ticked on the client's bookings page) the same driver,
+ * replacing any driver they had, then builds the combined message to that driver, logs it once
+ * per booking and returns the wa.me link to open.
+ * The booking fee is worked out per booking from its cost and the chosen percentage, the same as
+ * assigning a driver on one booking. Each booking's driver notes are kept. A same-day round trip
+ * is given to the driver for the whole trip.
+ * Refused, with nothing changed, when the ticked bookings do not all have the same payment method.
+ * POST: contact_id, booking_ids[] (1 or more, all belonging to that client), driver_id, booking_fee_pct.
+ */
+function handleAssignDriverGroup()
+{
+    global $pdo;
+
+    $contactId = intval($_POST['contact_id'] ?? 0);
+    $driverId = intval($_POST['driver_id'] ?? 0);
+    $bookingIds = array_values(array_unique(array_filter(
+        array_map('intval', (array) ($_POST['booking_ids'] ?? [])),
+        fn($id) => $id > 0
+    )));
+
+    if ($contactId <= 0) {
+        jsonResponse(['success' => false, 'message' => 'Invalid client ID.'], 400);
+    }
+    if (!$bookingIds) {
+        jsonResponse(['success' => false, 'message' => 'Tick at least one booking.'], 400);
+    }
+    if (count($bookingIds) > 50) {
+        jsonResponse(['success' => false, 'message' => 'Too many bookings ticked (max 50).'], 400);
+    }
+    if ($driverId <= 0) {
+        jsonResponse(['success' => false, 'message' => 'Choose a driver.'], 400);
+    }
+
+    $stmt = $pdo->prepare("SELECT * FROM contacts WHERE id = ?");
+    $stmt->execute([$contactId]);
+    $client = $stmt->fetch(PDO::FETCH_ASSOC);
+    if (!$client) {
+        jsonResponse(['success' => false, 'message' => 'Client not found.'], 404);
+    }
+
+    $stmt = $pdo->prepare("SELECT id, name, phone FROM drivers WHERE id = ? AND active = 1");
+    $stmt->execute([$driverId]);
+    $driver = $stmt->fetch(PDO::FETCH_ASSOC);
+    if (!$driver) {
+        jsonResponse(['success' => false, 'message' => 'Driver not found.'], 404);
+    }
+    $driverWaPhone = formatPhoneNumberForWhatsApp((string) ($driver['phone'] ?? ''));
+    if ($driverWaPhone === '') {
+        jsonResponse(['success' => false, 'message' => $driver['name'] . ' has no valid WhatsApp number. Fix it under Drivers first.'], 400);
+    }
+
+    if (getWhatsAppTemplate($pdo, 'driver_group') === null) {
+        jsonResponse(['success' => false, 'message' => 'The driver message is not set up yet. Run the pending updates under Services → Database Updates.'], 400);
+    }
+
+    $placeholders = implode(',', array_fill(0, count($bookingIds), '?'));
+    $stmt = $pdo->prepare("SELECT * FROM bookings WHERE contact_id = ? AND id IN ($placeholders)");
+    $stmt->execute(array_merge([$contactId], $bookingIds));
+    $bookings = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+    if (count($bookings) !== count($bookingIds)) {
+        jsonResponse(['success' => false, 'message' => 'Some ticked bookings could not be found for this client. Reload the page and try again.'], 404);
+    }
+
+    $methods = array_unique(array_map(fn($b) => normalizePaymentMethod($b['payment_method'] ?? ''), $bookings));
+    if (count($methods) > 1) {
+        jsonResponse(['success' => false, 'message' => "The ticked bookings don't all have the same payment method. Fix the odd one before sending."], 400);
+    }
+
+    $pct = parseBookingFeePct($_POST['booking_fee_pct'] ?? null, getDefaultBookingFeePct($pdo));
+
+    try {
+        $pdo->beginTransaction();
+        $update = $pdo->prepare(
+            "UPDATE bookings SET driver_id = ?, booking_fee = ?, booking_fee_pct = ?, no_booking_fee = ?, driver_leg = 'whole', updated_at = NOW() WHERE id = ?"
+        );
+        foreach ($bookings as &$b) {
+            $fee = resolveBookingFeeFields($driverId, (float) $b['cost'], $pct);
+            $update->execute([$driverId, $fee['fee'], $fee['pct'], $fee['no_booking_fee'], (int) $b['id']]);
+
+            // The row as it now is, for the message
+            $b['driver_id'] = $driverId;
+            $b['driver_name'] = $driver['name'];
+            $b['driver_phone'] = $driver['phone'];
+            $b['booking_fee'] = $fee['fee'];
+            $b['booking_fee_pct'] = $fee['pct'];
+            $b['no_booking_fee'] = $fee['no_booking_fee'];
+            $b['driver_leg'] = 'whole';
+            $b['pickup_location'] = $b['was_swapped'] ? $b['original_destination'] : $b['original_pickup'];
+            $b['destination'] = $b['was_swapped'] ? $b['original_pickup'] : $b['original_destination'];
+        }
+        unset($b);
+        $pdo->commit();
+    } catch (PDOException $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        logError('CLIENT_API', 'Failed to assign driver to several bookings', [
+            'error' => $e->getMessage(),
+            'contact_id' => $contactId,
+            'booking_ids' => $bookingIds,
+        ]);
+        jsonResponse(['success' => false, 'message' => 'Database error occurred. No driver was changed.'], 500);
+    }
+
+    logInfo('CLIENT_API', 'Driver assigned to several bookings', [
+        'contact_id' => $contactId,
+        'driver_id' => $driverId,
+        'booking_ids' => $bookingIds,
+        'fee_pct' => $pct,
+    ]);
+
+    // Same as assigning on one booking: the calendar event shows the driver straight away
+    foreach ($bookingIds as $bookingId) {
+        syncBookingCalendarEvent($pdo, $bookingId);
+    }
+
+    $text = createDriverGroupMessage($pdo, $client, $bookings);
+    if ($text === '') {
+        jsonResponse(['success' => false, 'message' => 'The driver was assigned, but the message could not be built.'], 500);
+    }
+
+    try {
+        $logStmt = $pdo->prepare("
+            INSERT INTO whatsapp_log (booking_id, contact_id, message_type, message_content, sent_by)
+            VALUES (?, ?, 'driver_group', ?, 'user')
+        ");
+        foreach ($bookingIds as $bookingId) {
+            $logStmt->execute([$bookingId, $contactId, $text]);
+        }
+    } catch (PDOException $e) {
+        logError('CLIENT_API', 'Failed to log combined driver WhatsApp message', [
+            'error' => $e->getMessage(),
+            'contact_id' => $contactId
+        ]);
+    }
+
+    jsonResponse([
+        'success' => true,
+        'text' => $text,
+        'url' => 'https://wa.me/' . $driverWaPhone . '?text=' . rawurlencode($text),
     ]);
 }
 

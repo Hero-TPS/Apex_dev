@@ -236,7 +236,7 @@ function handlePreviewTemplate(): void
         $booking['destination'] = $booking['was_swapped'] ? $booking['original_pickup'] : $booking['original_destination'];
     }
 
-    $englishOnly = $placement === 'driver' || $recipient === 'passenger';
+    $englishOnly = isWhatsAppEnglishOnlyPlacement($placement) || $recipient === 'passenger';
     $en = renderWhatsAppTemplate($body, buildWhatsAppPreviewVars($pdo, $placement, $booking, 'en') ?? []);
     $af = null;
     if (!$englishOnly) {
