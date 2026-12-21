@@ -2,6 +2,7 @@
 // modules/Clients/api/index.php
 
 require_once __DIR__ . '/../../../config.php';
+require_once ROOT_DIR . '/google-auth.php'; // getGoogleAccessToken() for the calendar updates (Assign driver, archiving)
 require_once ROOT_DIR . '/includes/helpers.php';
 require_once ROOT_DIR . '/modules/Bookings/helpers.php'; // for deleteBookingFromGoogleCalendar() when archiving cancels future bookings
 require_once ROOT_DIR . '/modules/WhatsApp/helpers.php'; // client-level WhatsApp messages for the clients list menu
@@ -993,8 +994,16 @@ function handleAssignDriverGroup()
     ]);
 
     // Same as assigning on one booking: the calendar event shows the driver straight away
+    // A calendar problem is logged but never stops the message: the drivers are already saved.
     foreach ($bookingIds as $bookingId) {
-        syncBookingCalendarEvent($pdo, $bookingId);
+        try {
+            syncBookingCalendarEvent($pdo, $bookingId);
+        } catch (Throwable $e) {
+            logError('CLIENT_API', 'Calendar update failed after assigning a driver', [
+                'error' => $e->getMessage(),
+                'booking_id' => $bookingId,
+            ]);
+        }
     }
 
     try {
