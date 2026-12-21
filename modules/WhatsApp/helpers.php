@@ -238,7 +238,7 @@ function getWhatsAppDriverGroupVariables(): array
         'driver_phone'      => 'Driver phone',
         'client_name'       => 'Client name',
         'client_phone'      => 'Client phone number as saved',
-        'trips'             => "One block per trip, in date and time order: date, route, flight and tracking link, the trip's cost and the driver notes, plus the passenger when they differ between trips (layout is fixed)",
+        'trips'             => "One block per trip, in date and time order: date, route, flight and tracking link, the trip's cost, the notes the client gets (booking notes, airport / after-hours notices) and the driver notes, plus the passenger when they differ between trips (layout is fixed)",
         'booking_count'     => 'Number of bookings in the message',
         'cost_total'        => 'Total of all the trips with R, e.g. R1,750.00',
         'passenger_name'    => 'Passenger name. Only filled when every trip has the same passenger (other than the client); otherwise each trip shows its own in {trips}',
@@ -1532,14 +1532,15 @@ function getWhatsAppGroupMessage(PDO $pdo, array $client, array $bookings): stri
  *   📍 pickup -> destination
  *   ✈️ flight number and 📡 tracking link
  *   💰 the trip's cost (the driver's leg only, for a driver doing one leg of a same-day round trip)
- *   📝 the driver notes - one line each
+ *   📝 the notes the client gets in the combined client message (typed booking notes, then the
+ *      airport / after-hours notices), then the driver notes - one line each
  *   👤 passenger - only when they differ between the trips
  * What the driver owes or gets is not shown per trip; the template shows it once, after the total.
  * Used by: buildDriverGroupMessageVars()
  *
  * @param array[] $bookings  Rows already passed through buildDriverLegBooking()
  */
-function buildWhatsAppDriverTripsText(array $bookings, string $clientName): string
+function buildWhatsAppDriverTripsText(PDO $pdo, array $bookings, string $clientName): string
 {
     $tz = new DateTimeZone(TIME_ZONE);
 
@@ -1568,7 +1569,11 @@ function buildWhatsAppDriverTripsText(array $bookings, string $clientName): stri
 
         $lines[] = '💰 R' . number_format((float) ($b['cost'] ?? 0), 2);
 
-        foreach (splitWhatsAppNoteLines($b['driver_notes'] ?? '') as $noteLine) {
+        // Same notes as the client's combined message (always English here), then the driver notes
+        $notices = getWhatsAppTripNoticeLines($pdo, $b, 'en');
+        $typedNotes = array_diff(splitWhatsAppNoteLines($b['description'] ?? ''), $notices);
+        $driverNotes = splitWhatsAppNoteLines($b['driver_notes'] ?? '');
+        foreach (array_unique(array_merge($typedNotes, $notices, $driverNotes)) as $noteLine) {
             $lines[] = '📝 ' . $noteLine;
         }
 
@@ -1628,7 +1633,7 @@ function buildDriverGroupMessageVars(PDO $pdo, string $clientName, string $clien
         'driver_phone'      => $driverPhone,
         'client_name'       => trim($clientName),
         'client_phone'      => trim($clientPhone),
-        'trips'             => buildWhatsAppDriverTripsText($bookings, $clientName),
+        'trips'             => buildWhatsAppDriverTripsText($pdo, $bookings, $clientName),
         'booking_count'     => (string) count($bookings),
         'cost_total'        => 'R' . number_format($totalCents / 100, 2),
         'passenger_name'    => $passengerName,
