@@ -425,8 +425,8 @@ include ROOT_DIR . '/includes/header.php';
         <?php endif; ?>
 
         <div id="gpsIncomeMessage"></div>
-        <script src="<?= BASE_URL ?>/assets/js/address-check.js"></script>
-        <script src="<?= BASE_URL ?>/assets/js/trip-map.js"></script>
+        <script src=\"<?= assetUrl('/assets/js/address-check.js') ?>\"></script>
+        <script src=\"<?= assetUrl('/assets/js/trip-map.js') ?>\"></script>
         <script>
             $(function () {
                 // Show map per session: loaded on the first tap only, then just shown and hidden

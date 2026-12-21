@@ -101,7 +101,7 @@ $linkFromVerified = !empty($linkFrom['address_verified_at']) || $linkFromPlaceId
 <div id="loading" class="loading"></div>
 <div id="result"></div>
 
-<script src="<?= BASE_URL ?>/assets/js/address-check.js"></script>
+<script src=\"<?= assetUrl('/assets/js/address-check.js') ?>\"></script>
 <script>
 $(document).ready(function() {
     AtAddress.init('<?= e(GOOGLE_MAPS_BROWSER_KEY) ?>');

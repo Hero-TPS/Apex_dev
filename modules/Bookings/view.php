@@ -628,8 +628,8 @@ if (isset($_GET['id'])) {
         </div>
     </div>
 
-    <script src="<?= BASE_URL ?>/assets/js/address-check.js"></script>
-    <script src="<?= BASE_URL ?>/assets/js/trip-map.js"></script>
+    <script src=\"<?= assetUrl('/assets/js/address-check.js') ?>\"></script>
+    <script src=\"<?= assetUrl('/assets/js/trip-map.js') ?>\"></script>
     <script>
         $(document).ready(function () {
             var bookingId = <?= (int) $booking['id'] ?>;

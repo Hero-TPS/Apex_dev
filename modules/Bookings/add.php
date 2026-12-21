@@ -360,8 +360,8 @@ $pickupPersonOpen = ($prefill_passenger_name !== '' || $prefill_passenger_phone 
     </div>
 </div>
 
-<script src="<?= BASE_URL ?>/assets/js/booking-distance.js"></script>
-<script src="<?= BASE_URL ?>/assets/js/same-day-fare.js"></script>
+<script src=\"<?= assetUrl('/assets/js/booking-distance.js') ?>\"></script>
+<script src=\"<?= assetUrl('/assets/js/same-day-fare.js') ?>\"></script>
 <script>
     $(document).ready(function () {
         document.getElementById('date').min = new Date().toISOString().split('T')[0];

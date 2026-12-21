@@ -1,6 +1,6 @@
 /* ========================
    Outreach module
-   Loaded via @import from the base styles.css
+   Loaded before styles.css by stylesheetLinks() in includes/assets.php
    Covers: custom WhatsApp send modal, and the WA Cleanup
    Campaign status badges/buttons.
 ======================== */

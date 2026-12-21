@@ -1,7 +1,7 @@
 /* assets/css/modules/distcalc.css */
 /* ========================
    Trip Distance Calculator (at-distcalc-*)
-   Loaded via @import from the base styles.css
+   Loaded before styles.css by stylesheetLinks() in includes/assets.php
    Reuses shared .btn / .error-message / .form-group /
    .bookings-table from the base file — only
    module-specific layout below.

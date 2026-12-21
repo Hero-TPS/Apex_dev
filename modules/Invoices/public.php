@@ -24,7 +24,8 @@ if (!$invoice) {
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
         <meta name="robots" content="noindex, nofollow">
         <title>Invoice not found</title>
-        <link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/styles.css">
+        <?php require_once ROOT_DIR . '/includes/assets.php'; ?>
+        <?= stylesheetLinks() ?>
     </head>
     <body class="at-inv-body-bg">
         <div class="at-inv-page">
@@ -51,7 +52,8 @@ $summary = summariseInvoice((float) $invoice['total'], $items);
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="robots" content="noindex, nofollow">
     <title>Invoice <?= htmlspecialchars($invoice['invoice_number']) ?> - <?= htmlspecialchars(BUSINESS_NAME) ?></title>
-    <link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/styles.css">
+    <?php require_once ROOT_DIR . '/includes/assets.php'; ?>
+    <?= stylesheetLinks() ?>
     <link rel="icon" href="<?= BASE_URL ?>/assets/favicon.ico" sizes="any">
     <link rel="apple-touch-icon" href="<?= BASE_URL ?>/assets/apple-touch-icon.png">
 </head>

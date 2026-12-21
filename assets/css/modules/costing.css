@@ -1,5 +1,5 @@
 /* assets/css/modules/costing.css */
-/* Costing module (modules/Costing/). Loaded via @import from the base styles.css. Compact rows for phone use,
+/* Costing module (modules/Costing/). Loaded before styles.css by stylesheetLinks() in includes/assets.php. Compact rows for phone use,
    in the same look as the GPS Report. Colours: Apex blue, Uber red. */
 
 .at-cost-sub {

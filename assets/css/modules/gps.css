@@ -1,5 +1,5 @@
 /* assets/css/modules/gps.css */
-/* GPS module. Loaded via @import from the base styles.css. Covers the GPS Log, the GPS Report and the
+/* GPS module. Loaded before styles.css by stylesheetLinks() in includes/assets.php. Covers the GPS Log, the GPS Report and the
    "logging today" note in includes/header.php. */
 
 /* ========================

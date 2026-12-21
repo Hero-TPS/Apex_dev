@@ -1,16 +1,5 @@
 /* assets/css/styles.css */
-@import url("modules/bookings.css");
-@import url("modules/dashboard.css");
-@import url("modules/financials.css");
-@import url("modules/clients.css");
-@import url("modules/uber.css");
-@import url("modules/maintenance.css");
-@import url("modules/gps.css");
-@import url("modules/outreach.css");
-@import url("modules/distcalc.css");
-@import url("modules/invoices.css");
-@import url("modules/whatsapp.css");
-@import url("modules/costing.css");
+/* Module stylesheets (assets/css/modules/) are linked before this file by stylesheetLinks() in includes/assets.php. */
 
 /* ========================
    Base & Layout

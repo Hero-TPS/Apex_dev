@@ -1,6 +1,6 @@
 /* ========================
    Dashboard module (dashboard/index.php)
-   Loaded via @import from the base styles.css
+   Loaded before styles.css by stylesheetLinks() in includes/assets.php
    Covers: the Today overview (GPS strip, tiles, next trip, today's list, tomorrow's confirmations)
    and the accordion sections still used by other pages.
    Colours: blue = Apex trips, green = done, orange = free time / between jobs, yellow = overlaps only.

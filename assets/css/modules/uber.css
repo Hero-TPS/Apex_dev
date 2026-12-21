@@ -1,7 +1,7 @@
 /* assets/css/modules/uber.css */
 /* ========================
    Uber module
-   Loaded via @import from the base styles.css
+   Loaded before styles.css by stylesheetLinks() in includes/assets.php
    Covers: weekly balance correction UI, rental override
    correction UI (mirrors balance correction), and the
    export-since-correction table.

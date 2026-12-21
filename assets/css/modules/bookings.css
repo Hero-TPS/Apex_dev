@@ -1,7 +1,7 @@
 /* assets/css/modules/bookings.css */
 /* ========================
    Bookings module
-   Loaded via @import from the base styles.css
+   Loaded before styles.css by stylesheetLinks() in includes/assets.php
    Covers: Booking view/edit/add (driver panel, message history,
    collapsible sections), overlap warnings.
 ======================== */

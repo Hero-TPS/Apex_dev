@@ -58,7 +58,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Staff Login — <?= htmlspecialchars(BUSINESS_NAME) ?></title>
-    <link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/styles.css">
+    <?php require_once ROOT_DIR . '/includes/assets.php'; ?>
+    <?= stylesheetLinks() ?>
     <link rel="icon" href="<?= BASE_URL ?>/assets/favicon.ico" sizes="any">
     <link rel="apple-touch-icon" href="<?= BASE_URL ?>/assets/apple-touch-icon.png">
     <?php include ROOT_DIR . '/includes/app_manifest.php'; ?>

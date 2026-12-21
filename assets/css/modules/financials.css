@@ -1,7 +1,7 @@
 /* assets/css/modules/financials.css */
 /* ========================
    Financials module
-   Loaded via @import from the base styles.css
+   Loaded before styles.css by stylesheetLinks() in includes/assets.php
    Covers: financial dashboard (month/week breakdown, metric
    rows), and the Balance Sheet page.
 ======================== */

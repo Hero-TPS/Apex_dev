@@ -1,7 +1,7 @@
 /* assets/css/modules/maintenance.css */
 /* ========================
    Maintenance module
-   Loaded via @import from the base styles.css
+   Loaded before styles.css by stylesheetLinks() in includes/assets.php
    Covers: System Logs page (filters, table, level badges,
    context preview). Moved here from an inline <style> block
    that used to live in maintenance/logs.php itself.

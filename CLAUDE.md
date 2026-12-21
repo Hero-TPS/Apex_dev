@@ -37,7 +37,8 @@
 - Booking cancellations are hard-deleted — there is no `cancelled` status to filter on.
 
 ## CSS
-- Base and shared rules live in `assets/css/styles.css`. Each module has its own file, `assets/css/modules/{module}.css`, loaded via `@import` at the very top of `styles.css`. New module-specific CSS goes in that module's file, not the base file.
+- Base and shared rules live in `assets/css/styles.css`. Each module has its own file, `assets/css/modules/{module}.css`, linked before `styles.css` by `stylesheetLinks()` in `includes/assets.php` (a new module file goes in its `MODULE_STYLESHEETS` list, not as an `@import`). New module-specific CSS goes in that module's file, not the base file.
+- Link local scripts and stylesheets with `assetUrl('/assets/...')` from `includes/assets.php`, never a bare path: its `?v=` change-time stamp is what makes the installed phone app fetch the new file after a deploy.
 - No inline `<style>` blocks in PHP files — move any you find into the module CSS file.
 - Module-specific classes use an `at-` prefix.
 

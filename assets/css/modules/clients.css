@@ -1,7 +1,7 @@
 /* assets/css/modules/clients.css */
 /* ========================
    Clients module
-   Loaded via @import from the base styles.css
+   Loaded before styles.css by stylesheetLinks() in includes/assets.php
    Covers: client index stat cards, client info/detail cards,
    and the Duplicate Client Management feature.
 ======================== */
