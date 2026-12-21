@@ -221,7 +221,8 @@ include ROOT_DIR . '/includes/header.php';
             btn.prop('disabled', false).text('📤 Send on WhatsApp');
         }
 
-        btn.on('click', function () {
+        // Sends for real: logs the report, then points WhatsApp at it
+        function sendReport() {
             // Open the tab straight away (inside the tap) so the browser does not block it
             var waTab = window.open('', '_blank');
             notice.empty();
@@ -243,6 +244,31 @@ include ROOT_DIR . '/includes/header.php';
                 },
                 error: function (xhr) {
                     if (waTab) { waTab.close(); }
+                    var msg = 'Could not prepare the message. Please try again.';
+                    if (xhr.responseJSON && xhr.responseJSON.message) { msg = xhr.responseJSON.message; }
+                    showError(msg);
+                }
+            });
+        }
+
+        // Preview first (assets/js/whatsapp-preview.js): nothing is logged until Send
+        btn.on('click', function () {
+            notice.empty();
+            btn.prop('disabled', true).text('Preparing…');
+            $.ajax({
+                type: 'POST',
+                url: '<?= BASE_URL ?>/modules/Uber/api/report.php',
+                data: { action: 'send', id: <?= (int) $report['id'] ?>, preview: 1 },
+                dataType: 'json',
+                success: function (res) {
+                    btn.prop('disabled', false).text('📤 Send on WhatsApp');
+                    if (res.success) {
+                        window.atWaPreview({ text: res.text, url: res.url, title: '📤 Uber fleet report', onSend: sendReport });
+                    } else {
+                        showError(res.message || 'Could not prepare the message.');
+                    }
+                },
+                error: function (xhr) {
                     var msg = 'Could not prepare the message. Please try again.';
                     if (xhr.responseJSON && xhr.responseJSON.message) { msg = xhr.responseJSON.message; }
                     showError(msg);

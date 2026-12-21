@@ -25,6 +25,7 @@
     <script>window.APP_BASE_URL = "<?= BASE_URL ?>";</script>
     <script src="<?= BASE_URL . $assetVersion('/assets/js/error-logging.js') ?>"></script>
     <script src="<?= BASE_URL . $assetVersion('/assets/js/whatsapp-menu.js') ?>" defer></script>
+    <script src="<?= BASE_URL . $assetVersion('/assets/js/whatsapp-preview.js') ?>" defer></script>
     <script src="<?= BASE_URL . $assetVersion('/assets/js/breadcrumb.js') ?>" defer></script>
 </head>
 

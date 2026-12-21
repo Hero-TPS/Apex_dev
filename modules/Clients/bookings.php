@@ -291,7 +291,6 @@ $linkLabel = function (array $lc) use ($client_id, $clientFirstName): string {
         <button type="button" id="driverGroupBtn" class="page-action-btn primary" disabled>
             🚗 Assign driver (<span id="driverGroupCount">0</span>)
         </button>
-        <label class="at-wa-preview-first"><input type="checkbox" id="waPreviewFirst"> Preview first</label>
         <span class="client-subline">Tick two or more bookings to send them as one WhatsApp message, or tick bookings to give them one driver and send that driver one message.</span>
     </div>
     <div id="groupWaNotice"></div>
@@ -382,18 +381,6 @@ $linkLabel = function (array $lc) use ($client_id, $clientFirstName): string {
         </div>
     </div>
 
-    <!-- WhatsApp preview ("Preview first" ticked): the message as it will be sent, before WhatsApp opens -->
-    <div id="waPreviewModal" class="modal-overlay">
-        <div class="modal-content at-wa-preview-content">
-            <h3 id="waPreviewTitle">WhatsApp preview</h3>
-            <div id="waPreviewText" class="at-wa-preview-text"></div>
-            <div id="waPreviewNotice"></div>
-            <div class="modal-buttons">
-                <button type="button" id="waPreviewSendBtn" class="modal-btn confirm-btn">💬 Send to WhatsApp</button>
-                <button type="button" id="waPreviewBackBtn" class="modal-btn cancel-btn">Back</button>
-            </div>
-        </div>
-    </div>
 <?php endif; ?>
 
 <!-- Message History -->
@@ -518,20 +505,9 @@ $linkLabel = function (array $lc) use ($client_id, $clientFirstName): string {
         });
         groupRows.on('change', updateGroupButton);
 
-        // Sending a combined message (to the client or the driver). With "Preview first" ticked, the
-        // message is built without saving anything and shown in a popup; nothing is assigned or logged
-        // until Send to WhatsApp is pressed there.
-        var previewModal = $('#waPreviewModal');
-        var previewSendBtn = $('#waPreviewSendBtn');
-        var previewPending = null;
-
-        try {
-            $('#waPreviewFirst').prop('checked', localStorage.getItem('apexWaPreviewFirst') === '1');
-        } catch (e) { /* storage unavailable: start unticked */ }
-        $('#waPreviewFirst').on('change', function () {
-            try { localStorage.setItem('apexWaPreviewFirst', this.checked ? '1' : '0'); } catch (e) { /* ignore */ }
-        });
-
+        // Sending a combined message (to the client or the driver). The message is first built without
+        // saving anything and shown in the preview popup (assets/js/whatsapp-preview.js); nothing is
+        // assigned or logged until Send to WhatsApp is pressed there.
         function showWaError(notice, xhr, res, fallback) {
             var msg = (res && res.message) || (xhr && xhr.responseJSON && xhr.responseJSON.message) || fallback;
             notice.html($('<div>').addClass('error-message').text(msg));
@@ -570,10 +546,6 @@ $linkLabel = function (array $lc) use ($client_id, $clientFirstName): string {
         }
 
         function sendWa(opts) {
-            if (!$('#waPreviewFirst').is(':checked')) {
-                sendWaNow(opts);
-                return;
-            }
             opts.btn.prop('disabled', true);
             opts.notice.empty();
             $.ajax({
@@ -583,12 +555,7 @@ $linkLabel = function (array $lc) use ($client_id, $clientFirstName): string {
                 dataType: 'json',
                 success: function (res) {
                     if (res.success) {
-                        previewPending = $.extend({}, opts, { notice: $('#waPreviewNotice'), btn: previewSendBtn });
-                        $('#waPreviewTitle').text(opts.title);
-                        $('#waPreviewText').text(res.text);
-                        $('#waPreviewNotice').empty();
-                        if (opts.hideWhilePreviewing) { opts.hideWhilePreviewing.hide(); }
-                        previewModal.css('display', 'flex');
+                        window.atWaPreview({ text: res.text, url: res.url, title: opts.title, onSend: function () { sendWaNow(opts); } });
                     } else {
                         showWaError(opts.notice, null, res, opts.errorText);
                     }
@@ -599,33 +566,6 @@ $linkLabel = function (array $lc) use ($client_id, $clientFirstName): string {
                 complete: function () { opts.btn.prop('disabled', false); if (opts.after) { opts.after(); } }
             });
         }
-
-        function closePreview(goBack) {
-            previewModal.hide();
-            if (goBack && previewPending && previewPending.hideWhilePreviewing) {
-                previewPending.hideWhilePreviewing.css('display', 'flex');
-            }
-            previewPending = null;
-        }
-
-        previewSendBtn.on('click', function () {
-            if (previewPending) {
-                var pending = previewPending;
-                var onSent = pending.onSent;
-                sendWaNow($.extend({}, pending, { onSent: function () { closePreview(false); if (onSent) { onSent(); } } }));
-            }
-        });
-        $('#waPreviewBackBtn').on('click', function () { closePreview(true); });
-        previewModal.on('click', function (e) {
-            if (e.target === this) {
-                closePreview(true);
-            }
-        });
-        $(document).on('keydown', function (e) {
-            if (e.key === 'Escape' && previewModal.is(':visible')) {
-                closePreview(true);
-            }
-        });
 
         groupBtn.on('click', function () {
             var ids = groupRows.filter(':checked').map(function () { return this.value; }).get();
@@ -729,7 +669,6 @@ $linkLabel = function (array $lc) use ($client_id, $clientFirstName): string {
                 btn: driverSendBtn,
                 notice: $('#driverGroupNotice'),
                 errorText: 'Could not assign the driver.',
-                hideWhilePreviewing: driverModal,
                 // Reload so the bookings show their new driver
                 onSent: function () { location.reload(); }
             });

@@ -956,11 +956,35 @@ if (isset($_GET['id'])) {
             });
             groupRows.on('change', updateGroupSendButton);
 
+            // Preview first (assets/js/whatsapp-preview.js): nothing is logged until Send to WhatsApp
             groupSendBtn.on('click', function () {
                 var ids = groupRows.filter(':checked').map(function () { return this.value; }).get();
                 if (ids.length < 2) {
                     return;
                 }
+                groupSendBtn.prop('disabled', true);
+                $('#groupWaNotice').empty();
+                $.ajax({
+                    type: 'POST',
+                    url: '<?= BASE_URL ?>/modules/Clients/api/index.php',
+                    data: { action: 'group_message', contact_id: <?= (int) $booking['contact_id'] ?>, booking_ids: ids, preview: 1 },
+                    dataType: 'json',
+                    success: function (res) {
+                        if (res.success) {
+                            window.atWaPreview({ text: res.text, url: res.url, title: '💬 Combined message', onSend: function () { sendGroupNow(ids); } });
+                        } else {
+                            $('#groupWaNotice').html($('<div>').addClass('error-message').text(res.message || 'Could not build the message.'));
+                        }
+                    },
+                    error: function (xhr) {
+                        var msg = (xhr.responseJSON && xhr.responseJSON.message) ? xhr.responseJSON.message : 'Could not build the message. Please try again.';
+                        $('#groupWaNotice').html($('<div>').addClass('error-message').text(msg));
+                    },
+                    complete: updateGroupSendButton
+                });
+            });
+
+            function sendGroupNow(ids) {
                 // Open the tab straight from the click so the browser does not block it; it is pointed at WhatsApp once the message is ready.
                 var waTab = window.open('', '_blank');
                 groupSendBtn.prop('disabled', true);
@@ -991,7 +1015,7 @@ if (isset($_GET['id'])) {
                     },
                     complete: updateGroupSendButton
                 });
-            });
+            }
 
             // More Actions section toggle
             $('.menu-toggle[data-target="more-actions-section"]').on('click', function () {

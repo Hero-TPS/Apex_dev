@@ -238,3 +238,46 @@
   font-family: inherit;
   font-size: 13px;
 }
+
+/* ========================
+   WhatsApp preview popup: shown before any message is sent.
+   Markup and behaviour: assets/js/whatsapp-preview.js
+======================== */
+
+.at-wa-preview-overlay {
+  z-index: 2000; /* above the other popups it can be opened from */
+}
+
+.at-wa-preview-content {
+  max-width: 460px;
+}
+
+.at-wa-preview-title {
+  margin-top: 0;
+}
+
+.at-wa-preview-to {
+  color: #666;
+  font-size: 0.9em;
+}
+
+.at-wa-preview-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  text-align: left;
+  background: #dcf8c6;
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin: 12px 0;
+  max-height: 60vh;
+  overflow-y: auto;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.at-wa-preview-buttons {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}

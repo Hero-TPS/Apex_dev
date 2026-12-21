@@ -756,7 +756,7 @@ function handleUpdateWaStatus()
  * Builds the combined WhatsApp message for several bookings of one client (ticked on the
  * client's bookings page), logs it once per booking and returns the wa.me link to open.
  * POST: contact_id, booking_ids[] (2 or more, all belonging to that client).
- * With preview=1 only the text is returned: nothing is logged ("Preview first" on the bookings page).
+ * With preview=1 only the text is returned: nothing is logged (the preview popup shown before sending).
  */
 function handleGroupMessage()
 {
@@ -833,7 +833,7 @@ function handleGroupMessage()
         jsonResponse(['success' => false, 'message' => 'Could not build the message.'], 500);
     }
     if ($preview) {
-        jsonResponse(['success' => true, 'text' => $text]);
+        jsonResponse(['success' => true, 'text' => $text, 'url' => 'https://wa.me/' . $waPhone]);
     }
 
     // One log entry per ticked booking, same text, so each booking's history shows it.
@@ -874,7 +874,7 @@ function handleGroupMessage()
  * Refused, with nothing changed, when the ticked bookings do not all have the same payment method.
  * POST: contact_id, booking_ids[] (1 or more, all belonging to that client), driver_id, booking_fee_pct.
  * With preview=1 the message is built as it would be after assigning, but no booking is changed
- * and nothing is logged ("Preview first" on the bookings page).
+ * and nothing is logged (the preview popup shown before sending).
  */
 function handleAssignDriverGroup()
 {
@@ -962,7 +962,7 @@ function handleAssignDriverGroup()
         jsonResponse(['success' => false, 'message' => 'Could not build the message. No driver was changed.'], 500);
     }
     if ($preview) {
-        jsonResponse(['success' => true, 'text' => $text]);
+        jsonResponse(['success' => true, 'text' => $text, 'url' => 'https://wa.me/' . $driverWaPhone]);
     }
 
     try {

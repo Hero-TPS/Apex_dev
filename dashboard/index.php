@@ -361,7 +361,7 @@ include ROOT_DIR . '/includes/header.php';
                         flightLink(b) +
                         confirmedBadge +
                         '<br>' +
-                        '<a href="#" class="page-action-btn whatsapp confirm-send-btn">' +
+                        '<a href="#" class="page-action-btn whatsapp confirm-send-btn at-wa-preview">' +
                         (b.already_confirmed ? '🔁 Re-send' : '💬 Confirm &amp; Send') + '</a>' +
                         ' <a href="' + viewUrl(b.id) + '" class="page-action-btn view">📋 View Booking</a>' +
                         '</div>';

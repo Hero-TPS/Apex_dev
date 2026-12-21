@@ -285,41 +285,6 @@
     cursor: default;
 }
 
-/* "Preview first" tick box and the WhatsApp preview popup (client bookings page) */
-.at-wa-preview-first {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    width: auto;
-    margin: 0;
-    font-weight: normal;
-    white-space: nowrap;
-    cursor: pointer;
-}
-
-.at-wa-preview-first input {
-    width: 18px;
-    height: 18px;
-    margin: 0;
-}
-
-.at-wa-preview-content {
-    max-width: 460px;
-}
-
-.at-wa-preview-text {
-    white-space: pre-wrap;
-    text-align: left;
-    background: #dcf8c6;
-    border-radius: 8px;
-    padding: 10px 12px;
-    margin: 12px 0;
-    max-height: 60vh;
-    overflow-y: auto;
-    font-size: 14px;
-    line-height: 1.4;
-}
-
 /* ========================
    Address checking: client address field (modules/Clients/add.php, edit.php).
    The .at-addr-note text classes are also used by Services → Dropdown Lists and Address Check.

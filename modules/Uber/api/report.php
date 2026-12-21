@@ -44,11 +44,14 @@ try {
  * Build the report message for one week, log it, return the wa.me link.
  * The log entry is written BEFORE the link is returned: if it cannot be saved,
  * nothing is sent, so there is never a report out the door without a record.
- * POST: id (uber_income id)
+ * POST: id (uber_income id). With preview=1 only the text is returned and nothing is logged
+ * (the preview popup shown before sending).
  */
 function handleSendReport(): void
 {
     global $pdo;
+
+    $preview = !empty($_POST['preview']);
 
     $id = intval($_POST['id'] ?? 0);
     if ($id <= 0) {
@@ -81,6 +84,9 @@ function handleSendReport(): void
     $text = getUberReportMessage($pdo, $report);
     if ($text === '') {
         jsonResponse(['success' => false, 'message' => 'Could not build the message.'], 500);
+    }
+    if ($preview) {
+        jsonResponse(['success' => true, 'text' => $text, 'url' => 'https://wa.me/' . $waPhone]);
     }
 
     $stmt = $pdo->prepare("
