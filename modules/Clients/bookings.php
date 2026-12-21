@@ -291,6 +291,7 @@ $linkLabel = function (array $lc) use ($client_id, $clientFirstName): string {
         <button type="button" id="driverGroupBtn" class="page-action-btn primary" disabled>
             🚗 Assign driver (<span id="driverGroupCount">0</span>)
         </button>
+        <label class="at-wa-preview-first"><input type="checkbox" id="waPreviewFirst"> Preview first</label>
         <span class="client-subline">Tick two or more bookings to send them as one WhatsApp message, or tick bookings to give them one driver and send that driver one message.</span>
     </div>
     <div id="groupWaNotice"></div>
@@ -377,6 +378,19 @@ $linkLabel = function (array $lc) use ($client_id, $clientFirstName): string {
             <div class="modal-buttons">
                 <button type="button" id="driverGroupSendBtn" class="modal-btn confirm-btn">Assign and send WhatsApp</button>
                 <button type="button" id="driverGroupCancelBtn" class="modal-btn cancel-btn">Cancel</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- WhatsApp preview ("Preview first" ticked): the message as it will be sent, before WhatsApp opens -->
+    <div id="waPreviewModal" class="modal-overlay">
+        <div class="modal-content at-wa-preview-content">
+            <h3 id="waPreviewTitle">WhatsApp preview</h3>
+            <div id="waPreviewText" class="at-wa-preview-text"></div>
+            <div id="waPreviewNotice"></div>
+            <div class="modal-buttons">
+                <button type="button" id="waPreviewSendBtn" class="modal-btn confirm-btn">💬 Send to WhatsApp</button>
+                <button type="button" id="waPreviewBackBtn" class="modal-btn cancel-btn">Back</button>
             </div>
         </div>
     </div>
@@ -504,39 +518,127 @@ $linkLabel = function (array $lc) use ($client_id, $clientFirstName): string {
         });
         groupRows.on('change', updateGroupButton);
 
-        groupBtn.on('click', function () {
-            var ids = groupRows.filter(':checked').map(function () { return this.value; }).get();
-            if (ids.length < 2) {
-                return;
-            }
+        // Sending a combined message (to the client or the driver). With "Preview first" ticked, the
+        // message is built without saving anything and shown in a popup; nothing is assigned or logged
+        // until Send to WhatsApp is pressed there.
+        var previewModal = $('#waPreviewModal');
+        var previewSendBtn = $('#waPreviewSendBtn');
+        var previewPending = null;
+
+        try {
+            $('#waPreviewFirst').prop('checked', localStorage.getItem('apexWaPreviewFirst') === '1');
+        } catch (e) { /* storage unavailable: start unticked */ }
+        $('#waPreviewFirst').on('change', function () {
+            try { localStorage.setItem('apexWaPreviewFirst', this.checked ? '1' : '0'); } catch (e) { /* ignore */ }
+        });
+
+        function showWaError(notice, xhr, res, fallback) {
+            var msg = (res && res.message) || (xhr && xhr.responseJSON && xhr.responseJSON.message) || fallback;
+            notice.html($('<div>').addClass('error-message').text(msg));
+        }
+
+        // Builds, saves and logs the message for real, then points WhatsApp at it
+        function sendWaNow(opts) {
             // Open the tab straight from the click so the browser does not block it; it is pointed at WhatsApp once the message is ready.
             var waTab = window.open('', '_blank');
-            groupBtn.prop('disabled', true);
-            $('#groupWaNotice').empty();
-
+            opts.btn.prop('disabled', true);
+            opts.notice.empty();
             $.ajax({
                 type: 'POST',
                 url: '<?= BASE_URL ?>/modules/Clients/api/index.php',
-                data: { action: 'group_message', contact_id: clientId, booking_ids: ids },
+                data: opts.data,
                 dataType: 'json',
                 success: function (res) {
                     if (res.success && res.url) {
                         if (waTab) {
                             waTab.location.href = res.url;
+                            if (opts.onSent) { opts.onSent(); }
                         } else {
                             window.location.href = res.url;
                         }
                     } else {
                         if (waTab) { waTab.close(); }
-                        $('#groupWaNotice').html($('<div>').addClass('error-message').text(res.message || 'Could not build the message.'));
+                        showWaError(opts.notice, null, res, opts.errorText);
                     }
                 },
                 error: function (xhr) {
                     if (waTab) { waTab.close(); }
-                    var msg = (xhr.responseJSON && xhr.responseJSON.message) ? xhr.responseJSON.message : 'Could not build the message. Please try again.';
-                    $('#groupWaNotice').html($('<div>').addClass('error-message').text(msg));
+                    showWaError(opts.notice, xhr, null, opts.errorText + ' Please try again.');
                 },
-                complete: updateGroupButton
+                complete: function () { opts.btn.prop('disabled', false); if (opts.after) { opts.after(); } }
+            });
+        }
+
+        function sendWa(opts) {
+            if (!$('#waPreviewFirst').is(':checked')) {
+                sendWaNow(opts);
+                return;
+            }
+            opts.btn.prop('disabled', true);
+            opts.notice.empty();
+            $.ajax({
+                type: 'POST',
+                url: '<?= BASE_URL ?>/modules/Clients/api/index.php',
+                data: $.extend({}, opts.data, { preview: 1 }),
+                dataType: 'json',
+                success: function (res) {
+                    if (res.success) {
+                        previewPending = $.extend({}, opts, { notice: $('#waPreviewNotice'), btn: previewSendBtn });
+                        $('#waPreviewTitle').text(opts.title);
+                        $('#waPreviewText').text(res.text);
+                        $('#waPreviewNotice').empty();
+                        if (opts.hideWhilePreviewing) { opts.hideWhilePreviewing.hide(); }
+                        previewModal.css('display', 'flex');
+                    } else {
+                        showWaError(opts.notice, null, res, opts.errorText);
+                    }
+                },
+                error: function (xhr) {
+                    showWaError(opts.notice, xhr, null, opts.errorText + ' Please try again.');
+                },
+                complete: function () { opts.btn.prop('disabled', false); if (opts.after) { opts.after(); } }
+            });
+        }
+
+        function closePreview(goBack) {
+            previewModal.hide();
+            if (goBack && previewPending && previewPending.hideWhilePreviewing) {
+                previewPending.hideWhilePreviewing.css('display', 'flex');
+            }
+            previewPending = null;
+        }
+
+        previewSendBtn.on('click', function () {
+            if (previewPending) {
+                var pending = previewPending;
+                var onSent = pending.onSent;
+                sendWaNow($.extend({}, pending, { onSent: function () { closePreview(false); if (onSent) { onSent(); } } }));
+            }
+        });
+        $('#waPreviewBackBtn').on('click', function () { closePreview(true); });
+        previewModal.on('click', function (e) {
+            if (e.target === this) {
+                closePreview(true);
+            }
+        });
+        $(document).on('keydown', function (e) {
+            if (e.key === 'Escape' && previewModal.is(':visible')) {
+                closePreview(true);
+            }
+        });
+
+        groupBtn.on('click', function () {
+            var ids = groupRows.filter(':checked').map(function () { return this.value; }).get();
+            if (ids.length < 2) {
+                return;
+            }
+            sendWa({
+                title: '💬 Message to ' + <?= json_encode((string) ($client['name'] ?? 'client'), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>,
+                data: { action: 'group_message', contact_id: clientId, booking_ids: ids },
+                btn: groupBtn,
+                notice: $('#groupWaNotice'),
+                errorText: 'Could not build the message.',
+                after: updateGroupButton
             });
         });
 
@@ -621,37 +723,15 @@ $linkLabel = function (array $lc) use ($client_id, $clientFirstName): string {
             if (!ids.length || !driverId) {
                 return;
             }
-            // Open the tab straight from the click so the browser does not block it; it is pointed at WhatsApp once the message is ready.
-            var waTab = window.open('', '_blank');
-            driverSendBtn.prop('disabled', true);
-            $('#driverGroupNotice').empty();
-
-            $.ajax({
-                type: 'POST',
-                url: '<?= BASE_URL ?>/modules/Clients/api/index.php',
+            sendWa({
+                title: '🚗 Message to ' + ($('#driverGroupSelect option:selected').data('name') || 'driver'),
                 data: { action: 'assign_driver_group', contact_id: clientId, booking_ids: ids, driver_id: driverId, booking_fee_pct: $('#driverGroupFeeSelect').val() },
-                dataType: 'json',
-                success: function (res) {
-                    if (res.success && res.url) {
-                        if (waTab) {
-                            waTab.location.href = res.url;
-                            // Reload so the bookings show their new driver
-                            location.reload();
-                        } else {
-                            window.location.href = res.url;
-                        }
-                    } else {
-                        if (waTab) { waTab.close(); }
-                        $('#driverGroupNotice').html($('<div>').addClass('error-message').text(res.message || 'Could not assign the driver.'));
-                        driverSendBtn.prop('disabled', false);
-                    }
-                },
-                error: function (xhr) {
-                    if (waTab) { waTab.close(); }
-                    var msg = (xhr.responseJSON && xhr.responseJSON.message) ? xhr.responseJSON.message : 'Could not assign the driver. Please try again.';
-                    $('#driverGroupNotice').html($('<div>').addClass('error-message').text(msg));
-                    driverSendBtn.prop('disabled', false);
-                }
+                btn: driverSendBtn,
+                notice: $('#driverGroupNotice'),
+                errorText: 'Could not assign the driver.',
+                hideWhilePreviewing: driverModal,
+                // Reload so the bookings show their new driver
+                onSent: function () { location.reload(); }
             });
         });
 

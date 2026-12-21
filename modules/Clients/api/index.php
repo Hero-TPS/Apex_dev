@@ -755,10 +755,13 @@ function handleUpdateWaStatus()
  * Builds the combined WhatsApp message for several bookings of one client (ticked on the
  * client's bookings page), logs it once per booking and returns the wa.me link to open.
  * POST: contact_id, booking_ids[] (2 or more, all belonging to that client).
+ * With preview=1 only the text is returned: nothing is logged ("Preview first" on the bookings page).
  */
 function handleGroupMessage()
 {
     global $pdo;
+
+    $preview = !empty($_POST['preview']);
 
     $contactId = intval($_POST['contact_id'] ?? 0);
     $bookingIds = array_values(array_unique(array_filter(
@@ -828,6 +831,9 @@ function handleGroupMessage()
     if ($text === '') {
         jsonResponse(['success' => false, 'message' => 'Could not build the message.'], 500);
     }
+    if ($preview) {
+        jsonResponse(['success' => true, 'text' => $text]);
+    }
 
     // One log entry per ticked booking, same text, so each booking's history shows it.
     try {
@@ -866,10 +872,14 @@ function handleGroupMessage()
  * is given to the driver for the whole trip.
  * Refused, with nothing changed, when the ticked bookings do not all have the same payment method.
  * POST: contact_id, booking_ids[] (1 or more, all belonging to that client), driver_id, booking_fee_pct.
+ * With preview=1 the message is built as it would be after assigning, but no booking is changed
+ * and nothing is logged ("Preview first" on the bookings page).
  */
 function handleAssignDriverGroup()
 {
     global $pdo;
+
+    $preview = !empty($_POST['preview']);
 
     $contactId = intval($_POST['contact_id'] ?? 0);
     $driverId = intval($_POST['driver_id'] ?? 0);
@@ -929,27 +939,39 @@ function handleAssignDriverGroup()
 
     $pct = parseBookingFeePct($_POST['booking_fee_pct'] ?? null, getDefaultBookingFeePct($pdo));
 
+    // The rows as they will be with the new driver, for the message
+    $feeFields = [];
+    foreach ($bookings as &$b) {
+        $fee = resolveBookingFeeFields($driverId, (float) $b['cost'], $pct);
+        $feeFields[(int) $b['id']] = $fee;
+        $b['driver_id'] = $driverId;
+        $b['driver_name'] = $driver['name'];
+        $b['driver_phone'] = $driver['phone'];
+        $b['booking_fee'] = $fee['fee'];
+        $b['booking_fee_pct'] = $fee['pct'];
+        $b['no_booking_fee'] = $fee['no_booking_fee'];
+        $b['driver_leg'] = 'whole';
+        $b['pickup_location'] = $b['was_swapped'] ? $b['original_destination'] : $b['original_pickup'];
+        $b['destination'] = $b['was_swapped'] ? $b['original_pickup'] : $b['original_destination'];
+    }
+    unset($b);
+
+    $text = createDriverGroupMessage($pdo, $client, $bookings);
+    if ($text === '') {
+        jsonResponse(['success' => false, 'message' => 'Could not build the message. No driver was changed.'], 500);
+    }
+    if ($preview) {
+        jsonResponse(['success' => true, 'text' => $text]);
+    }
+
     try {
         $pdo->beginTransaction();
         $update = $pdo->prepare(
             "UPDATE bookings SET driver_id = ?, booking_fee = ?, booking_fee_pct = ?, no_booking_fee = ?, driver_leg = 'whole', updated_at = NOW() WHERE id = ?"
         );
-        foreach ($bookings as &$b) {
-            $fee = resolveBookingFeeFields($driverId, (float) $b['cost'], $pct);
-            $update->execute([$driverId, $fee['fee'], $fee['pct'], $fee['no_booking_fee'], (int) $b['id']]);
-
-            // The row as it now is, for the message
-            $b['driver_id'] = $driverId;
-            $b['driver_name'] = $driver['name'];
-            $b['driver_phone'] = $driver['phone'];
-            $b['booking_fee'] = $fee['fee'];
-            $b['booking_fee_pct'] = $fee['pct'];
-            $b['no_booking_fee'] = $fee['no_booking_fee'];
-            $b['driver_leg'] = 'whole';
-            $b['pickup_location'] = $b['was_swapped'] ? $b['original_destination'] : $b['original_pickup'];
-            $b['destination'] = $b['was_swapped'] ? $b['original_pickup'] : $b['original_destination'];
+        foreach ($feeFields as $bookingId => $fee) {
+            $update->execute([$driverId, $fee['fee'], $fee['pct'], $fee['no_booking_fee'], $bookingId]);
         }
-        unset($b);
         $pdo->commit();
     } catch (PDOException $e) {
         if ($pdo->inTransaction()) {
@@ -973,11 +995,6 @@ function handleAssignDriverGroup()
     // Same as assigning on one booking: the calendar event shows the driver straight away
     foreach ($bookingIds as $bookingId) {
         syncBookingCalendarEvent($pdo, $bookingId);
-    }
-
-    $text = createDriverGroupMessage($pdo, $client, $bookings);
-    if ($text === '') {
-        jsonResponse(['success' => false, 'message' => 'The driver was assigned, but the message could not be built.'], 500);
     }
 
     try {
