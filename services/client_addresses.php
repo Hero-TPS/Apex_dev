@@ -88,7 +88,7 @@ $highlight = intval($_GET['highlight'] ?? 0);
     </table>
 </div>
 
-<script src=\"<?= assetUrl('/assets/js/address-check.js') ?>\"></script>
+<script src="<?= assetUrl('/assets/js/address-check.js') ?>"></script>
 <script>
 $(document).ready(function () {
     var api = '<?= BASE_URL ?>/services/api/locations.php';

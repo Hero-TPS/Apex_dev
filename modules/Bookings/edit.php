@@ -377,8 +377,8 @@ if (isset($_GET['id'])) {
     </div>
 </div>
 
-<script src=\"<?= assetUrl('/assets/js/booking-distance.js') ?>\"></script>
-<script src=\"<?= assetUrl('/assets/js/same-day-fare.js') ?>\"></script>
+<script src="<?= assetUrl('/assets/js/booking-distance.js') ?>"></script>
+<script src="<?= assetUrl('/assets/js/same-day-fare.js') ?>"></script>
 <script>
 $(document).ready(function () {
     // After-hours surcharge check

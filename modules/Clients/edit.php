@@ -103,7 +103,7 @@ if ($client_id <= 0) {
 
 <div id="result"></div>
 
-<script src=\"<?= assetUrl('/assets/js/address-check.js') ?>\"></script>
+<script src="<?= assetUrl('/assets/js/address-check.js') ?>"></script>
 <script>
 $(document).ready(function() {
     var clientId = <?= $client_id ?>;

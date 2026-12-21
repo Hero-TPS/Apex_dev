@@ -182,8 +182,8 @@ $formatMinutes = fn(int $m): string => $m >= 60 ? intdiv($m, 60) . ' h ' . str_p
     <?php endif; ?>
 </div>
 
-<script src=\"<?= assetUrl('/assets/js/address-check.js') ?>\"></script>
-<script src=\"<?= assetUrl('/assets/js/trip-map.js') ?>\"></script>
+<script src="<?= assetUrl('/assets/js/address-check.js') ?>"></script>
+<script src="<?= assetUrl('/assets/js/trip-map.js') ?>"></script>
 <script>
 $(document).ready(function () {
     var api = '<?= BASE_URL ?>/services/api/locations.php';
