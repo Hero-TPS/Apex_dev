@@ -18,6 +18,9 @@ $breadcrumb = buildBreadcrumb([
 ]);
 include ROOT_DIR . '/includes/header.php';
 
+// After saving: back to the page the Edit link was on, else this booking's view.
+$returnUrl = returnUrl(BASE_URL . '/modules/Bookings/view.php?id=' . (int) ($_GET['id'] ?? 0));
+
 $booking = null;
 $error_message = '';
 
@@ -756,7 +759,7 @@ $(document).ready(function () {
                 if (response.success) {
                     result.html('<div class="success-message">' + response.message + '</div>');
                     setTimeout(function () {
-                        window.location.href = '<?= BASE_URL ?>/modules/Bookings/view.php?id=' + <?= (int) $booking['id'] ?>;
+                        window.location.href = <?= json_encode($returnUrl) ?>;
                     }, 1000);
                 } else {
                     result.html('<div class="error-message">' + response.message + '</div>');

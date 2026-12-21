@@ -84,7 +84,7 @@ include ROOT_DIR . '/includes/header.php';
                         <div class="actions-container">
                             <a href="<?= BASE_URL ?>/modules/Invoices/view.php?id=<?= (int) $inv['id'] ?>"
                                 class="action-btn view-details-btn">View</a>
-                            <a href="<?= BASE_URL ?>/modules/Invoices/edit.php?id=<?= (int) $inv['id'] ?>"
+                            <a data-return href="<?= BASE_URL ?>/modules/Invoices/edit.php?id=<?= (int) $inv['id'] ?>"
                                 class="action-btn edit-btn">Edit</a>
                             <?php if ($inv['status'] === 'paid'): ?>
                                 <button type="button" class="action-btn convert-btn at-inv-toggle-paid"

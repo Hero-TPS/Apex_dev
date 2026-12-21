@@ -14,6 +14,8 @@ $breadcrumb = buildBreadcrumb([
 include ROOT_DIR . '/includes/header.php';
 
 $id = intval($_GET['id'] ?? 0);
+// After saving: back to the page the Edit link was on, else this week's report (Cancel: else the Uber list).
+$returnTo = returnUrl('');
 if ($id <= 0) {
     echo '<div class="content"><p class="error-message">Invalid record ID.</p></div>';
     include ROOT_DIR . '/includes/footer.php';
@@ -182,7 +184,7 @@ $repair_options = getUberRepairOptions($pdo);
 
                     <div class="form-actions" style="margin-top:20px;">
                         <button type="submit" class="action-btn edit-btn">💾 Save Changes</button>
-                        <a href="<?= BASE_URL ?>/modules/Uber/index.php" class="action-btn">✖ Cancel</a>
+                        <a href="<?= e($returnTo ?: BASE_URL . '/modules/Uber/index.php') ?>" class="action-btn">✖ Cancel</a>
                     </div>
                 </form>
             `);
@@ -293,7 +295,7 @@ $repair_options = getUberRepairOptions($pdo);
                 success: function(res) {
                     if (res.success) {
                         // Straight to this week's fleet report
-                        window.location.href = '<?= BASE_URL ?>/modules/Uber/report.php?id=' + id;
+                        window.location.href = <?= json_encode($returnTo) ?> || ('<?= BASE_URL ?>/modules/Uber/report.php?id=' + id);
                     } else {
                         alert('❌ ' + res.message);
                     }

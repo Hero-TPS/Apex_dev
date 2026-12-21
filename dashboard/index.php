@@ -267,7 +267,7 @@ include ROOT_DIR . '/includes/header.php';
 
         $('#at-dash-today').on('click', '.at-dash-it', function (e) {
             if ($(e.target).closest('a').length) return; // the flight link opens Flightradar
-            window.location.href = $(this).data('href');
+            window.location.href = window.withReturn($(this).data('href'));
         });
 
         // Done on the next trip: same as Mark Done on the Bookings index
@@ -391,7 +391,7 @@ include ROOT_DIR . '/includes/header.php';
                             (waUrl && waUrl !== '#'
                                 ? '<a href="' + escapeHtmlAttr(waUrl) + '" target="_blank" rel="noopener" class="page-action-btn whatsapp">💬 Send Reminder</a> '
                                 : '') +
-                            '<a href="' + editUrl + '" class="page-action-btn edit">✏️ Edit</a> ' +
+                            '<a data-return href="' + editUrl + '" class="page-action-btn edit">✏️ Edit</a> ' +
                             '<button class="page-action-btn confirm convert-pre-btn" data-id="' + p.id + '">🚗 Convert</button>' +
                             '</div>';
                     });

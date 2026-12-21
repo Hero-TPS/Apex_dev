@@ -258,7 +258,7 @@ $highlightClientId = $_GET['highlight'] ?? null;
                                 '<div class="actions-container">' +
                                 '<a href="<?= BASE_URL ?>/modules/Clients/bookings.php?id=' + contact.id + '" class="action-btn view-details-btn">View Client</a>' +
                                 '<a href="<?= BASE_URL ?>/modules/Bookings/add.php?contact_id=' + contact.id + '&contact_name=' + encodeURIComponent(contact.name) + '" class="action-btn add-booking-small">Add Booking</a>' +
-                                '<a href="<?= BASE_URL ?>/modules/Clients/edit.php?id=' + contact.id + '" class="action-btn edit-btn">Edit</a>' +
+                                '<a data-return href="<?= BASE_URL ?>/modules/Clients/edit.php?id=' + contact.id + '" class="action-btn edit-btn">Edit</a>' +
                                 (contact.whatsapp_phone ? buildWaMenu(contact) : '') +
                                 waCleanupBtn +
                                 buildGpsButtons(contact) +

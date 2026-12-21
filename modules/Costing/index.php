@@ -310,7 +310,7 @@ include ROOT_DIR . '/includes/header.php';
             <h4 class="at-cost-h4">Check these bookings (<?= $flaggedCount ?>)</h4>
             <div class="at-cost-card">
                 <?php foreach ($data['flagged'] as $b): ?>
-                    <a class="at-cost-row at-cost-apex at-cost-link" href="<?= BASE_URL ?>/modules/Bookings/edit.php?id=<?= $b['id'] ?>">
+                    <a data-return class="at-cost-row at-cost-apex at-cost-link" href="<?= BASE_URL ?>/modules/Bookings/edit.php?id=<?= $b['id'] ?>">
                         <div class="at-cost-row-name"><?= $h((new DateTime($b['trip_date']))->format('D j M y')) ?> · <?= $h($b['client']) ?>
                             <small><?= $h($b['pickup']) ?> → <?= $h($b['destination']) ?></small></div>
                         <div class="at-cost-row-nums"><b><?= $h($km($b['km'])) ?></b><?= $b['round_trip'] ? '<br>round trip' : '' ?><br>✏️ Edit</div>

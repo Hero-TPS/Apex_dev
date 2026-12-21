@@ -8,6 +8,9 @@ require_once __DIR__ . '/../../config.php';
 require_once ROOT_DIR . '/includes/auth.php';
 require_once ROOT_DIR . '/includes/helpers.php';
 require_once ROOT_DIR . '/modules/Bookings/helpers.php'; // booking fee dropdown options
+
+// After saving or Cancel: back to the page the Edit link was on, else the Prebookings list.
+$returnUrl = returnUrl(BASE_URL . '/modules/Prebookings/');
 $breadcrumb = buildBreadcrumb([
     ['label' => 'Prebookings', 'url' => BASE_URL . '/modules/Prebookings/'],
     ['label' => 'Edit Prebooking'],
@@ -238,7 +241,7 @@ $passengerOpen = trim($savedPassengerName) !== '' || trim($savedPassengerPhone) 
         </div>
 
         <button type="submit" class="btn" id="submitBtn">💾 Save Changes</button>
-        <a href="<?= BASE_URL ?>/modules/Prebookings/" class="page-action-btn back">← Cancel</a>
+        <a href="<?= e($returnUrl) ?>" class="page-action-btn back">← Cancel</a>
     </form>
 
     <div id="loading" class="loading"></div>
@@ -368,7 +371,7 @@ $passengerOpen = trim($savedPassengerName) !== '' || trim($savedPassengerPhone) 
                     if (res.success) {
                         $('#result').html('<div class="success-message">✅ ' + res.message + '</div>');
                         setTimeout(function () {
-                            window.location.href = '<?= BASE_URL ?>/modules/Prebookings/';
+                            window.location.href = <?= json_encode($returnUrl) ?>;
                         }, 600);
                     } else {
                         $('#result').html('<div class="error-message">❌ ' + (res.message || 'Failed to save.') + '</div>');

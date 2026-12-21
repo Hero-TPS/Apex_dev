@@ -1107,6 +1107,25 @@ function distanceCheckMessage(array $result, string $from, string $to, float $li
     return ['level' => 'info', 'message' => 'Distance not calculated yet.'];
 }
 
+// --- RETURN TO PREVIOUS PAGE ---
+
+/**
+ * Where an edit page sends you after Save (and its Cancel/Back button): the page you came from,
+ * passed as ?return=/path?query by a link marked data-return (see assets/js/return-link.js).
+ * Only a path on this site is accepted, so a crafted link can't send you off-site; anything else,
+ * or no ?return=, gives $default.
+ * Used by: the edit pages (Bookings, Prebookings, Clients, Uber, Invoices)
+ */
+function returnUrl(string $default): string
+{
+    $return = $_GET['return'] ?? '';
+    if (!is_string($return) || !preg_match('#^/(?![/\\\\])[^\\s\\\\]*$#', $return)) {
+        return $default;
+    }
+    $sitePath = rtrim((string) parse_url(BASE_URL, PHP_URL_PATH), '/') . '/';
+    return strpos($return, $sitePath) === 0 ? $return : $default;
+}
+
 // --- OUTPUT HELPERS ---
 
 /**

@@ -129,7 +129,7 @@ try {
         <a href="<?= BASE_URL ?>/modules/Clients/" class="page-action-btn back">
             ← Back to Clients
         </a>
-        <a href="<?= BASE_URL ?>/modules/Clients/edit.php?id=<?= $client_id ?>" class="page-action-btn save">
+        <a data-return href="<?= BASE_URL ?>/modules/Clients/edit.php?id=<?= $client_id ?>" class="page-action-btn save">
             ✏️ Edit Client
         </a>
         <a href="<?= BASE_URL ?>/modules/Bookings/add.php?contact_id=<?= $client_id ?>&contact_name=<?= urlencode($client['name']) ?>" class="page-action-btn primary">
@@ -252,7 +252,7 @@ $linkLabel = function (array $lc) use ($client_id, $clientFirstName): string {
                 </td>
                 <td data-label="Actions">
                     <div class="actions-container">
-                        <a href="<?= BASE_URL ?>/modules/Prebookings/edit.php?id=<?= (int) $pre['id'] ?>" class="action-btn edit-btn">✏️ Edit</a>
+                        <a data-return href="<?= BASE_URL ?>/modules/Prebookings/edit.php?id=<?= (int) $pre['id'] ?>" class="action-btn edit-btn">✏️ Edit</a>
                         <button type="button" class="action-btn convert-btn at-convert-prebooking" data-id="<?= (int) $pre['id'] ?>">🚗 Convert</button>
                     </div>
                 </td>
@@ -341,7 +341,7 @@ $linkLabel = function (array $lc) use ($client_id, $clientFirstName): string {
                     <td data-label="Actions">
                         <div class="actions-container">
                             <a href="<?= BASE_URL ?>/modules/Bookings/view.php?id=<?= $booking['id'] ?>" class="action-btn view-details-btn">View</a>
-                            <a href="<?= BASE_URL ?>/modules/Bookings/edit.php?id=<?= $booking['id'] ?>" class="action-btn edit-btn">Edit</a>
+                            <a data-return href="<?= BASE_URL ?>/modules/Bookings/edit.php?id=<?= $booking['id'] ?>" class="action-btn edit-btn">Edit</a>
                             <?php if ($clientWhatsAppPhone): ?>
                             <?= renderWhatsAppMenu($clientWhatsAppPhone, addWhatsAppTomorrowReminders($pdo, $waBooking, array_merge(getWhatsAppBookingMessages($pdo, $waBooking), getWhatsAppPassengerMessages($pdo, $waBooking, $waPassengerTemplates))), (int) $booking['id'], (int) $client_id, 'action-btn whatsapp-btn', 'WhatsApp ▾') ?>
                             <?php endif; ?>

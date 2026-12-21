@@ -462,7 +462,7 @@ if ($lastOverrideId !== null) {
                     <span></span>
                     <span class="at-uber-actions">
                         <a href="<?= BASE_URL ?>/modules/Uber/report.php?id=${log.id}" class="action-btn view-details-btn">📋 Fleet Report</a>
-                        <a href="<?= BASE_URL ?>/modules/Uber/edit.php?id=${log.id}" class="action-btn edit-btn">✏️ Edit</a>
+                        <a data-return href="<?= BASE_URL ?>/modules/Uber/edit.php?id=${log.id}" class="action-btn edit-btn">✏️ Edit</a>
                         <button class="action-btn delete-btn" data-id="${log.id}">🗑️ Delete</button>
                     </span>
                 </div>

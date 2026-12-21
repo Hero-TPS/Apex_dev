@@ -182,7 +182,7 @@ $tomorrow = (new DateTime('tomorrow', $tz))->format('Y-m-d');
                         ? BASE_URL . '/modules/Prebookings/edit.php?id=' . (int) $m['id']
                         : BASE_URL . '/modules/Bookings/view.php?id=' . (int) $m['id'];
                 ?>
-                    <a class="at-clash-item<?= $isTentative ? ' at-clash-tentative' : '' ?>" href="<?= htmlspecialchars($url) ?>">
+                    <a<?= $isTentative ? " data-return" : "" ?> class="at-clash-item<?= $isTentative ? ' at-clash-tentative' : '' ?>" href="<?= htmlspecialchars($url) ?>">
                         <span class="at-clash-time">
                             <?php if ($isTentative): ?>
                                 <?= htmlspecialchars(clashTime($m['start'])) ?><br><span class="at-clash-tag">Tentative</span>

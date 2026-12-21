@@ -22,6 +22,7 @@
     <script src="<?= assetUrl('/assets/js/whatsapp-menu.js') ?>" defer></script>
     <script src="<?= assetUrl('/assets/js/whatsapp-preview.js') ?>" defer></script>
     <script src="<?= assetUrl('/assets/js/breadcrumb.js') ?>" defer></script>
+    <script src="<?= assetUrl('/assets/js/return-link.js') ?>" defer></script>
 </head>
 
 <body>

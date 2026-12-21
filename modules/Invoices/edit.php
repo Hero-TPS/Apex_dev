@@ -44,6 +44,9 @@ try {
 }
 
 include ROOT_DIR . '/includes/header.php';
+
+// After saving or Cancel: back to the page the Edit link was on (the Invoices list), else this invoice.
+$returnTo = returnUrl(BASE_URL . '/modules/Invoices/view.php?id=' . (int) $invoice['id']);
 ?>
 
 <h2>✏️ Edit Invoice <?= htmlspecialchars($invoice['invoice_number']) ?></h2>
@@ -179,7 +182,7 @@ include ROOT_DIR . '/includes/header.php';
         </div>
 
         <button type="submit" id="saveInvoiceBtn" class="page-action-btn save" disabled>💾 Save Changes</button>
-        <a href="<?= BASE_URL ?>/modules/Invoices/view.php?id=<?= (int) $invoice['id'] ?>" class="page-action-btn back">Cancel</a>
+        <a href="<?= e($returnTo) ?>" class="page-action-btn back">Cancel</a>
     </form>
 
     <script>
@@ -245,7 +248,7 @@ include ROOT_DIR . '/includes/header.php';
                     dataType: 'json',
                     success: function (response) {
                         if (response.success && response.redirect_url) {
-                            window.location.href = response.redirect_url;
+                            window.location.href = <?= json_encode($returnTo) ?>;
                             return;
                         }
                         notificationArea.html($('<div>').addClass('error-message').text(response.message || 'Could not save the invoice.'));
