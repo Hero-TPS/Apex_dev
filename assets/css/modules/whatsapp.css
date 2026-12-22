@@ -69,20 +69,23 @@
   text-transform: uppercase;
 }
 
-/* On the booking page the list floats over the content below the button.
-   In table rows it stays in the flow, so the page container can never clip it. */
+/* On the booking page the list opens on its own line under the row of buttons and pushes the page
+   down. It must not float there: the page container clips whatever runs past its edges, which cut
+   off the side and the bottom of a long list. */
+.invoice-actions .at-wa-menu {
+  display: contents;
+}
 .invoice-actions .at-wa-menu-list {
-  position: absolute;
-  top: 100%;
-  left: 0;
-  z-index: 20;
-  min-width: 220px;
-  max-width: calc(100vw - 32px);
-  padding: 6px;
-  border: 1px solid #dfe5ea;
-  border-radius: 8px;
-  background: #fff;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.15);
+  flex: 0 0 100%;
+  order: 1;
+  align-items: center;
+  min-width: 0;
+  margin-top: 0;
+}
+.invoice-actions .at-wa-menu-item {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 400px;
 }
 
 /* ========================
