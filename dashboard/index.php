@@ -1,7 +1,7 @@
 <?php
 // dashboard/index.php
 // Today at a glance: GPS state, the day's totals, the next trip, all of today's trips and prebookings, and
-// tomorrow's confirmations. Every item links to the page it comes from. The pages themselves are reached from
+// tomorrow's confirmations. Every item links to the page it comes from (edit links carry ?return= to come back here). The pages themselves are reached from
 // the breadcrumb Home menu and the ☰ menu (includes/nav.php), so this page has no menu of its own.
 // Data: Bookings API (show=day, tomorrows_bookings), Prebookings API (show=day / upcoming), GPS state below.
 require_once __DIR__ . '/../config.php';
