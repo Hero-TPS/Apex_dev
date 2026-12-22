@@ -1,5 +1,6 @@
 <?php
 // login.php
+// Sign-in page for the intranet.
 // NOTE: Add to config.php:
 // define('ADMIN_USERNAME', 'your_username');
 // define('ADMIN_PASSWORD_HASH', password_hash('your_password', PASSWORD_DEFAULT));
