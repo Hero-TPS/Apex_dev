@@ -12,14 +12,13 @@
 //   separated by a line "-- @@". Only SET FOREIGN_KEY_CHECKS, DROP TABLE IF EXISTS,
 //   CREATE TABLE and INSERT INTO statements are ever accepted by a restore.
 //
-// Who may restore what (the "role" of a site is live / dev / itinerary):
-//   live      <- live only (same database, signed with this site's BACKUP_SIGNING_KEY)
-//   dev       <- dev or live
-//   itinerary <- itinerary only (it has its own tables; changes reach it through merges from dev)
+// Who may restore what (the "role" of a site is live / dev):
+//   live <- live only (same database, signed with this site's BACKUP_SIGNING_KEY)
+//   dev  <- dev or live
 //
 // The system_logs table is never backed up or restored (large, not needed, and it caused problems).
 //
-// Expects config.php (APP_ENV, DB_NAME, optional SITE_ROLE and BACKUP_SIGNING_KEY) to be loaded.
+// Expects config.php (APP_ENV, DB_NAME, optional BACKUP_SIGNING_KEY) to be loaded.
 
 const DB_BACKUP_DELIMITER = "\n-- @@\n";
 const DB_BACKUP_SKIP_TABLE = 'system_logs'; // never backed up or restored
@@ -27,15 +26,11 @@ const DB_BACKUP_MAX_UPLOAD = 25 * 1024 * 1024;
 const DB_BACKUP_SNAPSHOT_WINDOW = 900; // a restore needs a backup downloaded in the last 15 minutes
 
 /**
- * live / dev / itinerary. A production site is always "live", whatever SITE_ROLE says.
+ * live / dev. A production site is "live", anything else is "dev".
  */
 function dbBackupRole(): string
 {
-    if (defined('APP_ENV') && APP_ENV === 'production') {
-        return 'live';
-    }
-    $role = defined('SITE_ROLE') ? strtolower((string) SITE_ROLE) : 'dev';
-    return $role === 'itinerary' ? 'itinerary' : 'dev';
+    return defined('APP_ENV') && APP_ENV === 'production' ? 'live' : 'dev';
 }
 
 /**
@@ -47,9 +42,6 @@ function dbBackupAcceptedRoles(string $role): array
 {
     if ($role === 'live') {
         return ['live'];
-    }
-    if ($role === 'itinerary') {
-        return ['itinerary'];
     }
     return ['dev', 'live'];
 }

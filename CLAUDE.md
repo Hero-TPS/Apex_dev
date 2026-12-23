@@ -22,7 +22,7 @@
 - A new migration is its own file in `migrations/`, with its exact path. He runs it himself from Services → Database Updates — never mark anything applied for him. `schema_migrations` in each database is the record of what has run; there is no checklist file.
 - Never edit a migration that has run anywhere — add a new file.
 - Write it safe to run twice (`IF NOT EXISTS`, `INSERT IGNORE`). Plain DDL/DML only (no triggers, stored procedures or `DELIMITER`). Data fixes must not depend on one database's data.
-- Database structure is never changed by hand in phpMyAdmin — only through a file in `migrations/`, so dev, live and the itinerary database stay reproducible.
+- Database structure is never changed by hand in phpMyAdmin — only through a file in `migrations/`, so dev and live stay reproducible.
 - Pages that depend on a newer table or column point to Services → Database Updates in their error message.
 - On `feature/*` branches keep changes additive (new tables/columns), and flag — before writing it — anything that renames, drops or redefines an existing column.
 

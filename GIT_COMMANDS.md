@@ -1,9 +1,9 @@
 # Git Commands — Copy & Paste
 
 Repo folder: `~/Projects/Apex-Transit/Apex_dev` (underscore)
-Branches: `main` (dev + live) and `feature/itinerary` (itinerary server)
+Branches: `main` (dev + live). Any other branch does not deploy.
 
-Type only the CAPITAL words: `ZIPNAME`, `MESSAGE`, `FILE`, `HASH`, `RUNID`.
+Type only the CAPITAL words: `ZIPNAME`, `BRANCHNAME`, `MESSAGE`, `FILE`, `HASH`, `RUNID`.
 
 ---
 
@@ -76,9 +76,9 @@ cd ~/Projects/Apex-Transit/Apex_dev && git switch main && git pull
 Go to main and update it.
 
 ```bash
-cd ~/Projects/Apex-Transit/Apex_dev && git switch feature/itinerary && git pull
+cd ~/Projects/Apex-Transit/Apex_dev && git switch BRANCHNAME && git pull
 ```
-Go to the itinerary branch and update it.
+Go to another branch and update it.
 
 ---
 
@@ -91,7 +91,7 @@ Switch to the right branch first (section 3).
 ```bash
 apexzip
 ```
-Asks `Zip name:` (type it with or without `.zip`; it looks in `~/Downloads`). Then it unzips with the branch check (`Confirm you are using [branch]? (Y)es/(N)o`) and, if nothing went wrong, runs `git add -A && git commit -m "ZIPNAME" && git push`. The commit message is the zip name. Push to `main` = dev deploys. Push to `feature/itinerary` = itinerary server deploys.
+Asks `Zip name:` (type it with or without `.zip`; it looks in `~/Downloads`). Then it unzips with the branch check (`Confirm you are using [branch]? (Y)es/(N)o`) and, if nothing went wrong, runs `git add -A && git commit -m "ZIPNAME" && git push`. The commit message is the zip name. Push to `main` = dev deploys. Push to any other branch = nothing deploys.
 
 It stops WITHOUT committing when: the zip is not found, the answer is No, nothing changed, or `git status` shows any changed/untracked file that is not in the zip. Then use the manual steps below.
 
@@ -117,7 +117,7 @@ If the list is exactly right:
 ```bash
 git add -A && git commit -m "MESSAGE" && git push
 ```
-Commit and push. Push to `main` = dev deploys. Push to `feature/itinerary` = itinerary server deploys.
+Commit and push. Push to `main` = dev deploys. Push to any other branch = nothing deploys.
 
 With files added by name, use `git commit -m "MESSAGE" && git push` instead.
 
@@ -130,12 +130,12 @@ Plain unzip. Check the branch yourself first!
 
 ---
 
-## 5. Bring main into the itinerary branch
+## 5. Bring main into a feature branch
 
-Do this when `main` has moved on. All of it happens in the local copy, on `feature/itinerary`. Clean `git status` first.
+Do this when `main` has moved on. All of it happens in the local copy, on the feature branch. Clean `git status` first.
 
 ```bash
-cd ~/Projects/Apex-Transit/Apex_dev && git fetch origin && git switch feature/itinerary && git pull
+cd ~/Projects/Apex-Transit/Apex_dev && git fetch origin && git switch BRANCHNAME && git pull
 ```
 Update the branch.
 
@@ -149,9 +149,7 @@ If there is no conflict:
 ```bash
 git push
 ```
-Deploys the merged result to the itinerary server.
-
-After merging: check if `main` changed the database. Run the same SQL on the itinerary DB.
+Puts the merged result on GitHub.
 
 ### If git says CONFLICT
 
@@ -168,7 +166,7 @@ How to read it:
 
 ```
 <<<<<<< HEAD
-the itinerary branch version (the branch I am on)
+the feature branch version (the branch I am on)
 ||||||| 0d96507
 the original both sides started from (only shown with diff3, see section 8)
 =======
@@ -176,7 +174,7 @@ the origin/main version (coming in)
 >>>>>>> origin/main
 ```
 
-Rule: where the two sides overlap, **main wins**. Keep the itinerary additions on top. No marker line may be left in the file, or the PHP page breaks.
+Rule: where the two sides overlap, **main wins**. Keep the branch's additions on top. No marker line may be left in the file, or the PHP page breaks.
 
 **Let Claude resolve it:**
 
@@ -236,7 +234,7 @@ Puts the files aside.
 ```bash
 git switch RIGHTBRANCH
 ```
-Use `main` or `feature/itinerary`.
+Use `main` or the feature branch's name.
 
 ```bash
 git stash pop
@@ -268,7 +266,7 @@ git switch main && git pull
 git revert --no-edit HASH
 git push
 ```
-Use `feature/itinerary` instead of `main` if that is the branch that got it. Never use reset or force on a branch that is already on GitHub.
+Use the other branch's name instead of `main` if that is the branch that got it. Never use reset or force on a branch that is already on GitHub.
 
 Throw away ONE changed file (permanent!):
 
@@ -293,7 +291,7 @@ Pushed from the wrong branch and unsure: stop and ask before doing anything else
 2. GitHub: Actions, Deploy to Live, Run workflow, branch `main`.
 3. Watch `Apex_dev` Actions (copy to Apex_live), then `Apex_live` Actions (FTP to server).
 
-Live only runs from `main`. Itinerary only runs from `feature/itinerary`.
+Dev and live only run from `main`.
 
 ### From the command line
 

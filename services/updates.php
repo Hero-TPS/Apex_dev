@@ -162,8 +162,6 @@ include ROOT_DIR . '/includes/header.php';
         <p>Replaces this database's tables with the ones in a backup made by this page.
             <?php if ($siteRole === 'live'): ?>
                 The live site only restores its own backups.
-            <?php elseif ($siteRole === 'itinerary'): ?>
-                The itinerary site only restores its own backups.
             <?php else: ?>
                 Dev restores its own backup or a live one.
             <?php endif; ?>
@@ -186,7 +184,7 @@ include ROOT_DIR . '/includes/header.php';
         <ul>
             <li>Each change is one file in <code>migrations/</code>, named
                 <code>YYYYMMDD_HHMM_description.sql</code>.</li>
-            <li>Every database (dev, live, itinerary) keeps its own record of what it has run.</li>
+            <li>Every database (dev, live) keeps its own record of what it has run.</li>
             <li>Never edit a file once it has run anywhere — add a new one.</li>
             <li>Write updates so running them twice is harmless (<code>IF NOT EXISTS</code>,
                 <code>INSERT IGNORE</code>).</li>

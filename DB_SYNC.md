@@ -20,12 +20,12 @@ to your browser's download folder) and **Restore** (pick a backup zip, **Check f
 
 - Live restores only its own backups (signed with the `BACKUP_SIGNING_KEY` in live's
   `config.php`, and you type `RESTORE LIVE`). Dev restores its own or a live backup.
-  The itinerary site restores only its own. A file from anywhere else is refused.
+  A file from anywhere else is refused.
 - A backup of the current database is downloaded automatically just before every restore.
 - The `system_logs` table is never backed up or restored.
 - After restoring a live backup onto dev, the page lists any dev-only updates as pending: run them.
 - Needs once, in each site's `config.php`: live and dev `BACKUP_SIGNING_KEY` (see
-  `config.example.php`); the itinerary server also `SITE_ROLE` set to `'itinerary'`.
+  `config.example.php`).
 
 The phpMyAdmin steps below still work and stay as the fallback.
 
@@ -101,8 +101,7 @@ The phpMyAdmin steps below still work and stay as the fallback.
 - [ ] Open **Services → Database Updates** on dev. The import brings live's
       record of applied updates with it, so anything listed as pending now is
       a dev-only (not yet released) update — **Run** it again. They are written
-      to be safe to repeat. Do the same on the itinerary database if you
-      refresh it from dev.
+      to be safe to repeat.
 
 ---
 

@@ -16,7 +16,7 @@
     'use strict';
 
     // Site colours: Apex blue (dark for a trip, light for going to a pickup or a way back), Uber red,
-    // between jobs orange. Green is kept free for itineraries, except on the letter pins. Booking and calculator
+    // between jobs orange. Green is used only on the letter pins. Booking and calculator
     // maps are always Apex trips, so their route is Apex blue. Letter pins: A green, stops blue, last red.
     var APEX = '#1f4e9c', APEX_LIGHT = '#7fb0ea', UBER = '#c0392b', UBER_LIGHT = '#f1948a', BETWEEN = '#f39c12';
     var COLOURS = { start: '#27ae60', stop: '#3498db', end: '#c0392b', route: APEX, highlight: BETWEEN, back: APEX_LIGHT };

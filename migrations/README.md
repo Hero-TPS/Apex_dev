@@ -9,7 +9,7 @@ One plain `.sql` file per database change. Run them from **Services → Database
 - Don't change structure by hand in phpMyAdmin — a change without a file never reaches the other databases.
 - On a feature branch, prefer additive changes (new tables, new columns). Anything that renames, drops or redefines an existing column goes through `main` first.
 
-Each database records what it has run in its own `schema_migrations` table, so dev, live and the itinerary server each know what is pending.
+Each database records what it has run in its own `schema_migrations` table, so dev and live each know what is pending.
 
 Example:
 

@@ -17,9 +17,9 @@ jobs:
     runs-on: ubuntu-latest
 
     # Safety guard: "Run workflow" in the Actions tab lets you pick any branch.
-    # Only main may deploy to the dev server, so a manual run from
-    # feature/itinerary (or any other branch) is skipped instead of
-    # overwriting dev with that branch's files.
+    # Only main may deploy to the dev server, so a manual run from any
+    # other branch is skipped instead of overwriting dev with that
+    # branch's files.
     if: github.ref == 'refs/heads/main'
 
     steps:

@@ -2,8 +2,8 @@
 // includes/migrations.php
 //
 // Database update runner. Each DB change is one plain .sql file in /migrations,
-// named YYYYMMDD_HHMM_description.sql. Every database (dev, live, itinerary
-// server) records the files it has run in its own `schema_migrations` table,
+// named YYYYMMDD_HHMM_description.sql. Every database (dev, live)
+// records the files it has run in its own `schema_migrations` table,
 // so each one knows for itself what is pending.
 //
 // Used by: services/updates.php, services/api/updates.php, dashboard/index.php,

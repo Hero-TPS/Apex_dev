@@ -8,14 +8,13 @@ Local repo: `~/Projects/Apex-Transit/Apex_dev`
 |---|---|---|
 | `main` | Dev server | `deploy-to-dev.yml` — automatic on every push |
 | `main` | Live | `deploy-to-live.yml` — manual only ("Run workflow"), pushes to `Apex_live` |
-| `feature/itinerary` | Itinerary branch server (`apex-dev-feature.infinityfree.me`) | `deploy-to-itinerary.yml` — automatic on every push to that branch only |
+| Any other branch | Nowhere | No workflow runs for it |
 
-Each workflow refuses to run from any branch other than its own, so the
-"Run workflow" button cannot send the wrong branch's files to the wrong server.
+Both workflows refuse to run from any branch other than `main`, so the
+"Run workflow" button cannot send another branch's files to a server.
 
 `config.php` and `service-account-key.json` are gitignored and never deployed.
-Each server has its own copy, added by hand with the file manager. The
-itinerary server also has its own database (imported from dev).
+Each server has its own copy, added by hand with the file manager.
 
 ## 1. Get the files
 
@@ -60,7 +59,7 @@ Switching branch before unzipping:
 
 ```bash
 cd ~/Projects/Apex-Transit/Apex_dev && git switch main
-cd ~/Projects/Apex-Transit/Apex_dev && git switch feature/itinerary
+cd ~/Projects/Apex-Transit/Apex_dev && git switch BRANCHNAME
 ```
 
 ## 3. Check what changed before committing
@@ -79,15 +78,14 @@ git commit -m "Describe what changed"
 git push
 ```
 
-Pushing `main` deploys to dev. Pushing `feature/itinerary` deploys to the
-itinerary server. Check the Actions tab shows only the workflow you expected.
+Pushing `main` deploys to dev. Pushing any other branch deploys nowhere. Check the Actions tab shows only the workflow you expected.
 
-## Keeping `feature/itinerary` in sync with `main`
+## Keeping a feature branch in sync with `main`
 
 Do this whenever `main` has moved on. Commit or stash anything uncommitted first.
 
 ```bash
-cd ~/Projects/Apex-Transit/Apex_dev && git fetch origin && git switch feature/itinerary && git pull
+cd ~/Projects/Apex-Transit/Apex_dev && git fetch origin && git switch BRANCHNAME && git pull
 git merge --no-edit origin/main
 ```
 
@@ -96,17 +94,7 @@ git merge --no-edit origin/main
 - If the branch has no commits of its own yet, `git merge --ff-only origin/main`
   is safer — it refuses rather than creating a merge commit.
 - If git reports conflicts, fix them, then `git add <file> && git commit --no-edit`.
-- Then `git push` — this deploys the merged result to the itinerary server.
-
-**Database:** the itinerary server's database does not pick up `main`'s
-migrations by itself. After a merge, check whether `main` changed the database
-(entries run on dev since the last sync) and run the same SQL on the itinerary
-database. Itinerary tables created on the branch exist only on that database
-until the branch is merged into `main`.
-
-**If `LIVE_MIGRATION.md` conflicts:** keep both sides' entries and delete only the
-conflict markers (`<<<<<<<`, `=======`, `>>>>>>>`). Put `main`'s entries first
-and the itinerary entries after. Leave each side's checkbox state as it was.
+- Then `git push`.
 
 **Editing the deploy workflows:** edit them on `main` only, then sync the branch
 with the steps above, so the copies never diverge.
@@ -143,6 +131,3 @@ After that, `git push` authenticates via the key — no username/password/PAT ev
 - If files were unzipped onto the wrong branch **before committing**: nothing is
   lost yet. Run `git status` to see them, then `git stash -u`, `git switch <right
   branch>`, `git stash pop`. Do not commit them on the wrong branch first.
-- If a deploy run is red with "FTP_ITINERARY_SERVER_DIR is empty or missing", the
-  repository secret was deleted or misspelled — re-add it under Settings →
-  Secrets and variables → Actions.
