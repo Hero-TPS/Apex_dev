@@ -25,7 +25,7 @@ view) when a booking needs them. They can be edited but not deleted.
 | Facebook review link | Review request (`{facebook_review_link}`). A link, no Afrikaans |
 
 **Review request:** in the WhatsApp menu of a booking, and offered in a popup when a trip is
-marked done, until it has been sent once to that client. An empty link leaves its line out; with
+marked done, unless it was sent to that client in the last 6 months. An empty link leaves its line out; with
 both links empty the message is not offered at all.
 
 The code only decides *when* a snippet is used. The wording always comes from the

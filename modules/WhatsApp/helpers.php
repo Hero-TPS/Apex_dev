@@ -70,6 +70,9 @@ const WHATSAPP_SNIPPETS = [
 /** The message asking a client for a review (migration 20261224_1930_whatsapp_review_request.sql). */
 const WHATSAPP_REVIEW_KEY = 'review_request';
 
+/** Months after a review request was sent before the popup offers it to the same client again. */
+const WHATSAPP_REVIEW_REPEAT_MONTHS = 6;
+
 /**
  * Fixed words in the layout of the combined bookings message ({trips}). Not editable in the
  * intranet; change them here. A word missing from 'af' is sent in English.
@@ -1148,7 +1151,8 @@ function hasWhatsAppReviewLink(array $vars): bool
 /**
  * The review request to offer when a booking is marked done, or null when there is nothing to
  * offer: no usable number, no review link filled in, the message switched off or not there yet, or
- * it was already sent to this client (whatsapp_log, from the popup or the menu).
+ * it was sent to this client in the last WHATSAPP_REVIEW_REPEAT_MONTHS months (whatsapp_log, from
+ * the popup or the menu).
  * Used by: modules/Bookings/api/index.php (update_status)
  *
  * @param array $booking  From getBookingById(), with pickup_location / destination already
@@ -1169,7 +1173,12 @@ function getWhatsAppReviewOffer(PDO $pdo, array $booking): ?array
         return null;
     }
 
-    $stmt = $pdo->prepare("SELECT 1 FROM whatsapp_log WHERE contact_id = ? AND message_type = ? LIMIT 1");
+    $stmt = $pdo->prepare("
+        SELECT 1 FROM whatsapp_log
+        WHERE contact_id = ? AND message_type = ?
+          AND sent_at > DATE_SUB(NOW(), INTERVAL " . WHATSAPP_REVIEW_REPEAT_MONTHS . " MONTH)
+        LIMIT 1
+    ");
     $stmt->execute([$contactId, WHATSAPP_REVIEW_KEY]);
     if ($stmt->fetchColumn()) {
         return null;

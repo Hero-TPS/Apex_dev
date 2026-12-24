@@ -90,7 +90,7 @@ $canPreview = canPreviewWhatsAppPlacement($placement) && !$isLinkSnippet;
                 Show in the WhatsApp menu on bookings
             </label>
             <?php if ($templateKey === WHATSAPP_REVIEW_KEY): ?>
-                <span class="client-subline">Also offered in a popup when a trip is marked done, until it has been sent once to that client. Untick to switch off both.</span>
+                <span class="client-subline">Also offered in a popup when a trip is marked done, unless it was sent to that client in the last <?= WHATSAPP_REVIEW_REPEAT_MONTHS ?> months. Untick to switch off both.</span>
             <?php endif; ?>
             <label class="at-wa-check-label at-wa-client-only"<?= $isPassenger ? ' style="display:none"' : '' ?>>
                 <input type="checkbox" name="show_on_clients" value="1" <?= $showOnClients ? 'checked' : '' ?>>

@@ -96,7 +96,7 @@
     };
 
     // Offer the review request after a trip is marked done. review comes from the Bookings API
-    // (update_status) and is null when there is nothing to offer, e.g. already sent to this client.
+    // (update_status) and is null when there is nothing to offer, e.g. sent to this client recently.
     // Used by: modules/Bookings/index.php, modules/Bookings/view.php, dashboard/index.php
     window.atOfferReview = function (review) {
         if (!review || !review.url) {
