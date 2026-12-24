@@ -1,0 +1,109 @@
+# .github/scripts/check_upload.py
+"""Checks, after the FTP deploy, that every file on the server has the same size as in the repo.
+
+The host sometimes stalls for 3-4 seconds during an upload and leaves an empty or cut-off file, while still
+reporting success. The deploy action trusts that report and never sends the file again, so this script asks the
+server for the size of every deployed file, sends the wrong ones again, and fails the run if any stay wrong.
+
+Used by: .github/workflows/deploy-to-dev.yml
+Settings (environment): FTP_SERVER, FTP_USERNAME, FTP_PASSWORD, FTP_SERVER_DIR
+"""
+import ftplib
+import os
+import subprocess
+import sys
+import time
+
+TRIES = 5
+
+
+def deployed_files():
+    """Files in git that the deploy action uploads: same exclude list as in the workflow."""
+    names = subprocess.run(['git', 'ls-files', '-z'], check=True, capture_output=True).stdout.decode().split('\0')
+    for name in filter(None, names):
+        if any(part.startswith('.git') for part in name.split('/')):
+            continue
+        if name.endswith('.md') or name == 'config.php':
+            continue
+        yield name
+
+
+class Server:
+    """An FTP connection that is opened again when the host drops it."""
+
+    def __init__(self):
+        self.ftp = None
+
+    def connect(self):
+        self.close()
+        self.ftp = ftplib.FTP(os.environ['FTP_SERVER'], timeout=30)
+        self.ftp.login(os.environ['FTP_USERNAME'], os.environ['FTP_PASSWORD'])
+        self.ftp.cwd(os.environ['FTP_SERVER_DIR'])
+        self.ftp.voidcmd('TYPE I')  # sizes in bytes
+
+    def close(self):
+        if self.ftp is not None:
+            self.ftp.close()
+            self.ftp = None
+
+    def run(self, action):
+        for attempt in range(TRIES):
+            try:
+                if self.ftp is None:
+                    self.connect()
+                return action(self.ftp)
+            except (OSError, EOFError, ftplib.error_temp, ftplib.error_proto):
+                self.close()
+                if attempt == TRIES - 1:
+                    raise
+                time.sleep(2 * (attempt + 1))
+
+    def size(self, name):
+        """Size on the server, or None when the file is not there."""
+        def ask(ftp):
+            try:
+                return ftp.size(name)
+            except ftplib.error_perm as e:
+                if str(e).startswith('550'):
+                    return None
+                raise
+        return self.run(ask)
+
+    def upload(self, name):
+        def send(ftp):
+            with open(name, 'rb') as f:
+                ftp.storbinary('STOR ' + name, f)
+        self.run(send)
+
+
+def main():
+    server = Server()
+    names = list(deployed_files())
+    wrong = []
+    for name in names:
+        size, expected = server.size(name), os.path.getsize(name)
+        if size != expected:
+            print(f'Wrong on the server: {name} ({"missing" if size is None else size}, should be {expected} bytes)')
+            wrong.append(name)
+    print(f'Checked {len(names)} files, {len(wrong)} wrong.')
+
+    still_wrong = []
+    for name in wrong:
+        for attempt in range(TRIES):
+            server.upload(name)
+            if server.size(name) == os.path.getsize(name):
+                print(f'Fixed: {name}')
+                break
+            time.sleep(2)
+        else:
+            still_wrong.append(name)
+    server.close()
+
+    if still_wrong:
+        for name in still_wrong:
+            print(f'::error::Still wrong on the server after {TRIES} tries: {name}')
+        sys.exit(1)
+
+
+if __name__ == '__main__':
+    main()

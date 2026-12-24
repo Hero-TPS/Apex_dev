@@ -39,3 +39,12 @@ jobs:
             .github/**
             *.md
             config.php
+
+      # The host can leave an empty or cut-off file while reporting success: check every size, send wrong ones again
+      - name: Check the uploaded files
+        env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          FTP_SERVER_DIR: ${{ secrets.FTP_DEV_SERVER_DIR }}/
+        run: python3 .github/scripts/check_upload.py
