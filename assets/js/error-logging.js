@@ -61,7 +61,10 @@
             logJsError('ERROR', 'AJAX request failed: ' + (settings.url || 'unknown URL'), {
                 status: jqXHR.status,
                 statusText: jqXHR.statusText,
-                thrownError: thrownError || null
+                // An Error object turns into {} in JSON, so its text is sent
+                thrownError: thrownError ? String(thrownError) : null,
+                // How an unreadable answer begins, to see what came back instead of the API's JSON
+                responseStart: thrownError instanceof Error ? String(jqXHR.responseText || '(empty)').slice(0, 300) : null
             });
         });
     }

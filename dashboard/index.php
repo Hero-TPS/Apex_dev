@@ -322,8 +322,17 @@ include ROOT_DIR . '/includes/header.php';
             renderNextNote();
         }
 
+        // Asks once more when the answer is not usable (the host now and then sends something other than the
+        // API's reply). Each failed try is logged by error-logging.js.
         function getJson(path, data) {
-            return $.ajax({ type: 'GET', url: BASE + path, data: data, dataType: 'json' });
+            var ask = function () { return $.ajax({ type: 'GET', url: BASE + path, data: data, dataType: 'json' }); };
+            var result = $.Deferred();
+            ask().done(function (res) { result.resolve(res); }).fail(function () {
+                setTimeout(function () {
+                    ask().done(function (res) { result.resolve(res); }).fail(function () { result.reject(); });
+                }, 1000);
+            });
+            return result.promise();
         }
 
         // Tomorrow's confirmations, needed on today (the note under Next) and tomorrow (the Confirm buttons)
@@ -361,17 +370,18 @@ include ROOT_DIR . '/includes/header.php';
                 prebookings = [];
                 dayBox.removeClass('at-dash-loading');
                 $('#at-dash-tiles, #at-dash-next').empty();
-                $('#at-dash-list').html('<p class="error-message">Could not load the bookings' + (message ? ': ' + escapeHtml(message) : '.') + '</p>');
+                $('#at-dash-list').html('<p class="error-message">Could not load the bookings' + (message ? ': ' + escapeHtml(message) : '.') +
+                    ' <button type="button" class="at-dash-pill at-dash-retry">Try again</button></p>');
             }
 
             $.when(
                 getJson('/modules/Bookings/api/index.php', { action: 'get', show: 'day', date: currentDay }),
                 getJson('/modules/Prebookings/api/index.php', { action: 'list', show: 'day', date: currentDay })
-            ).done(function (bRes, pRes) {
+            ).done(function (res, pres) {
                 if (number !== loadNumber) return;
-                if (!bRes[0].success) return failed(bRes[0].message);
-                bookings = bRes[0].bookings || [];
-                prebookings = pRes[0].success ? (pRes[0].prebookings || []) : [];
+                if (!res.success) return failed(res.message);
+                bookings = res.bookings || [];
+                prebookings = pres.success ? (pres.prebookings || []) : [];
                 dayBox.removeClass('at-dash-loading');
                 renderDay();
             }).fail(function () { failed(''); });
@@ -387,6 +397,7 @@ include ROOT_DIR . '/includes/header.php';
                 showDay();
             }
         });
+        $('#at-dash-list').on('click', '.at-dash-retry', loadDay);
         $('#at-dash-back').on('click', function (e) {
             e.preventDefault();
             currentDay = today;
