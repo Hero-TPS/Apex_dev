@@ -750,6 +750,7 @@ if (isset($_GET['id'])) {
                                 button.text('Mark Done').data('status', 'confirmed').removeClass('save').addClass('toggle');
                                 $('#status-display').html('<strong>Status:</strong> ⏳ Confirmed');
                             }
+                            window.atOfferReview(res.review);
                         }
                     }
                 });

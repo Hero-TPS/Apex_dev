@@ -497,6 +497,7 @@ include ROOT_DIR . '/includes/header.php';
             }).done(function (res) {
                 if (res.success) {
                     showDay();
+                    window.atOfferReview(res.review);
                 } else {
                     btn.prop('disabled', false).text('✅ Mark as done');
                     alert('❌ ' + (res.message || 'Could not mark it done.'));

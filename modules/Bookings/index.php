@@ -494,6 +494,7 @@ include ROOT_DIR . '/includes/header.php';
 
                             showNotification('✓ Booking status changed to confirmed', 'success');
                         }
+                        window.atOfferReview(res.review);
                     } else {
                         showNotification('✗ ' + (res.message || 'Failed to update status'), 'error');
                     }

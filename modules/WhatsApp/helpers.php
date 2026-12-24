@@ -55,7 +55,20 @@ const WHATSAPP_SNIPPETS = [
             'place' => 'Where the return starts from (the trip destination)',
         ],
     ],
+    'google_review_link' => [
+        'appears_in' => 'Review request: {google_review_link}. Leave empty to leave its line out',
+        'variables'  => [],
+        'is_link'    => true,
+    ],
+    'facebook_review_link' => [
+        'appears_in' => 'Review request: {facebook_review_link}. Leave empty to leave its line out',
+        'variables'  => [],
+        'is_link'    => true,
+    ],
 ];
+
+/** The message asking a client for a review (migration 20261224_1930_whatsapp_review_request.sql). */
+const WHATSAPP_REVIEW_KEY = 'review_request';
 
 /**
  * Fixed words in the layout of the combined bookings message ({trips}). Not editable in the
@@ -137,6 +150,8 @@ function getWhatsAppClientVariables(): array
         'business_owner'  => 'Business owner name (config)',
         'business_name'   => 'Business name (config)',
         'payment_details' => 'Bank / EFT details (Services → System Variables → Invoice Payment Details)',
+        'google_review_link'   => 'The Google review link snippet (its line drops out when the snippet is empty)',
+        'facebook_review_link' => 'The Facebook review link snippet (its line drops out when the snippet is empty)',
     ];
 }
 
@@ -709,6 +724,9 @@ function getWhatsAppBookingMessages(PDO $pdo, array $booking, ?array $templates 
     $language = normalizeWhatsAppLanguage($booking['language'] ?? 'en');
     $messages = [];
     foreach ($templates ?? getWhatsAppMenuTemplates($pdo) as $template) {
+        if ($template['template_key'] === WHATSAPP_REVIEW_KEY && !hasWhatsAppReviewLink($vars)) {
+            continue; // no link filled in yet: nothing to ask with
+        }
         $messages[] = [
             'key'   => $template['template_key'],
             'label' => $template['label'],
@@ -798,12 +816,25 @@ function isWhatsAppEnglishOnlyPlacement(string $placement): bool
 }
 
 /**
+ * True for a snippet that holds a web address instead of text: it may be empty, must otherwise be a
+ * full link, and has no Afrikaans version.
+ * Used by: whatsAppListAfrikaansStatus(), modules/WhatsApp/api/index.php, modules/WhatsApp/partials/template_form.php
+ */
+function isWhatsAppLinkSnippet(string $key): bool
+{
+    return !empty(WHATSAPP_SNIPPETS[$key]['is_link']);
+}
+
+/**
  * Afrikaans column text: English-only messages (driver, Uber report, to passenger) say so; the rest
  * show whether an Afrikaans text is saved (without one, the English is sent).
  * Used by: modules/WhatsApp/index.php
  */
 function whatsAppListAfrikaansStatus(array $tpl): string
 {
+    if ($tpl['placement'] === 'snippet' && isWhatsAppLinkSnippet((string) $tpl['template_key'])) {
+        return '—';
+    }
     if (isWhatsAppEnglishOnlyPlacement($tpl['placement']) || ($tpl['recipient'] ?? 'client') === 'passenger') {
         return 'English only';
     }
@@ -1086,6 +1117,71 @@ function buildClientMessageVars(PDO $pdo, string $clientName, string $clientPhon
         'business_owner'  => BUSINESS_OWNER,
         'business_name'   => BUSINESS_NAME,
         'payment_details' => getWhatsAppPaymentDetails($pdo),
+    ] + getWhatsAppReviewLinks($pdo);
+}
+
+/**
+ * The review links from the two link snippets, as placeholder values; '' when a snippet is empty or
+ * does not exist yet (migration 20261224_1930_whatsapp_review_request.sql).
+ * Used by: buildClientMessageVars()
+ *
+ * @return array<string,string>
+ */
+function getWhatsAppReviewLinks(PDO $pdo): array
+{
+    $rows = getWhatsAppSnippetRows($pdo);
+    return [
+        'google_review_link'   => trim((string) ($rows['google_review_link']['body'] ?? '')),
+        'facebook_review_link' => trim((string) ($rows['facebook_review_link']['body'] ?? '')),
+    ];
+}
+
+/**
+ * True when at least one review link is filled in. Without one the review request is not offered.
+ * Used by: getWhatsAppBookingMessages(), getWhatsAppClientMessages()
+ */
+function hasWhatsAppReviewLink(array $vars): bool
+{
+    return whatsAppValueFilled($vars, 'google_review_link') || whatsAppValueFilled($vars, 'facebook_review_link');
+}
+
+/**
+ * The review request to offer when a booking is marked done, or null when there is nothing to
+ * offer: no usable number, no review link filled in, the message switched off or not there yet, or
+ * it was already sent to this client (whatsapp_log, from the popup or the menu).
+ * Used by: modules/Bookings/api/index.php (update_status)
+ *
+ * @param array $booking  From getBookingById(), with pickup_location / destination already
+ *                        resolved for was_swapped
+ * @return array{key:string,text:string,url:string,client_name:string,booking_id:int,contact_id:int}|null
+ */
+function getWhatsAppReviewOffer(PDO $pdo, array $booking): ?array
+{
+    $contactId = (int) ($booking['contact_id'] ?? 0);
+    $phone = (string) ($booking['client_phone'] ?? '');
+    if ($contactId <= 0 || formatPhoneNumberForWhatsApp($phone) === '') {
+        return null;
+    }
+
+    $templates = array_filter(getWhatsAppMenuTemplates($pdo), fn($tpl) => $tpl['template_key'] === WHATSAPP_REVIEW_KEY);
+    $messages = $templates ? getWhatsAppBookingMessages($pdo, $booking, $templates) : [];
+    if (!$messages || trim($messages[0]['text']) === '') {
+        return null;
+    }
+
+    $stmt = $pdo->prepare("SELECT 1 FROM whatsapp_log WHERE contact_id = ? AND message_type = ? LIMIT 1");
+    $stmt->execute([$contactId, WHATSAPP_REVIEW_KEY]);
+    if ($stmt->fetchColumn()) {
+        return null;
+    }
+
+    return [
+        'key'         => WHATSAPP_REVIEW_KEY,
+        'text'        => $messages[0]['text'],
+        'url'         => buildWhatsAppUrl($phone, $messages[0]['text']),
+        'client_name' => trim((string) ($booking['client_name'] ?? '')),
+        'booking_id'  => (int) $booking['id'],
+        'contact_id'  => $contactId,
     ];
 }
 
@@ -1101,6 +1197,9 @@ function getWhatsAppClientMessages(PDO $pdo, array $templates, string $clientNam
     $vars = buildClientMessageVars($pdo, $clientName, $clientPhone);
     $messages = [];
     foreach ($templates as $tpl) {
+        if ($tpl['template_key'] === WHATSAPP_REVIEW_KEY && !hasWhatsAppReviewLink($vars)) {
+            continue; // no link filled in yet: nothing to ask with
+        }
         $messages[] = [
             'key'   => $tpl['template_key'],
             'label' => $tpl['label'],

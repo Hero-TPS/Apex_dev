@@ -47,6 +47,7 @@ try {
  * A new message always goes in the booking WhatsApp menu. Built-in messages keep their
  * key, placement and recipient; only the name, text and (for menu messages) visibility change.
  * Snippets (placement 'snippet') are checked against their own placeholders (WHATSAPP_SNIPPETS).
+ * A link snippet (the review links) may be empty and has no Afrikaans text.
  * Your own menu messages can be sent to the client or to the booking's passenger.
  * A client menu message can also show on the Clients pages (show_on_clients), but then may only
  * use client placeholders, in English and Afrikaans.
@@ -70,9 +71,6 @@ function handleSaveTemplate(): void
     if (mb_strlen($label) > 100) {
         jsonResponse(['success' => false, 'message' => 'The name is too long (max 100 characters).'], 400);
     }
-    if ($body === '') {
-        jsonResponse(['success' => false, 'message' => 'The message cannot be empty.'], 400);
-    }
     if (mb_strlen($body) > 2000) {
         jsonResponse(['success' => false, 'message' => 'The message is too long (max 2000 characters).'], 400);
     }
@@ -90,6 +88,16 @@ function handleSaveTemplate(): void
     }
 
     $placement = $existing['placement'] ?? 'booking_menu';
+
+    // A link snippet may be empty (its line is then left out of the message), otherwise it must be a full link
+    if ($placement === 'snippet' && isWhatsAppLinkSnippet((string) $existing['template_key'])) {
+        $bodyAf = '';
+        if ($body !== '' && (preg_match('/\s/', $body) || !preg_match('#^https?://[^/]+#i', $body))) {
+            jsonResponse(['success' => false, 'message' => 'Please paste the full link, starting with https://, or leave it empty.'], 400);
+        }
+    } elseif ($body === '') {
+        jsonResponse(['success' => false, 'message' => 'The message cannot be empty.'], 400);
+    }
 
     // Who the message is sent to. Only your own booking-menu messages can choose; built-in
     // messages keep their recipient. A passenger message has no Afrikaans text (always English).

@@ -649,7 +649,8 @@ function handleUpdateBooking()
 
             jsonResponse([
                 'success' => true,
-                'message' => 'Status updated to "' . htmlspecialchars($status) . '".'
+                'message' => 'Status updated to "' . htmlspecialchars($status) . '".',
+                'review'  => $status === 'completed' ? getReviewOfferForBooking($pdo, $booking_id) : null,
             ]);
         }
 
@@ -1127,6 +1128,28 @@ function ensureWhatsAppSchema(PDO $pdo): void
         ");
     } catch (PDOException $e) {
         // Table already exists — ignore
+    }
+}
+
+/**
+ * The review request to offer in a popup after a booking is marked done, or null. The booking is
+ * already saved as done by then, so a problem here is only logged.
+ * Used by: handleUpdateBooking() (update_status)
+ */
+function getReviewOfferForBooking(PDO $pdo, int $bookingId): ?array
+{
+    try {
+        ensureWhatsAppSchema($pdo);
+        $booking = getBookingById($pdo, $bookingId);
+        if (!$booking) {
+            return null;
+        }
+        $booking['pickup_location'] = $booking['was_swapped'] ? $booking['original_destination'] : $booking['original_pickup'];
+        $booking['destination'] = $booking['was_swapped'] ? $booking['original_pickup'] : $booking['original_destination'];
+        return getWhatsAppReviewOffer($pdo, $booking);
+    } catch (Throwable $e) {
+        logError('BOOKING_API', 'Failed to build the review request', ['booking_id' => $bookingId, 'error' => $e->getMessage()]);
+        return null;
     }
 }
 

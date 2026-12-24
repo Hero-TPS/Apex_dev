@@ -9,6 +9,7 @@ $placement = $isNew ? 'booking_menu' : $template['placement'];
 $isMenuMessage = $placement === 'booking_menu';
 $isSnippet = $placement === 'snippet';
 $templateKey = $isNew ? '' : (string) $template['template_key'];
+$isLinkSnippet = $isSnippet && isWhatsAppLinkSnippet($templateKey); // a web address: one line, may be empty
 $variables = getWhatsAppVariables($placement, $templateKey);
 $clientVariables = getWhatsAppClientVariables();
 
@@ -20,7 +21,7 @@ $canChooseRecipient = $isMenuMessage && !$isBuiltin;
 $isPassenger = $recipient === 'passenger';
 // Clients pages: ticked messages show there too (only client placeholders allowed, checked on save)
 $showOnClients = !$isNew && !empty($template['show_on_clients']);
-$canPreview = canPreviewWhatsAppPlacement($placement);
+$canPreview = canPreviewWhatsAppPlacement($placement) && !$isLinkSnippet;
 ?>
 
 <div id="notification-area"></div>
@@ -60,12 +61,20 @@ $canPreview = canPreviewWhatsAppPlacement($placement);
         </div>
     <?php endif; ?>
 
-    <div class="form-group">
-        <label for="body">Message</label>
-        <textarea id="body" name="body" class="at-wa-body-input" maxlength="2000" required><?= $isNew ? '' : e($template['body']) ?></textarea>
-    </div>
+    <?php if ($isLinkSnippet): ?>
+        <div class="form-group">
+            <label for="body">Link</label>
+            <input type="url" id="body" name="body" maxlength="2000" placeholder="https://" value="<?= e($template['body']) ?>">
+            <span class="client-subline">Leave empty to leave this line out of the message. With both review links empty, the review request is not offered at all.</span>
+        </div>
+    <?php else: ?>
+        <div class="form-group">
+            <label for="body">Message</label>
+            <textarea id="body" name="body" class="at-wa-body-input" maxlength="2000" required><?= $isNew ? '' : e($template['body']) ?></textarea>
+        </div>
+    <?php endif; ?>
 
-    <?php if (!isWhatsAppEnglishOnlyPlacement($placement)): ?>
+    <?php if (!isWhatsAppEnglishOnlyPlacement($placement) && !$isLinkSnippet): ?>
         <div class="form-group at-wa-af-group"<?= $isPassenger ? ' style="display:none"' : '' ?>>
             <label for="body_af">Afrikaans message (optional)</label>
             <textarea id="body_af" name="body_af" class="at-wa-body-input" maxlength="2000"><?= $isNew ? '' : e($template['body_af'] ?? '') ?></textarea>
@@ -80,6 +89,9 @@ $canPreview = canPreviewWhatsAppPlacement($placement);
                     <?= ($isNew || !empty($template['active'])) ? 'checked' : '' ?>>
                 Show in the WhatsApp menu on bookings
             </label>
+            <?php if ($templateKey === WHATSAPP_REVIEW_KEY): ?>
+                <span class="client-subline">Also offered in a popup when a trip is marked done, until it has been sent once to that client. Untick to switch off both.</span>
+            <?php endif; ?>
             <label class="at-wa-check-label at-wa-client-only"<?= $isPassenger ? ' style="display:none"' : '' ?>>
                 <input type="checkbox" name="show_on_clients" value="1" <?= $showOnClients ? 'checked' : '' ?>>
                 Also show on the Clients pages
@@ -88,6 +100,7 @@ $canPreview = canPreviewWhatsAppPlacement($placement);
         </div>
     <?php endif; ?>
 
+    <?php if (!$isLinkSnippet): ?>
     <details class="at-wa-help">
         <summary>How to write a message</summary>
         <p>
@@ -129,6 +142,7 @@ Driver still to be confirmed
             <?php endforeach; ?>
         </table>
     </details>
+    <?php endif; ?>
 
     <?php if ($canPreview): ?>
         <div class="form-group at-wa-preview-group">

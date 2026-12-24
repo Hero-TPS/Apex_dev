@@ -21,6 +21,12 @@ view) when a booking needs them. They can be edited but not deleted.
 | After-hours notice | After-hours trip (`{amount}` = charge without the R) |
 | Return trip line | Same-day round trip with a return time (`{time}`, `{place}`) |
 | Return trip TBC line | Same-day round trip without a return time yet (`{place}`) |
+| Google review link | Review request (`{google_review_link}`). A link, no Afrikaans |
+| Facebook review link | Review request (`{facebook_review_link}`). A link, no Afrikaans |
+
+**Review request:** in the WhatsApp menu of a booking, and offered in a popup when a trip is
+marked done, until it has been sent once to that client. An empty link leaves its line out; with
+both links empty the message is not offered at all.
 
 The code only decides *when* a snippet is used. The wording always comes from the
 stored text.
@@ -44,7 +50,7 @@ in `WHATSAPP_FIXED_WORDS` near the top of `modules/WhatsApp/helpers.php`.
 | Tomorrow's Confirmations | Message to driver |
 | Prebooking reminder | Uber fleet manager report |
 | Combined bookings message | |
-| All four snippets (Afrikaans used only inside client messages) | |
+| Snippets, except the two review links (Afrikaans used only inside client messages) | |
 
 - The client's language decides which text is sent.
 - **An empty Afrikaans box sends the English text.** The list shows ✅ (Afrikaans

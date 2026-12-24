@@ -92,13 +92,20 @@
         if (message === '') {
             return;
         }
+        window.atLogWaSend({
+            booking_id: item.getAttribute('data-booking-id') || '',
+            contact_id: item.getAttribute('data-contact-id') || '',
+            message_type: item.getAttribute('data-wa-key') || 'message',
+            message_content: message
+        });
+    }
 
+    // entry: booking_id, contact_id, message_type, message_content
+    // Also used by: atOfferReview() in assets/js/whatsapp-preview.js
+    window.atLogWaSend = function (entry) {
         var body = new URLSearchParams();
         body.append('action', 'log_whatsapp');
-        body.append('booking_id', item.getAttribute('data-booking-id') || '');
-        body.append('contact_id', item.getAttribute('data-contact-id') || '');
-        body.append('message_type', item.getAttribute('data-wa-key') || 'message');
-        body.append('message_content', message);
+        Object.keys(entry).forEach(function (name) { body.append(name, entry[name]); });
         body.append('sent_by', 'user');
 
         fetch((window.APP_BASE_URL || '') + '/modules/Bookings/api/index.php', {
@@ -110,7 +117,7 @@
                 window.logJsError('warning', 'WhatsApp send log failed', { error: String(err) });
             }
         });
-    }
+    };
 
     // A tomorrow reminder to the client (data-wa-confirm): marks the booking confirmed, like
     // "Confirm & Send" on the dashboard. That API also records the message in whatsapp_log.

@@ -7,6 +7,7 @@
 //   - Messages built on request (combined messages, Uber report): the page calls
 //     window.atWaPreview({ text, url or title, onSend }) itself; onSend runs inside the Send tap,
 //     so it may open a tab.
+//   - Review request: after a trip is marked done the page calls window.atOfferReview(res.review).
 // Blank messages (a wa.me link without text) open straight away: there is nothing to preview.
 // Loaded site-wide via includes/header.php. Styles: assets/css/modules/whatsapp.css (at-wa-preview-*).
 (function () {
@@ -75,7 +76,7 @@
         }
     }
 
-    // opts: text (or url to read it from), url (for the number), title, onSend, onBack
+    // opts: text (or url to read it from), url (for the number), title, backLabel, onSend, onBack
     window.atWaPreview = function (opts) {
         if (!overlay) {
             build();
@@ -89,8 +90,33 @@
         to.hidden = !phone;
         overlay.querySelector('.at-wa-preview-text').textContent = text;
         overlay.querySelector('.at-wa-preview-notice').textContent = '';
+        overlay.querySelector('.at-wa-preview-back').textContent = opts.backLabel || 'Back';
         overlay.style.display = 'flex';
         overlay.querySelector('.at-wa-preview-send').focus();
+    };
+
+    // Offer the review request after a trip is marked done. review comes from the Bookings API
+    // (update_status) and is null when there is nothing to offer, e.g. already sent to this client.
+    // Used by: modules/Bookings/index.php, modules/Bookings/view.php, dashboard/index.php
+    window.atOfferReview = function (review) {
+        if (!review || !review.url) {
+            return;
+        }
+        window.atWaPreview({
+            text: review.text,
+            url: review.url,
+            title: '✅ Trip done. Ask ' + (review.client_name || 'the client') + ' for a review?',
+            backLabel: 'Not now',
+            onSend: function () {
+                window.open(review.url, '_blank');
+                window.atLogWaSend({
+                    booking_id: review.booking_id,
+                    contact_id: review.contact_id,
+                    message_type: review.key,
+                    message_content: review.text
+                });
+            }
+        });
     };
 
     // Links: stop the click, preview, and repeat it on Send
