@@ -1,7 +1,8 @@
+/* assets/css/modules/dashboard.css */
 /* ========================
    Dashboard module (dashboard/index.php)
    Loaded before styles.css by stylesheetLinks() in includes/assets.php
-   Covers: the Today overview (GPS strip, tiles, next trip, today's list, tomorrow's confirmations)
+   Covers: the day overview (Prev / Next, GPS strip, tiles, current or next trip, the day's list)
    and the accordion sections still used by other pages.
    Colours: blue = Apex trips, green = done, orange = free time / between jobs, yellow = overlaps only.
 ======================== */
@@ -10,18 +11,30 @@
   max-width: 700px;
 }
 
-.at-dash-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  margin: 4px 0 10px;
+/* Prev / date / Next: at-day-nav and at-day-label come from bookings.css (Bookings day view) */
+.at-dash-nav {
+  align-items: flex-start;
+  margin-top: 4px;
 }
-.at-dash-head h2 {
-  margin: 0;
-  font-size: 1.4em;
+.at-dash-nav-side {
+  width: 96px;
+  text-align: center;
 }
-.at-dash-head small {
-  color: #777;
+.at-dash-nav-side .page-action-btn {
+  width: 96px;
+  min-width: 0;
+  padding: 10px 6px;
+}
+.at-dash-nav-side small {
+  display: block;
+  margin-top: 3px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #c0392b;
+}
+.at-dash-loading {
+  opacity: 0.5;
+  pointer-events: none;
 }
 
 /* GPS strip: colours from gps.css (.at-gps-state-*), tap opens the GPS Log */
@@ -36,11 +49,6 @@
   color: #fff;
   text-decoration: none;
 }
-.at-dash-gps-off {
-  background: #e0e0e0;
-  color: #555;
-}
-
 .at-dash-tiles {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
@@ -48,6 +56,9 @@
   margin-bottom: 12px;
   text-decoration: none;
   color: inherit;
+}
+.at-dash-tiles-3 {
+  grid-template-columns: repeat(3, 1fr);
 }
 .at-dash-tile {
   background: #fff;
@@ -68,7 +79,7 @@
   color: #c0392b;
 }
 
-/* Next trip card (Apex blue) */
+/* Current / next trip card (Apex blue) */
 .at-dash-next {
   background: #1f4e9c;
   color: #fff;
@@ -154,6 +165,13 @@
 .at-dash-btn-wa {
   background: #25d366;
 }
+.at-dash-done {
+  margin-top: 6px;
+  padding: 13px 4px;
+  background: #fff;
+  color: #1e7e34;
+  font-size: 1.05em;
+}
 .at-dash-next .at-wa-menu-item {
   background: #fff;
 }
@@ -180,7 +198,7 @@
   margin: 16px 0 6px;
 }
 
-/* Today's list */
+/* The day's list */
 .at-dash-list {
   background: #fff;
   border-radius: 8px;
@@ -223,6 +241,7 @@
   color: #777;
 }
 .at-dash-c {
+  white-space: nowrap;
   font-weight: 600;
   text-align: right;
   font-size: 0.9em;
@@ -275,23 +294,30 @@
   text-align: center;
 }
 
-/* Tomorrow */
-.at-dash-tom {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  background: #fff;
-  border-radius: 8px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
-  padding: 12px;
+/* Confirm / Remind / Convert on tomorrow's trips */
+.at-dash-pill {
+  display: inline-block;
+  border: 0;
+  border-radius: 6px;
+  padding: 6px 9px;
+  margin-top: 4px;
+  background: #25d366;
+  color: #fff;
+  font: inherit;
+  font-size: 0.92em;
+  font-weight: 600;
+  text-decoration: none;
   cursor: pointer;
 }
-.at-dash-open {
-  color: #667eea;
-  font-weight: 600;
+.at-dash-convert {
+  background: #e67e22;
 }
-.at-dash-conf {
-  margin-top: 8px;
+.at-dash-confirmed {
+  display: inline-block;
+  padding: 4px 0;
+  font-size: 0.92em;
+  color: #2e7d32;
+  text-decoration: none;
 }
 
 .at-dash-link {
@@ -303,16 +329,8 @@
   text-decoration: none;
 }
 
-/* Tomorrow's Confirmations list */
-.conf-confirmed-badge.confirmed {
-  color: #27ae60;
-  font-size: 0.85em;
-}
-
-.inline-error {
-  color: #e74c3c;
-  font-size: 0.85em;
-  margin-left: 8px;
+.at-dash-link[hidden] {
+  display: none;
 }
 
 /* Accordion sections (menu-section / menu-toggle): also used on Bookings add and Clients bookings */

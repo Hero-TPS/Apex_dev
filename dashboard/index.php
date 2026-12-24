@@ -1,9 +1,11 @@
 <?php
 // dashboard/index.php
-// Today at a glance: GPS state, the day's totals, the next trip, all of today's trips and prebookings, and
-// tomorrow's confirmations. Every item links to the page it comes from (edit links carry ?return= to come back here). The pages themselves are reached from
-// the breadcrumb Home menu and the ☰ menu (includes/nav.php), so this page has no menu of its own.
-// Data: Bookings API (show=day, tomorrows_bookings), Prebookings API (show=day / upcoming), GPS state below.
+// One day at a glance, today by default, with Next / Prev like the Bookings index (?date= keeps the day in the address).
+// Today: GPS state (only while logging), the day's totals, the current or next trip with Mark as done, all of its trips.
+// Other days: totals and a short list of trips; tomorrow's also have Confirm (bookings) and Remind / Convert (prebookings).
+// Every item links to the page it comes from (edit links carry ?return= to come back here). The pages themselves are
+// reached from the breadcrumb Home menu and the ☰ menu (includes/nav.php), so this page has no menu of its own.
+// Data: Bookings API (show=day, tomorrows_bookings), Prebookings API (show=day), GPS state below.
 require_once __DIR__ . '/../config.php';
 require_once ROOT_DIR . '/includes/auth.php';
 require_once ROOT_DIR . '/includes/helpers.php';
@@ -16,14 +18,9 @@ $breadcrumb = buildBreadcrumb([
 ]);
 $pendingUpdates = countPendingMigrations($pdo);
 
-$tz = new DateTimeZone(TIME_ZONE);
-$todayStr = (new DateTime('today', $tz))->format('Y-m-d');
-$tomorrowStr = (new DateTime('tomorrow', $tz))->format('Y-m-d');
-$todayLabel = (new DateTime('now', $tz))->format('D j M Y');
-
 // GPS state for the strip: same rules as the GPS Log page (gpsSessionJobs()), without its upload scan.
-// Left out quietly when the GPS tables are not there yet.
-$gps = ['class' => 'at-dash-gps-off', 'text' => 'GPS not logging', 'since' => null, 'paused' => 0];
+// Null (no strip) when GPS is not logging, or when the GPS tables are not there yet.
+$gps = null;
 if (is_file(ROOT_DIR . '/includes/gps_session.php')) {
     require_once ROOT_DIR . '/includes/gps_session.php';
     try {
@@ -33,8 +30,7 @@ if (is_file(ROOT_DIR . '/includes/gps_session.php')) {
             $jobs = gpsSessionJobs($rows);
             $running = $jobs['running'];
             $sinceAt = $rows ? end($rows)['occurred_at'] : $session['started_at'];
-            $gps['since'] = date('H:i', strtotime($sinceAt));
-            $gps['paused'] = count($jobs['paused']);
+            $gps = ['since' => date('H:i', strtotime($sinceAt)), 'paused' => count($jobs['paused'])];
             if ($running === null) {
                 $gps['class'] = 'at-gps-state-between';
                 $gps['text'] = 'Between jobs';
@@ -61,46 +57,41 @@ include ROOT_DIR . '/includes/header.php';
         </div>
     <?php endif; ?>
 
-    <div class="at-dash-head">
-        <h2>Today</h2>
-        <small><?= htmlspecialchars($todayLabel) ?> · <span id="at-dash-clock"></span></small>
+    <!-- Prev only shows on days after today; tapping the date opens the date picker -->
+    <div class="at-day-nav at-dash-nav">
+        <span class="at-dash-nav-side"><button type="button" id="prevDayBtn" class="page-action-btn back">← Prev</button></span>
+        <label class="at-day-label" title="Pick a date">
+            <strong id="dayLabel"></strong>
+            <small id="dayDate"></small>
+            <input type="date" id="dayPicker" class="at-day-picker" aria-label="Pick a date">
+        </label>
+        <span class="at-dash-nav-side">
+            <button type="button" id="nextDayBtn" class="page-action-btn back">Next →</button>
+            <small id="nextDayNote"></small>
+        </span>
     </div>
 
     <?php if ($gps !== null): ?>
-        <a class="at-dash-gps <?= htmlspecialchars($gps['class']) ?>" href="<?= BASE_URL ?>/modules/GPS/">
+        <a class="at-dash-gps at-dash-today-only <?= htmlspecialchars($gps['class']) ?>" href="<?= BASE_URL ?>/modules/GPS/">
             <span>📍 <?= htmlspecialchars($gps['text']) ?><?= $gps['paused'] > 0 ? ' · ' . $gps['paused'] . ' paused' : '' ?></span>
-            <span><?= $gps['since'] !== null ? 'since ' . htmlspecialchars($gps['since']) : 'open GPS Log' ?> ›</span>
+            <span>since <?= htmlspecialchars($gps['since']) ?> ›</span>
         </a>
     <?php endif; ?>
 
-    <a class="at-dash-tiles" href="<?= BASE_URL ?>/modules/Bookings/?date=<?= $todayStr ?>">
-        <span class="at-dash-tile"><b id="tile-trips">–</b><span>trips</span></span>
-        <span class="at-dash-tile"><b id="tile-done">–</b><span>done</span></span>
-        <span class="at-dash-tile"><b id="tile-booked">–</b><span>booked</span></span>
-        <span class="at-dash-tile" id="tile-unpaid-box"><b id="tile-unpaid">–</b><span>unpaid</span></span>
-    </a>
-
-    <div id="at-dash-next"></div>
-
-    <h3 class="at-dash-h">All of today</h3>
-    <div class="at-dash-list" id="at-dash-today"><div class="at-dash-empty">Loading…</div></div>
-
-    <h3 class="at-dash-h">Tomorrow</h3>
-    <div class="at-dash-tom" id="confirmations-toggle" role="button" tabindex="0" aria-expanded="false">
-        <span id="confirmations-summary">📲 Loading…</span><span class="at-dash-open">Open ▾</span>
-    </div>
-    <div id="confirmations-section" class="at-dash-conf" hidden>
-        <div id="confirmations-list"></div>
+    <div id="at-dash-day">
+        <a class="at-dash-tiles" id="at-dash-tiles" href="<?= BASE_URL ?>/modules/Bookings/"></a>
+        <div id="at-dash-next"></div>
+        <h3 class="at-dash-h at-dash-today-only">All of today</h3>
+        <div class="at-dash-list" id="at-dash-list"><div class="at-dash-empty">Loading…</div></div>
     </div>
 
-    <a class="at-dash-link" href="<?= BASE_URL ?>/modules/Bookings/?date=<?= $todayStr ?>">Open today in Bookings →</a>
+    <a class="at-dash-link" id="at-dash-bookings-link" href="<?= BASE_URL ?>/modules/Bookings/"></a>
+    <a class="at-dash-link" id="at-dash-back" href="<?= BASE_URL ?>/dashboard/index.php" hidden>↩ Back to today</a>
 </div>
 
 <script>
     $(document).ready(function () {
         var BASE = '<?= BASE_URL ?>';
-        var TODAY = '<?= $todayStr ?>';
-        var TOMORROW = '<?= $tomorrowStr ?>';
 
         function pad(n) { return ('0' + n).slice(-2); }
         function nowMinutes() { var d = new Date(); return d.getHours() * 60 + d.getMinutes(); }
@@ -113,6 +104,8 @@ include ROOT_DIR . '/includes/header.php';
             if (h === 0) return m + ' min';
             return h + ' h' + (m > 0 ? ' ' + m + ' min' : '');
         }
+        // API costs are 'R600.00': the cents only show when there are some
+        function shortCost(cost) { return escapeHtml(String(cost || '').replace(/\.00$/, '')); }
         function rand(n) {
             return 'R' + Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
         }
@@ -127,150 +120,307 @@ include ROOT_DIR . '/includes/header.php';
         }
         function viewUrl(id) { return BASE + '/modules/Bookings/view.php?id=' + id; }
 
-        function tickClock() {
-            var d = new Date();
-            $('#at-dash-clock').text(pad(d.getHours()) + ':' + pad(d.getMinutes()));
+        // ========== Day ==========
+        function parseDay(ymd) {
+            var p = ymd.split('-');
+            return new Date(+p[0], +p[1] - 1, +p[2]);
         }
-        tickClock();
-        setInterval(tickClock, 30000);
+        function formatDay(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
 
-        // ========== Today ==========
-        var todayBookings = [];
+        var today = formatDay(new Date());
+        var wantedDay = new URLSearchParams(window.location.search).get('date') || '';
+        var currentDay = /^\d{4}-\d{2}-\d{2}$/.test(wantedDay) ? wantedDay : today;
+        var bookings = [];       // of the day on screen
+        var prebookings = [];
+        var confirmations = {};  // tomorrow's bookings by id: WhatsApp link, message, already_confirmed
+        var loadNumber = 0;      // only the newest request may fill the page (fast Next taps)
 
-        // The first trip of today that is not marked done and has not ended yet, with a countdown.
-        // Earlier trips not marked done stay in the list below only (no reminders).
+        // Days from today: 0 today, 1 tomorrow, negative in the past
+        function dayOffset() { return Math.round((parseDay(currentDay) - parseDay(today)) / 86400000); }
+
+        function renderDayLabel() {
+            var d = parseDay(currentDay);
+            var offset = dayOffset();
+            var names = { '-1': 'Yesterday', '0': 'Today', '1': 'Tomorrow' };
+            var fullDate = d.toLocaleDateString('en-ZA', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+            var now = new Date();
+            $('#dayLabel').text(names[offset] || d.toLocaleDateString('en-ZA', { weekday: 'long' }));
+            $('#dayDate').text(fullDate + (offset === 0 ? ' · ' + pad(now.getHours()) + ':' + pad(now.getMinutes()) : ''));
+        }
+
+        function toConfirmCount() {
+            return Object.keys(confirmations).filter(function (id) { return !confirmations[id].already_confirmed; }).length;
+        }
+        // "2 to confirm" under Next, while today is on screen
+        function renderNextNote() {
+            var n = dayOffset() === 0 ? toConfirmCount() : 0;
+            $('#nextDayNote').text(n > 0 ? n + ' to confirm' : '');
+        }
+
+        function showDay() {
+            var offset = dayOffset();
+            renderDayLabel();
+            renderNextNote();
+            $('#dayPicker').val(currentDay);
+            $('#prevDayBtn').toggle(offset > 0);
+            $('.at-dash-today-only').toggle(offset === 0);
+            $('#at-dash-back').prop('hidden', offset === 0 || offset === 1);
+            $('#at-dash-tiles, #at-dash-bookings-link').attr('href', BASE + '/modules/Bookings/?date=' + currentDay);
+            $('#at-dash-bookings-link').text('Open ' + (offset === 0 ? 'today' : offset === 1 ? 'tomorrow' : 'this day') + ' in Bookings →');
+            history.replaceState(null, '', window.location.pathname + (offset === 0 ? '' : '?date=' + currentDay));
+            loadDay();
+        }
+
+        function shiftDay(days) {
+            var d = parseDay(currentDay);
+            d.setDate(d.getDate() + days);
+            currentDay = formatDay(d);
+            showDay();
+        }
+
+        // The card on today. Current trip: started and not marked done; it stays past its planned end until it is
+        // marked done or a later trip starts. Otherwise the next trip still to come, with a countdown.
+        // Earlier trips not marked done stay in the list only (no reminders).
         function renderNext() {
-            var now = nowMinutes();
-            var next = todayBookings.filter(function (b) {
-                var end = toMinutes(b.end_time);
-                return b.status !== 'completed' && (end === null || end > now);
-            })[0];
-            if (!next) {
-                $('#at-dash-next').html(todayBookings.length
-                    ? '<div class="at-dash-next at-dash-next-none">✓ No more trips today</div>'
-                    : '');
+            if (dayOffset() !== 0 || !bookings.length) {
+                $('#at-dash-next').empty();
                 return;
             }
-            var diff = toMinutes(next.start_time) - nowMinutes();
+            var now = nowMinutes();
+            var started = bookings.filter(function (b) { return toMinutes(b.start_time) <= now; });
+            var lastStarted = started[started.length - 1];
+            var current = started.filter(function (b) {
+                var end = toMinutes(b.end_time);
+                if (end !== null && end < toMinutes(b.start_time)) end += 1440; // ends after midnight
+                return b.status !== 'completed' && (b === lastStarted || (end !== null && end > now));
+            }).pop();
+            var trip = current || bookings.filter(function (b) {
+                return b.status !== 'completed' && toMinutes(b.start_time) > now;
+            })[0];
+            if (!trip) {
+                $('#at-dash-next').html('<div class="at-dash-next at-dash-next-none">✓ No more trips today</div>');
+                return;
+            }
+            var diff = toMinutes(trip.start_time) - now;
             var when = diff > 0 ? 'in ' + duration(diff) : (diff === 0 ? 'now' : 'started ' + duration(-diff) + ' ago');
-            var passenger = next.passenger_name ? ' <span class="at-dash-for">· for ' + escapeHtml(next.passenger_name) + '</span>' : '';
+            var passenger = trip.passenger_name ? ' <span class="at-dash-for">· for ' + escapeHtml(trip.passenger_name) + '</span>' : '';
             var meta = [];
-            if (next.flight_number) meta.push(flightLink(next, true));
-            if (next.distance) meta.push(escapeHtml(next.distance));
+            if (trip.flight_number) meta.push(flightLink(trip, true));
+            if (trip.distance) meta.push(escapeHtml(trip.distance));
             $('#at-dash-next').html(
                 '<div class="at-dash-next">' +
-                '<div class="at-dash-next-lbl"><span>Next trip</span><span>' + escapeHtml(when) + '</span></div>' +
-                '<a class="at-dash-next-body" href="' + viewUrl(next.id) + '">' +
-                '<div class="at-dash-next-row"><span class="at-dash-next-time">' + escapeHtml(next.start_time) + '</span>' +
-                '<span class="at-dash-next-cost">' + escapeHtml(next.cost) + ' · ' + payment(next) + '</span></div>' +
-                '<div class="at-dash-next-who">' + escapeHtml(next.client_name) + passenger + '</div>' +
-                '<div class="at-dash-next-route">' + escapeHtml(next.pickup_location) + ' → ' + escapeHtml(next.destination) + '</div>' +
+                '<div class="at-dash-next-lbl"><span>' + (current ? 'Current trip' : 'Next trip') + '</span><span>' + escapeHtml(when) + '</span></div>' +
+                '<a class="at-dash-next-body" href="' + viewUrl(trip.id) + '">' +
+                '<div class="at-dash-next-row"><span class="at-dash-next-time">' + escapeHtml(trip.start_time) + '</span>' +
+                '<span class="at-dash-next-cost">' + shortCost(trip.cost) + ' · ' + payment(trip) + '</span></div>' +
+                '<div class="at-dash-next-who">' + escapeHtml(trip.client_name) + passenger + '</div>' +
+                '<div class="at-dash-next-route">' + escapeHtml(trip.pickup_location) + ' → ' + escapeHtml(trip.destination) + '</div>' +
                 '</a>' +
                 (meta.length ? '<div class="at-dash-next-meta">' + meta.join(' · ') + '</div>' : '') +
                 '<div class="at-dash-next-acts">' +
-                '<a class="at-dash-btn" href="' + viewUrl(next.id) + '">📋 View</a>' +
-                (window.atWaHasTarget && window.atWaHasTarget(next) ? window.atBuildBookingWaMenu(next, 'at-dash-btn at-dash-btn-wa') : '') +
-                '<button type="button" class="at-dash-btn at-dash-done" data-id="' + next.id + '">✅ Done</button>' +
-                '</div></div>'
+                '<a class="at-dash-btn" href="' + viewUrl(trip.id) + '">📋 View</a>' +
+                (window.atWaHasTarget && window.atWaHasTarget(trip) ? window.atBuildBookingWaMenu(trip, 'at-dash-btn at-dash-btn-wa') : '') +
+                '</div>' +
+                '<button type="button" class="at-dash-btn at-dash-done" data-id="' + trip.id + '">✅ Mark as done</button>' +
+                '</div>'
             );
         }
 
-        // Every trip and prebooking of today in time order, with the free time between trips
-        function renderToday(prebookings) {
-            var items = todayBookings.map(function (b) { return { kind: 'booking', b: b, start: toMinutes(b.start_time) }; });
-            prebookings.forEach(function (p) {
-                items.push({ kind: 'pre', b: p, start: toMinutes(p.start_time) });
-            });
-            // TBC times go last
+        // Tomorrow's bookings: Confirm (previewed, then sent by WhatsApp); once sent, a tap sends it again
+        function confirmLink(b) {
+            var c = dayOffset() === 1 ? confirmations[b.id] : null;
+            if (!c) return '';
+            return '<br><a href="#" class="at-wa-preview at-dash-confirm ' + (c.already_confirmed ? 'at-dash-confirmed' : 'at-dash-pill') + '"' +
+                ' data-id="' + b.id + '" data-wa-url="' + escapeHtmlAttr(c.whatsapp_url) + '">' +
+                (c.already_confirmed ? '✅ Confirmed 🔁' : '💬 Confirm') + '</a>';
+        }
+
+        function prebookingRow(p) {
+            var actions = '';
+            if (dayOffset() === 1) {
+                if (p.whatsapp_url && p.whatsapp_url !== '#') {
+                    actions += '<a class="at-dash-pill" href="' + escapeHtmlAttr(p.whatsapp_url) + '" target="_blank" rel="noopener">💬 Remind</a> ';
+                }
+                actions = '<br>' + actions + '<button type="button" class="at-dash-pill at-dash-convert" data-id="' + p.id + '">🚗 Convert</button>';
+            }
+            return '<div class="at-dash-it at-dash-pre" data-href="' + BASE + '/modules/Prebookings/edit.php?id=' + p.id + '">' +
+                '<span class="at-dash-bar"></span><span class="at-dash-t">' + escapeHtml(p.start_time || 'TBC') + '</span>' +
+                '<span class="at-dash-m"><div>' + escapeHtml(p.client_name) + '</div>' +
+                '<small>' + escapeHtml(p.pickup_location || 'TBC') + ' → ' + escapeHtml(p.destination || 'TBC') + '</small>' +
+                flightLink(p) + '</span>' +
+                '<span class="at-dash-c"><span class="at-dash-tag">Tentative</span> ' + (shortCost(p.cost) || 'TBC') + actions + '</span></div>';
+        }
+
+        function bookingRow(b) {
+            if (b.status === 'completed') {
+                return '<div class="at-dash-it at-dash-done-line" data-href="' + viewUrl(b.id) + '">' +
+                    '<span class="at-dash-t">' + escapeHtml(b.start_time) + '</span>' +
+                    '<span class="at-dash-m"><div>✓ ' + escapeHtml(b.client_name) + ' · ' + escapeHtml(b.pickup_location) + ' → ' + escapeHtml(b.destination) + '</div></span>' +
+                    '<span class="at-dash-c">' + shortCost(b.cost) + '</span></div>';
+            }
+            var overlap = (b.overlaps || []).map(function (o) {
+                return 'overlaps ' + o.start_time + ' ' + o.client_name;
+            }).join(', ');
+            return '<div class="at-dash-it' + (overlap ? ' at-dash-ovl' : '') + '" data-href="' + viewUrl(b.id) + '">' +
+                '<span class="at-dash-bar"></span>' +
+                '<span class="at-dash-t">' + escapeHtml(b.start_time) + (overlap ? ' ⚠️' : '') + '</span>' +
+                '<span class="at-dash-m"><div>' + escapeHtml(b.client_name) + '</div>' +
+                '<small>' + escapeHtml(b.pickup_location) + ' → ' + escapeHtml(b.destination) + '</small>' +
+                (overlap ? '<small class="at-dash-ovl-note">' + escapeHtml(overlap) + '</small>' : '') +
+                flightLink(b) + '</span>' +
+                '<span class="at-dash-c">' + shortCost(b.cost) + ' <small class="' + (b.payment_received ? 'at-dash-paid' : 'at-dash-unpaid') + '">' +
+                payment(b) + '</small>' + confirmLink(b) + '</span></div>';
+        }
+
+        // Every trip and prebooking of the day in time order (TBC times last); today also shows the free time between trips
+        function renderList() {
+            var items = bookings.map(function (b) { return { b: b, start: toMinutes(b.start_time) }; })
+                .concat(prebookings.map(function (p) { return { b: p, pre: true, start: toMinutes(p.start_time) }; }));
             items.sort(function (a, b) {
                 return (a.start === null ? 9999 : a.start) - (b.start === null ? 9999 : b.start);
             });
-
+            var isToday = dayOffset() === 0;
             var html = '';
             var lastEnd = null;
             items.forEach(function (it) {
-                var b = it.b;
-                if (it.kind === 'pre') {
-                    html += '<div class="at-dash-it at-dash-pre" data-href="' + BASE + '/modules/Prebookings/edit.php?id=' + b.id + '">' +
-                        '<span class="at-dash-bar"></span><span class="at-dash-t">' + escapeHtml(b.start_time || 'TBC') + '</span>' +
-                        '<span class="at-dash-m"><div>' + escapeHtml(b.client_name) + ' <span class="at-dash-tag">Tentative</span></div>' +
-                        '<small>' + escapeHtml(b.pickup_location || 'TBC') + ' → ' + escapeHtml(b.destination || 'TBC') + '</small>' +
-                        flightLink(b) + '</span>' +
-                        '<span class="at-dash-c">' + escapeHtml(b.cost || 'TBC') + '</span></div>';
+                if (it.pre) {
+                    html += prebookingRow(it.b);
                     return;
                 }
                 // Free time since the previous trip ended (30 minutes or more)
-                if (lastEnd !== null && it.start !== null && it.start - lastEnd >= 30) {
+                if (isToday && lastEnd !== null && it.start !== null && it.start - lastEnd >= 30) {
                     html += '<div class="at-dash-gap">⏳ ' + duration(it.start - lastEnd) + ' free</div>';
                 }
-                var end = toMinutes(b.end_time);
+                var end = toMinutes(it.b.end_time);
                 if (end !== null && (lastEnd === null || end > lastEnd)) lastEnd = end;
-
-                if (b.status === 'completed') {
-                    html += '<div class="at-dash-it at-dash-done-line" data-href="' + viewUrl(b.id) + '">' +
-                        '<span class="at-dash-t">' + escapeHtml(b.start_time) + '</span>' +
-                        '<span class="at-dash-m"><div>✓ ' + escapeHtml(b.client_name) + ' · ' + escapeHtml(b.pickup_location) + ' → ' + escapeHtml(b.destination) + '</div></span>' +
-                        '<span class="at-dash-c">' + escapeHtml(b.cost) + '</span></div>';
-                    return;
-                }
-                var overlap = (b.overlaps || []).map(function (o) {
-                    return 'overlaps ' + o.start_time + ' ' + o.client_name;
-                }).join(', ');
-                html += '<div class="at-dash-it' + (overlap ? ' at-dash-ovl' : '') + '" data-href="' + viewUrl(b.id) + '">' +
-                    '<span class="at-dash-bar"></span>' +
-                    '<span class="at-dash-t">' + escapeHtml(b.start_time) + (overlap ? ' ⚠️' : '') + '</span>' +
-                    '<span class="at-dash-m"><div>' + escapeHtml(b.client_name) + '</div>' +
-                    '<small>' + escapeHtml(b.pickup_location) + ' → ' + escapeHtml(b.destination) + '</small>' +
-                    (overlap ? '<small class="at-dash-ovl-note">' + escapeHtml(overlap) + '</small>' : '') +
-                    flightLink(b) + '</span>' +
-                    '<span class="at-dash-c">' + escapeHtml(b.cost) + '<br><small class="' + (b.payment_received ? 'at-dash-paid' : 'at-dash-unpaid') + '">' +
-                    payment(b) + '</small></span></div>';
+                html += bookingRow(it.b);
             });
-            $('#at-dash-today').html(html || '<div class="at-dash-empty">No trips today.</div>');
+            $('#at-dash-list').html(html || '<div class="at-dash-empty">No trips ' + (isToday ? 'today' : 'on this day') + '.</div>');
         }
 
         function renderTiles() {
+            var offset = dayOffset();
             var done = 0, booked = 0, unpaid = 0;
-            todayBookings.forEach(function (b) {
+            bookings.forEach(function (b) {
                 if (b.status === 'completed') done++;
                 booked += b.cost_value || 0;
                 if (!b.payment_received) unpaid += b.cost_value || 0;
             });
-            $('#tile-trips').text(todayBookings.length);
-            $('#tile-done').text(done);
-            $('#tile-booked').text(rand(booked));
-            $('#tile-unpaid').text(rand(unpaid));
-            $('#tile-unpaid-box').toggleClass('at-dash-tile-warn', unpaid > 0);
+            var tiles = [[bookings.length, 'trips']];
+            if (offset <= 0) tiles.push([done, 'done']);
+            if (offset === 1) tiles.push([toConfirmCount(), 'to confirm', toConfirmCount() > 0]);
+            tiles.push([rand(booked), 'booked'], [rand(unpaid), 'unpaid', unpaid > 0]);
+            $('#at-dash-tiles').toggleClass('at-dash-tiles-3', tiles.length === 3).html(tiles.map(function (t) {
+                return '<span class="at-dash-tile' + (t[2] ? ' at-dash-tile-warn' : '') + '"><b>' + t[0] + '</b><span>' + t[1] + '</span></span>';
+            }).join(''));
         }
 
-        function loadToday() {
-            $.when(
-                $.ajax({ type: 'GET', url: BASE + '/modules/Bookings/api/index.php', data: { action: 'get', show: 'day', date: TODAY }, dataType: 'json' }),
-                $.ajax({ type: 'GET', url: BASE + '/modules/Prebookings/api/index.php', data: { action: 'list', show: 'day', date: TODAY }, dataType: 'json' })
-            ).done(function (bRes, pRes) {
-                var res = bRes[0], pres = pRes[0];
-                if (!res.success) {
-                    $('#at-dash-today').html('<p class="error-message">Could not load today\'s bookings: ' + escapeHtml(res.message || '') + '</p>');
-                    return;
+        function renderDay() {
+            renderTiles();
+            renderNext();
+            renderList();
+            renderNextNote();
+        }
+
+        function getJson(path, data) {
+            return $.ajax({ type: 'GET', url: BASE + path, data: data, dataType: 'json' });
+        }
+
+        // Tomorrow's confirmations, needed on today (the note under Next) and tomorrow (the Confirm buttons)
+        function loadConfirmations(number) {
+            function failed() {
+                if (number !== loadNumber) return;
+                if (dayOffset() === 1) {
+                    $('#at-dash-list').after('<p class="error-message at-dash-conf-error">Could not load the confirmations.</p>');
+                } else {
+                    $('#nextDayNote').text('');
                 }
-                todayBookings = res.bookings || [];
-                renderTiles();
-                renderNext();
-                renderToday(pres.success ? (pres.prebookings || []) : []);
-            }).fail(function () {
-                $('#at-dash-today').html('<p class="error-message">Could not load today\'s bookings.</p>');
-            });
+            }
+            getJson('/modules/Bookings/api/index.php', { action: 'tomorrows_bookings' }).done(function (res) {
+                if (number !== loadNumber) return;
+                if (!res.success) return failed();
+                confirmations = {};
+                (res.bookings || []).forEach(function (b) { confirmations[b.id] = b; });
+                renderNextNote();
+                if (dayOffset() === 1 && !$('#at-dash-day').hasClass('at-dash-loading')) {
+                    renderTiles();
+                    renderList();
+                }
+            }).fail(failed);
         }
-        loadToday();
-        // Keep the countdown current while the page stays open in the car
-        setInterval(renderNext, 60000);
 
-        $('#at-dash-today').on('click', '.at-dash-it', function (e) {
-            if ($(e.target).closest('a').length) return; // the flight link opens Flightradar
+        // The previous day stays on screen, dimmed and not tappable, until the new one is in
+        function loadDay() {
+            var number = ++loadNumber;
+            var dayBox = $('#at-dash-day').addClass('at-dash-loading');
+            $('.at-dash-conf-error').remove();
+
+            function failed(message) {
+                if (number !== loadNumber) return;
+                bookings = [];
+                prebookings = [];
+                dayBox.removeClass('at-dash-loading');
+                $('#at-dash-tiles, #at-dash-next').empty();
+                $('#at-dash-list').html('<p class="error-message">Could not load the bookings' + (message ? ': ' + escapeHtml(message) : '.') + '</p>');
+            }
+
+            $.when(
+                getJson('/modules/Bookings/api/index.php', { action: 'get', show: 'day', date: currentDay }),
+                getJson('/modules/Prebookings/api/index.php', { action: 'list', show: 'day', date: currentDay })
+            ).done(function (bRes, pRes) {
+                if (number !== loadNumber) return;
+                if (!bRes[0].success) return failed(bRes[0].message);
+                bookings = bRes[0].bookings || [];
+                prebookings = pRes[0].success ? (pRes[0].prebookings || []) : [];
+                dayBox.removeClass('at-dash-loading');
+                renderDay();
+            }).fail(function () { failed(''); });
+
+            if (dayOffset() === 0 || dayOffset() === 1) loadConfirmations(number);
+        }
+
+        $('#prevDayBtn').on('click', function () { shiftDay(-1); });
+        $('#nextDayBtn').on('click', function () { shiftDay(1); });
+        $('#dayPicker').on('change', function () {
+            if (this.value) {
+                currentDay = this.value;
+                showDay();
+            }
+        });
+        $('#at-dash-back').on('click', function (e) {
+            e.preventDefault();
+            currentDay = today;
+            showDay();
+        });
+
+        showDay();
+
+        // Keep the clock and the countdown current while the page stays open in the car, also past midnight
+        setInterval(function () {
+            var newToday = formatDay(new Date());
+            if (newToday !== today) {
+                if (currentDay === today) currentDay = newToday;
+                today = newToday;
+                confirmations = {};
+                showDay();
+                return;
+            }
+            renderDayLabel();
+        }, 30000);
+        setInterval(function () {
+            // Not while its WhatsApp menu is open or Mark as done is saving
+            if (!$('#at-dash-day').hasClass('at-dash-loading') &&
+                !$('#at-dash-next .at-wa-menu-list:not([hidden]), #at-dash-next .at-dash-done:disabled').length) {
+                renderNext();
+            }
+        }, 60000);
+
+        $('#at-dash-list').on('click', '.at-dash-it', function (e) {
+            if ($(e.target).closest('a, button').length) return; // flight link, Confirm, Remind, Convert
             window.location.href = window.withReturn($(this).data('href'));
         });
 
-        // Done on the next trip: same as Mark Done on the Bookings index
+        // Mark as done on the card: same as Mark Done on the Bookings index
         $('#at-dash-next').on('click', '.at-dash-done', function () {
             var btn = $(this).prop('disabled', true).text('Saving…');
             $.ajax({
@@ -280,147 +430,47 @@ include ROOT_DIR . '/includes/header.php';
                 dataType: 'json'
             }).done(function (res) {
                 if (res.success) {
-                    loadToday();
+                    showDay();
                 } else {
-                    btn.prop('disabled', false).text('✅ Done');
+                    btn.prop('disabled', false).text('✅ Mark as done');
                     alert('❌ ' + (res.message || 'Could not mark it done.'));
                 }
             }).fail(function () {
-                btn.prop('disabled', false).text('✅ Done');
+                btn.prop('disabled', false).text('✅ Mark as done');
                 alert('❌ Request failed.');
             });
         });
 
-        // ========== Tomorrow's Confirmations ==========
-        $('#confirmations-toggle').on('click keydown', function (e) {
-            if (e.type === 'keydown' && e.key !== 'Enter' && e.key !== ' ') return;
+        // Confirm on a booking of tomorrow (after the preview): open WhatsApp and mark it confirmed
+        $('#at-dash-list').on('click', '.at-dash-confirm', function (e) {
             e.preventDefault();
-            var section = $('#confirmations-section');
-            var open = section.prop('hidden');
-            section.prop('hidden', !open);
-            $(this).attr('aria-expanded', open ? 'true' : 'false').find('.at-dash-open').text(open ? 'Close ▴' : 'Open ▾');
-        });
-
-        var tomorrowTrips = 0;
-        function updateTomorrowSummary() {
-            var toConfirm = $('#confirmations-list .confirmation-row').not('.is-confirmed').length;
-            if (tomorrowTrips === 0) {
-                $('#confirmations-summary').html('📲 Nothing tomorrow');
-                return;
-            }
-            $('#confirmations-summary').html('📲 ' + tomorrowTrips + ' trip' + (tomorrowTrips !== 1 ? 's' : '') +
-                (toConfirm > 0 ? ' · <b class="at-dash-unpaid">' + toConfirm + ' to confirm</b>' : ' · all confirmed ✅'));
-        }
-
-        function loadTomorrowsConfirmations() {
-            $.when(
-                $.ajax({
-                    type: 'GET',
-                    url: BASE + '/modules/Bookings/api/index.php?action=tomorrows_bookings',
-                    dataType: 'json'
-                }),
-                $.ajax({
-                    type: 'GET',
-                    url: BASE + '/modules/Prebookings/api/index.php?action=list&show=upcoming',
-                    dataType: 'json'
-                })
-            ).done(function (bookingsRes, prebookingsRes) {
-                var res  = bookingsRes[0];
-                var pres = prebookingsRes[0];
-
+            var id = $(this).data('id');
+            var c = confirmations[id];
+            if (!c) return;
+            window.open(c.whatsapp_url, '_blank');
+            $.ajax({
+                type: 'POST',
+                url: BASE + '/modules/Bookings/api/index.php',
+                data: { action: 'mark_confirmed', id: id, message_content: c.message_content },
+                dataType: 'json'
+            }).done(function (res) {
                 if (!res.success) {
-                    $('#confirmations-summary').text('📲 Could not load tomorrow');
-                    $('#confirmations-list').html('<p class="error-message">Failed to load confirmations.</p>');
+                    alert('❌ Could not save the confirmation. Check Services → Database Updates for pending updates.');
                     return;
                 }
-
-                var tomorrowPres = (pres.success && pres.prebookings)
-                    ? pres.prebookings.filter(function (p) { return p.trip_date_raw === TOMORROW; })
-                    : [];
-                tomorrowTrips = res.bookings.length + tomorrowPres.length;
-
-                var html = '';
-
-                // --- Confirmed bookings ---
-                $.each(res.bookings, function (i, b) {
-                    var time = b.start_time ? b.start_time.substr(0, 5) : '';
-                    var cost = 'R' + parseFloat(b.cost).toFixed(2);
-                    var confirmedClass = b.already_confirmed ? ' is-confirmed' : '';
-                    var confirmedBadge = b.already_confirmed
-                        ? '<span class="conf-confirmed-badge confirmed"> ✅ Confirmed</span>'
-                        : '<span class="conf-confirmed-badge"></span>';
-                    html += '<div class="confirmation-row' + confirmedClass + '" id="conf-row-' + b.id + '" ' +
-                        'data-booking-id="' + b.id + '" ' +
-                        'data-wa-url="' + escapeHtmlAttr(b.whatsapp_url) + '" ' +
-                        'data-message="' + escapeHtmlAttr(b.message_content) + '">' +
-                        '<strong>' + escapeHtml(b.client_name) + '</strong>' +
-                        ' &mdash; ' + escapeHtml(time) +
-                        ' &mdash; ' + escapeHtml(b.pickup_location) + ' → ' + escapeHtml(b.destination) +
-                        ' &mdash; ' + escapeHtml(cost) +
-                        ' &mdash; ' + escapeHtml(b.payment_badge) + (b.payment_received == 1 ? ' ✅' : ' ❌') +
-                        flightLink(b) +
-                        confirmedBadge +
-                        '<br>' +
-                        '<a href="#" class="page-action-btn whatsapp confirm-send-btn at-wa-preview">' +
-                        (b.already_confirmed ? '🔁 Re-send' : '💬 Confirm &amp; Send') + '</a>' +
-                        ' <a href="' + viewUrl(b.id) + '" class="page-action-btn view">📋 View Booking</a>' +
-                        '</div>';
-                });
-
-                // --- Tomorrow's prebookings ---
-                if (tomorrowPres.length > 0) {
-                    if (html !== '') {
-                        html += '<hr class="confirmations-divider">';
-                    }
-                    html += '<div class="confirmations-section-label">📋 Tentative (Prebookings)</div>';
-
-                    $.each(tomorrowPres, function (i, p) {
-                        var time    = p.start_time || 'TBC';
-                        var pickup  = p.pickup_location || 'TBC';
-                        var dest    = p.destination || 'TBC';
-                        var cost    = p.cost || 'TBC';
-                        var editUrl = BASE + '/modules/Prebookings/edit.php?id=' + p.id;
-                        var waUrl   = p.whatsapp_url;
-                        html += '<div class="confirmation-row prebooking-reminder-row" id="pre-conf-row-' + p.id + '">' +
-                            '<strong>' + escapeHtml(p.client_name) + '</strong> 📋' +
-                            ' &mdash; ' + escapeHtml(time) +
-                            ' &mdash; ' + escapeHtml(pickup) + ' → ' + escapeHtml(dest) +
-                            ' &mdash; ' + escapeHtml(cost) +
-                            flightLink(p) +
-                            '<br>' +
-                            (waUrl && waUrl !== '#'
-                                ? '<a href="' + escapeHtmlAttr(waUrl) + '" target="_blank" rel="noopener" class="page-action-btn whatsapp">💬 Send Reminder</a> '
-                                : '') +
-                            '<a data-return href="' + editUrl + '" class="page-action-btn edit">✏️ Edit</a> ' +
-                            '<button class="page-action-btn confirm convert-pre-btn" data-id="' + p.id + '">🚗 Convert</button>' +
-                            '</div>';
-                    });
+                c.already_confirmed = true;
+                if (dayOffset() === 1 && !$('#at-dash-day').hasClass('at-dash-loading')) {
+                    renderTiles();
+                    renderList();
                 }
-
-                $('#confirmations-list').html(html || '<p>No bookings or prebookings tomorrow.</p>');
-                updateTomorrowSummary();
-
+                renderNextNote();
             }).fail(function () {
-                $('#confirmations-summary').text('📲 Could not load tomorrow');
-                $('#confirmations-list').html('<p class="error-message">Could not load tomorrow\'s bookings.</p>');
+                alert('❌ Could not save the confirmation.');
             });
-        }
-
-        loadTomorrowsConfirmations();
-
-        // Confirmed booking — send WA + mark confirmed
-        $('#confirmations-list').on('click', '.confirm-send-btn', function (e) {
-            e.preventDefault();
-            var row = $(this).closest('.confirmation-row');
-            var id = row.data('booking-id');
-            var waUrl = row.data('wa-url');
-            var message = row.data('message');
-            window.open(waUrl, '_blank');
-            markConfirmed(id, message);
         });
 
-        // Convert prebooking from dashboard
-        $('#confirmations-list').on('click', '.convert-pre-btn', function () {
+        // Convert a prebooking of tomorrow
+        $('#at-dash-list').on('click', '.at-dash-convert', function () {
             if (!confirm('Convert this tentative booking? The calendar event will be removed and the booking form will open prefilled.')) return;
             var id  = $(this).data('id');
             var btn = $(this);
@@ -445,31 +495,6 @@ include ROOT_DIR . '/includes/header.php';
                 }
             });
         });
-
-        function markConfirmed(bookingId, messageContent) {
-            $.ajax({
-                type: 'POST',
-                url: BASE + '/modules/Bookings/api/index.php',
-                data: { action: 'mark_confirmed', id: bookingId, message_content: messageContent },
-                dataType: 'json',
-                success: function (res) {
-                    var row = $('#conf-row-' + bookingId);
-                    if (res.success) {
-                        row.addClass('is-confirmed');
-                        row.find('.confirm-send-btn').html('🔁 Re-send');
-                        row.find('.conf-confirmed-badge').html(' ✅ Confirmed').addClass('confirmed');
-                        updateTomorrowSummary();
-                    } else {
-                        row.find('.confirm-send-btn')
-                            .after('<span class="inline-error">⚠️ Could not save. Check Services → Database Updates for pending updates.</span>');
-                    }
-                },
-                error: function () {
-                    $('#conf-row-' + bookingId).find('.confirm-send-btn')
-                        .after('<span class="inline-error">⚠️ Request failed.</span>');
-                }
-            });
-        }
     });
 
     function escapeHtml(text) {

@@ -991,31 +991,6 @@ body:not(.home-page) .floating-menu-toggle {
 .prebooking-label { margin-top: 4px; font-size: 12px; color: #1a5276; font-weight: bold; }
 .prebooking-separator td { background: #2980b9; color: white; font-weight: bold; text-align: center; padding: 6px 10px; font-size: 13px; }
 
-/* Confirmed confirmation rows */
-.confirmation-row.is-confirmed { opacity: 0.65; background: #f0fff0; }
-.confirmation-row.is-confirmed .confirm-send-btn { background: #27ae60; }
-
-/* Confirmations widget — prebooking section */
-.confirmations-divider {
-    border: none;
-    border-top: 1px solid #e0e0e0;
-    margin: 12px 0;
-}
-.confirmations-section-label {
-    font-size: 0.85em;
-    font-weight: 600;
-    color: #2980b9;
-    margin-bottom: 8px;
-    text-transform: uppercase;
-    letter-spacing: 0.03em;
-}
-.prebooking-reminder-row {
-    background: #eaf4fb;
-    border-left: 3px solid #2980b9;
-    padding: 8px;
-    border-radius: 4px;
-    margin-bottom: 8px;
-}
 .prebooking-description {
   font-size: 0.8em;
   color: #666;
