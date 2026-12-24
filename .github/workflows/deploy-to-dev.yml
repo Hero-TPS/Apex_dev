@@ -26,8 +26,9 @@ jobs:
       - name: Checkout Apex_dev repo
         uses: actions/checkout@v4
 
-      # The host can refuse to overwrite an empty image, which would stop the deploy
-      - name: Remove empty images from the server
+      # Saves the deploy's upload record for the check below, and removes empty images: the host can refuse to
+      # overwrite those, which would stop the deploy
+      - name: Prepare the upload check
         env:
           FTP_SERVER: ${{ secrets.FTP_SERVER }}
           FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
@@ -49,7 +50,8 @@ jobs:
             *.md
             config.php
 
-      # The host can leave an empty or cut-off file while reporting success: check every size, send wrong ones again
+      # The host can leave an empty or cut-off file while reporting success: check the files just sent,
+      # send wrong ones again. A run started by hand or repeated checks every file
       - name: Check the uploaded files
         env:
           FTP_SERVER: ${{ secrets.FTP_SERVER }}
