@@ -4,6 +4,11 @@
 The host sometimes stalls for 3-4 seconds during an upload and leaves an empty or cut-off file, while still
 reporting success. The deploy action trusts that report and never sends the file again, so this script asks the
 server for the size of every deployed file, sends the wrong ones again, and fails the run if any stay wrong.
+The deploy action's own record of what it uploaded is checked too: when that ends up empty, the next deploy
+sends every file again, and each stall in that long run can empty another file.
+
+With --before (run ahead of the deploy) it only removes empty images. The host can refuse to overwrite those,
+which would stop the deploy action.
 
 Used by: .github/workflows/deploy-to-dev.yml
 Settings (environment): FTP_SERVER, FTP_USERNAME, FTP_PASSWORD, FTP_SERVER_DIR
@@ -15,6 +20,8 @@ import sys
 import time
 
 TRIES = 5
+# Written by the deploy action, both here and on the server
+STATE_FILE = '.ftp-deploy-sync-state.json'
 # The host compresses images after they are uploaded, so for these only a missing or empty file is wrong
 IMAGES = ('.png', '.jpg', '.jpeg', '.gif', '.webp')
 
@@ -81,12 +88,30 @@ class Server:
         def send(ftp):
             with open(name, 'rb') as f:
                 ftp.storbinary('STOR ' + name, f)
-        self.run(send)
+        try:
+            self.run(send)
+        except ftplib.error_perm:  # the host refuses to overwrite it: remove it first
+            self.delete(name)
+            self.run(send)
+
+    def delete(self, name):
+        self.run(lambda ftp: ftp.delete(name))
+
+
+def remove_empty_images():
+    server = Server()
+    for name in deployed_files():
+        if name.lower().endswith(IMAGES) and server.size(name) == 0:
+            server.delete(name)
+            print(f'Removed empty image: {name}')
+    server.close()
 
 
 def main():
     server = Server()
     names = list(deployed_files())
+    if os.path.exists(STATE_FILE):
+        names.append(STATE_FILE)
     wrong = []
     for name in names:
         size = server.size(name)
@@ -117,4 +142,7 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    if '--before' in sys.argv:
+        remove_empty_images()
+    else:
+        main()

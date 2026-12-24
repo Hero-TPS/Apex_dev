@@ -26,6 +26,15 @@ jobs:
       - name: Checkout Apex_dev repo
         uses: actions/checkout@v4
 
+      # The host can refuse to overwrite an empty image, which would stop the deploy
+      - name: Remove empty images from the server
+        env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          FTP_SERVER_DIR: ${{ secrets.FTP_DEV_SERVER_DIR }}/
+        run: python3 .github/scripts/check_upload.py --before
+
       - name: FTP Deploy to Dev Server
         uses: SamKirkland/FTP-Deploy-Action@v4.3.5
         with:
