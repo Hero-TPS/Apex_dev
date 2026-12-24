@@ -141,7 +141,10 @@ include ROOT_DIR . '/includes/header.php';
         var bookings = [];       // of the day on screen
         var prebookings = [];
         var confirmations = {};  // tomorrow's bookings by id: WhatsApp link, message, already_confirmed
-        var loadNumber = 0;      // only the newest request may fill the page (fast Next taps)
+        var loadNumber = 0;      // only the newest load may fill the page (fast Next taps)
+        var shownDay = null;     // the day whose trips are on screen
+        var waiting = false;     // the day's bookings are being asked for
+        var preLoaded = false;   // the day's prebookings are in too
 
         // Days from today: 0 today, 1 tomorrow, negative in the past
         function dayOffset() { return Math.round((parseDay(currentDay) - parseDay(today)) / 86400000); }
@@ -305,7 +308,8 @@ include ROOT_DIR . '/includes/header.php';
                 if (end !== null && (lastEnd === null || end > lastEnd)) lastEnd = end;
                 html += bookingRow(it.b);
             });
-            $('#at-dash-list').html(html || '<div class="at-dash-empty">No trips ' + (isToday ? 'today' : 'on this day') + '.</div>');
+            $('#at-dash-list').html(html || '<div class="at-dash-empty">' +
+                (preLoaded ? 'No trips ' + (isToday ? 'today' : 'on this day') + '.' : 'Loading…') + '</div>');
         }
 
         function renderTiles() {
@@ -361,42 +365,83 @@ include ROOT_DIR . '/includes/header.php';
                 confirmations = {};
                 (res.bookings || []).forEach(function (b) { confirmations[b.id] = b; });
                 renderNextNote();
-                if (dayOffset() === 1 && !$('#at-dash-day').hasClass('at-dash-loading')) {
+                if (dayOffset() === 1) {
                     renderTiles();
                     renderList();
                 }
             }).fail(failed);
         }
 
-        // The previous day stays on screen, dimmed and not tappable, until the new one is in
-        function loadDay() {
-            var number = ++loadNumber;
-            var dayBox = $('#at-dash-day').addClass('at-dash-loading');
+        // A new day clears the page at once; a reload of the same day only dims it until the answer is in
+        function showLoading() {
             $('.at-dash-conf-error').remove();
+            if (shownDay === currentDay) {
+                $('#at-dash-day').addClass('at-dash-loading');
+                return;
+            }
+            shownDay = null;
+            bookings = [];
+            prebookings = [];
+            $('#at-dash-next').empty();
+            $('#at-dash-tiles b').text('–');
+            $('#at-dash-list').html('<div class="at-dash-empty">Loading…</div>');
+        }
+
+        // The server answers one request at a time, so they are asked for one by one, the bookings first and shown
+        // as soon as they are in. Days passed over by fast Next taps are not asked for.
+        function loadDay() {
+            loadNumber++;
+            showLoading();
+            if (!waiting) loadBookings();
+        }
+
+        function loadBookings() {
+            var number = loadNumber;
+            var day = currentDay;
+            waiting = true;
 
             function failed(message) {
-                if (number !== loadNumber) return;
+                shownDay = null;
                 bookings = [];
                 prebookings = [];
-                dayBox.removeClass('at-dash-loading');
                 $('#at-dash-tiles, #at-dash-next').empty();
                 $('#at-dash-list').html('<p class="error-message">Could not load the bookings' + (message ? ': ' + escapeHtml(message) : '.') +
                     ' <button type="button" class="at-dash-pill at-dash-retry">Try again</button></p>');
             }
 
-            $.when(
-                getJson('/modules/Bookings/api/index.php', { action: 'get', show: 'day', date: currentDay }),
-                getJson('/modules/Prebookings/api/index.php', { action: 'list', show: 'day', date: currentDay })
-            ).done(function (res, pres) {
-                if (number !== loadNumber) return;
-                if (!res.success) return failed(res.message);
-                bookings = res.bookings || [];
-                prebookings = pres.success ? (pres.prebookings || []) : [];
-                dayBox.removeClass('at-dash-loading');
-                renderDay();
-            }).fail(function () { failed(''); });
+            // False when another day was asked for in the meantime: that one is loaded instead
+            function finished() {
+                waiting = false;
+                if (number !== loadNumber) {
+                    loadBookings();
+                    return false;
+                }
+                $('#at-dash-day').removeClass('at-dash-loading');
+                return true;
+            }
 
-            if (dayOffset() === 0 || dayOffset() === 1) loadConfirmations(number);
+            getJson('/modules/Bookings/api/index.php', { action: 'get', show: 'day', date: day }).done(function (res) {
+                if (!finished()) return;
+                if (!res.success) return failed(res.message);
+                if (shownDay !== day) prebookings = [];
+                preLoaded = shownDay === day;
+                shownDay = day;
+                bookings = res.bookings || [];
+                renderDay();
+                loadPrebookings(number, day);
+            }).fail(function () {
+                if (finished()) failed('');
+            });
+        }
+
+        function loadPrebookings(number, day) {
+            getJson('/modules/Prebookings/api/index.php', { action: 'list', show: 'day', date: day }).always(function (pres) {
+                if (number !== loadNumber) return;
+                prebookings = pres && pres.success ? (pres.prebookings || []) : [];
+                preLoaded = true;
+                renderList();
+                if (dayOffset() === 0 || dayOffset() === 1) loadConfirmations(number);
+            });
         }
 
         $('#prevDayBtn').on('click', function () { shiftDay(-1); });
@@ -430,7 +475,7 @@ include ROOT_DIR . '/includes/header.php';
         }, 30000);
         setInterval(function () {
             // Not while its WhatsApp menu is open or Mark as done is saving
-            if (!$('#at-dash-day').hasClass('at-dash-loading') &&
+            if (shownDay === currentDay && !$('#at-dash-day').hasClass('at-dash-loading') &&
                 !$('#at-dash-next .at-wa-menu-list:not([hidden]), #at-dash-next .at-dash-done:disabled').length) {
                 renderNext();
             }
@@ -480,7 +525,7 @@ include ROOT_DIR . '/includes/header.php';
                     return;
                 }
                 c.already_confirmed = true;
-                if (dayOffset() === 1 && !$('#at-dash-day').hasClass('at-dash-loading')) {
+                if (dayOffset() === 1 && shownDay === currentDay) {
                     renderTiles();
                     renderList();
                 }
