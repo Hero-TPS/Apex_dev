@@ -1,5 +1,5 @@
 <?php
-// modules/WhatsApp/helpers.php
+// modules/WhatsApp/helpers.php (WhatsApp messages: templates, placeholders and menus)
 // WhatsApp message templates: stored in the whatsapp_templates table, filled in with {placeholders}.
 // Expects config.php and includes/helpers.php (and includes/logger.php) to be loaded by the caller.
 //
