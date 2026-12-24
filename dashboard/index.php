@@ -118,6 +118,14 @@ include ROOT_DIR . '/includes/header.php';
         function payment(b) {
             return escapeHtml(b.payment_badge) + (b.payment_received ? ' ✅' : ' ❌');
         }
+        // The driver, only when one is assigned (same icon as on the Double Bookings page)
+        function driverTag(name) {
+            return name ? ' <span class="at-dash-driver">👤 ' + escapeHtml(name) + '</span>' : '';
+        }
+        // An overlap is covered when the two trips have different drivers (none assigned means Quentin drives)
+        function isCovered(b) {
+            return b.overlaps.every(function (o) { return (o.driver_name || '') !== (b.driver_name || ''); });
+        }
         function viewUrl(id) { return BASE + '/modules/Bookings/view.php?id=' + id; }
 
         // ========== Day ==========
@@ -207,6 +215,7 @@ include ROOT_DIR . '/includes/header.php';
             var meta = [];
             if (trip.flight_number) meta.push(flightLink(trip, true));
             if (trip.distance) meta.push(escapeHtml(trip.distance));
+            if (trip.driver_name) meta.push('👤 ' + escapeHtml(trip.driver_name));
             $('#at-dash-next').html(
                 '<div class="at-dash-next">' +
                 '<div class="at-dash-next-lbl"><span>' + (current ? 'Current trip' : 'Next trip') + '</span><span>' + escapeHtml(when) + '</span></div>' +
@@ -245,7 +254,7 @@ include ROOT_DIR . '/includes/header.php';
             }
             return '<div class="at-dash-it at-dash-pre" data-href="' + BASE + '/modules/Prebookings/edit.php?id=' + p.id + '">' +
                 '<span class="at-dash-bar"></span><span class="at-dash-t">' + escapeHtml(p.start_time || 'TBC') + '</span>' +
-                '<span class="at-dash-m"><div>' + escapeHtml(p.client_name) + '</div>' +
+                '<span class="at-dash-m"><div>' + escapeHtml(p.client_name) + driverTag(p.driver_name) + '</div>' +
                 '<small>' + escapeHtml(p.pickup_location || 'TBC') + ' → ' + escapeHtml(p.destination || 'TBC') + '</small>' +
                 flightLink(p) + '</span>' +
                 '<span class="at-dash-c"><span class="at-dash-tag">Tentative</span> ' + (shortCost(p.cost) || 'TBC') + actions + '</span></div>';
@@ -255,16 +264,17 @@ include ROOT_DIR . '/includes/header.php';
             if (b.status === 'completed') {
                 return '<div class="at-dash-it at-dash-done-line" data-href="' + viewUrl(b.id) + '">' +
                     '<span class="at-dash-t">' + escapeHtml(b.start_time) + '</span>' +
-                    '<span class="at-dash-m"><div>✓ ' + escapeHtml(b.client_name) + ' · ' + escapeHtml(b.pickup_location) + ' → ' + escapeHtml(b.destination) + '</div></span>' +
+                    '<span class="at-dash-m"><div>✓ ' + escapeHtml(b.client_name) + driverTag(b.driver_name) + ' · ' + escapeHtml(b.pickup_location) + ' → ' + escapeHtml(b.destination) + '</div></span>' +
                     '<span class="at-dash-c">' + shortCost(b.cost) + '</span></div>';
             }
             var overlap = (b.overlaps || []).map(function (o) {
-                return 'overlaps ' + o.start_time + ' ' + o.client_name;
+                return 'overlaps ' + o.start_time + ' ' + o.client_name + (o.driver_name ? ' 👤 ' + o.driver_name : '');
             }).join(', ');
-            return '<div class="at-dash-it' + (overlap ? ' at-dash-ovl' : '') + '" data-href="' + viewUrl(b.id) + '">' +
+            var covered = overlap && isCovered(b);
+            return '<div class="at-dash-it' + (overlap ? (covered ? ' at-dash-covered' : ' at-dash-ovl') : '') + '" data-href="' + viewUrl(b.id) + '">' +
                 '<span class="at-dash-bar"></span>' +
-                '<span class="at-dash-t">' + escapeHtml(b.start_time) + (overlap ? ' ⚠️' : '') + '</span>' +
-                '<span class="at-dash-m"><div>' + escapeHtml(b.client_name) + '</div>' +
+                '<span class="at-dash-t">' + escapeHtml(b.start_time) + (overlap && !covered ? ' ⚠️' : '') + '</span>' +
+                '<span class="at-dash-m"><div>' + escapeHtml(b.client_name) + driverTag(b.driver_name) + '</div>' +
                 '<small>' + escapeHtml(b.pickup_location) + ' → ' + escapeHtml(b.destination) + '</small>' +
                 (overlap ? '<small class="at-dash-ovl-note">' + escapeHtml(overlap) + '</small>' : '') +
                 flightLink(b) + '</span>' +

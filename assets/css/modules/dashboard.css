@@ -4,7 +4,8 @@
    Loaded before styles.css by stylesheetLinks() in includes/assets.php
    Covers: the day overview (Prev / Next, GPS strip, tiles, current or next trip, the day's list)
    and the accordion sections still used by other pages.
-   Colours: blue = Apex trips, green = done, orange = free time / between jobs, yellow = overlaps only.
+   Colours: blue = Apex trips, green = done, orange = free time / between jobs, yellow = overlaps only,
+   purple = drivers, and overlaps covered by a driver.
 ======================== */
 
 .at-dash {
@@ -276,6 +277,25 @@
 }
 .at-dash-ovl-note {
   color: #856404 !important;
+  white-space: normal !important;
+}
+/* Overlapping trips with different drivers: covered, so no warning colour */
+.at-dash-covered {
+  background: #efe7fb;
+}
+.at-dash-covered .at-dash-bar {
+  background: #8e6bc9;
+}
+.at-dash-covered .at-dash-ovl-note {
+  color: #5e3fa0 !important;
+}
+.at-dash-driver {
+  font-size: 0.85em;
+  font-weight: 600;
+  color: #5e3fa0;
+}
+.at-dash-done-line .at-dash-driver {
+  color: inherit;
 }
 .at-dash-pre .at-dash-bar {
   background: #9bb7e6;
