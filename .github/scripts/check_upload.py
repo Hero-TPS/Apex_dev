@@ -15,6 +15,8 @@ import sys
 import time
 
 TRIES = 5
+# The host compresses images after they are uploaded, so for these only a missing or empty file is wrong
+IMAGES = ('.png', '.jpg', '.jpeg', '.gif', '.webp')
 
 
 def deployed_files():
@@ -26,6 +28,12 @@ def deployed_files():
         if name.endswith('.md') or name == 'config.php':
             continue
         yield name
+
+
+def is_right(name, size):
+    if name.lower().endswith(IMAGES):
+        return bool(size)
+    return size == os.path.getsize(name)
 
 
 class Server:
@@ -81,19 +89,22 @@ def main():
     names = list(deployed_files())
     wrong = []
     for name in names:
-        size, expected = server.size(name), os.path.getsize(name)
-        if size != expected:
-            print(f'Wrong on the server: {name} ({"missing" if size is None else size}, should be {expected} bytes)')
+        size = server.size(name)
+        if not is_right(name, size):
+            print(f'Wrong on the server: {name} ({"missing" if size is None else size}, should be {os.path.getsize(name)} bytes)')
             wrong.append(name)
     print(f'Checked {len(names)} files, {len(wrong)} wrong.')
 
     still_wrong = []
     for name in wrong:
         for attempt in range(TRIES):
-            server.upload(name)
-            if server.size(name) == os.path.getsize(name):
-                print(f'Fixed: {name}')
-                break
+            try:
+                server.upload(name)
+                if is_right(name, server.size(name)):
+                    print(f'Fixed: {name}')
+                    break
+            except ftplib.error_perm as e:  # refused for this file: carry on with the others
+                print(f'Upload refused: {name} ({e})')
             time.sleep(2)
         else:
             still_wrong.append(name)
