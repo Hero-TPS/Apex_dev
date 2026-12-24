@@ -217,6 +217,8 @@ function handleGetBookings()
             // A trip tomorrow: "Tomorrow reminder" to the client (top) and to the passenger
             $waMessages = addWhatsAppTomorrowReminders($pdo, $bookingForWa, $waMessages);
 
+            $costSplit = splitBookingCost($row);
+
             $response['bookings'][] = [
                 'id' => (int) $row['id'],
                 'contact_id' => (int) $row['contact_id'],
@@ -236,6 +238,10 @@ function handleGetBookings()
                     : '',
                 'cost' => 'R' . number_format((float) $row['cost'], 2),
                 'cost_value' => (float) $row['cost'],
+                // Apex's own part (profit on a driver's trip) and the driver's part
+                'apex_value' => $costSplit['apex'],
+                'driver_value' => $costSplit['driver'],
+                'has_driver' => !empty($row['driver_id']),
                 'payment_received' => (bool) $row['payment_received'],
                 'payment_badge' => paymentMethodBadge($row['payment_method'] ?? ''),
                 'payment_method' => normalizePaymentMethod($row['payment_method'] ?? ''),

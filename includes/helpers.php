@@ -522,6 +522,28 @@ function getDriverLegFactor(array $booking): float
 }
 
 /**
+ * Split a booking's cost into Apex's own part and the driver's part.
+ *   - No driver:  everything is Apex's.
+ *   - Driver:     the driver gets the cost of the leg(s) they drive, less the booking fee.
+ *                 Apex keeps the fee, plus the other leg when the driver does only one.
+ *                 No fee (waived or not recorded) = the driver gets the full cost of their leg(s).
+ * Used by: modules/Bookings/api/index.php (dashboard totals)
+ *
+ * @param array $booking  Needs: cost, driver_id, booking_fee, no_booking_fee, is_same_day_return, driver_leg
+ * @return array{apex: float, driver: float}
+ */
+function splitBookingCost(array $booking): array
+{
+    $cost = (float) ($booking['cost'] ?? 0);
+    if (empty($booking['driver_id'])) {
+        return ['apex' => $cost, 'driver' => 0.0];
+    }
+    $fee = empty($booking['no_booking_fee']) ? (float) ($booking['booking_fee'] ?? 0) : 0.0;
+    $driver = max(0.0, round($cost * getDriverLegFactor($booking) - $fee, 2));
+    return ['apex' => round($cost - $driver, 2), 'driver' => $driver];
+}
+
+/**
  * Get the value a system variable held as of a given date, using
  * system_variable_history. Past periods keep the rate that was in
  * effect at the time — changing the current rate never rewrites them.

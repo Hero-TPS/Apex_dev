@@ -109,6 +109,12 @@ include ROOT_DIR . '/includes/header.php';
         function rand(n) {
             return 'R' + Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
         }
+        function exactRand(n) { return 'R' + n.toFixed(2).replace(/\.00$/, ''); }
+        // What the trip brings in: with a driver that is the profit, with the client's price after it
+        function tripCost(b, ofClass) {
+            if (!b.has_driver) return shortCost(b.cost);
+            return exactRand(b.apex_value) + ' <small class="' + (ofClass || 'at-dash-of') + '">of ' + shortCost(b.cost) + '</small>';
+        }
         // Flight number as a Flightradar link (opens in a new tab)
         function flightLink(b, light) {
             if (!b.flight_number || !b.flightradar_url) return '';
@@ -224,7 +230,7 @@ include ROOT_DIR . '/includes/header.php';
                 '<div class="at-dash-next-lbl"><span>' + (current ? 'Current trip' : 'Next trip') + '</span><span>' + escapeHtml(when) + '</span></div>' +
                 '<a class="at-dash-next-body" href="' + viewUrl(trip.id) + '">' +
                 '<div class="at-dash-next-row"><span class="at-dash-next-time">' + escapeHtml(trip.start_time) + '</span>' +
-                '<span class="at-dash-next-cost">' + shortCost(trip.cost) + ' · ' + payment(trip) + '</span></div>' +
+                '<span class="at-dash-next-cost">' + tripCost(trip, 'at-dash-of-light') + ' · ' + payment(trip) + '</span></div>' +
                 '<div class="at-dash-next-who">' + escapeHtml(trip.client_name) + passenger + '</div>' +
                 '<div class="at-dash-next-route">' + escapeHtml(trip.pickup_location) + ' → ' + escapeHtml(trip.destination) + '</div>' +
                 '</a>' +
@@ -268,7 +274,7 @@ include ROOT_DIR . '/includes/header.php';
                 return '<div class="at-dash-it at-dash-done-line" data-href="' + viewUrl(b.id) + '">' +
                     '<span class="at-dash-t">' + escapeHtml(b.start_time) + '</span>' +
                     '<span class="at-dash-m"><div>✓ ' + escapeHtml(b.client_name) + driverTag(b.driver_name) + ' · ' + escapeHtml(b.pickup_location) + ' → ' + escapeHtml(b.destination) + '</div></span>' +
-                    '<span class="at-dash-c">' + shortCost(b.cost) + '</span></div>';
+                    '<span class="at-dash-c">' + tripCost(b) + '</span></div>';
             }
             var overlap = (b.overlaps || []).map(function (o) {
                 return 'overlaps ' + o.start_time + ' ' + o.client_name;
@@ -281,7 +287,7 @@ include ROOT_DIR . '/includes/header.php';
                 '<small>' + escapeHtml(b.pickup_location) + ' → ' + escapeHtml(b.destination) + '</small>' +
                 (overlap ? '<small class="at-dash-ovl-note">' + escapeHtml(overlap) + '</small>' : '') +
                 flightLink(b) + '</span>' +
-                '<span class="at-dash-c">' + shortCost(b.cost) + ' <small class="' + (b.payment_received ? 'at-dash-paid' : 'at-dash-unpaid') + '">' +
+                '<span class="at-dash-c">' + tripCost(b) + (b.has_driver ? '<br>' : ' ') + '<small class="' + (b.payment_received ? 'at-dash-paid' : 'at-dash-unpaid') + '">' +
                 payment(b) + '</small>' + confirmLink(b) + '</span></div>';
         }
 
@@ -312,19 +318,28 @@ include ROOT_DIR . '/includes/header.php';
                 (preLoaded ? 'No trips ' + (isToday ? 'today' : 'on this day') + '.' : 'Loading…') + '</div>');
         }
 
+        // Income is Apex's own part (own trips in full, profit on drivers' trips), like the Financials pages.
+        // Unpaid is what clients still have to pay, so it stays the full price.
         function renderTiles() {
             var offset = dayOffset();
-            var done = 0, booked = 0, unpaid = 0;
+            var done = 0, income = 0, drivers = 0, unpaid = 0, hasDrivers = false;
             bookings.forEach(function (b) {
                 if (b.status === 'completed') done++;
-                booked += b.cost_value || 0;
+                income += b.apex_value || 0;
+                drivers += b.driver_value || 0;
+                if (b.has_driver) hasDrivers = true;
                 if (!b.payment_received) unpaid += b.cost_value || 0;
             });
             var tiles = [[bookings.length, 'trips']];
             if (offset <= 0) tiles.push([done, 'done']);
             if (offset === 1) tiles.push([toConfirmCount(), 'to confirm', toConfirmCount() > 0]);
-            tiles.push([rand(booked), 'booked'], [rand(unpaid), 'unpaid', unpaid > 0]);
-            $('#at-dash-tiles').toggleClass('at-dash-tiles-3', tiles.length === 3).html(tiles.map(function (t) {
+            var counts = tiles.length;
+            tiles.push([rand(income), 'income']);
+            if (hasDrivers) tiles.push([rand(drivers), 'to drivers']);
+            tiles.push([rand(unpaid), 'unpaid', unpaid > 0]);
+            // With drivers the three amounts get a row of their own, under the one or two counts
+            $('#at-dash-tiles').toggleClass('at-dash-tiles-3', tiles.length === 3)
+                .toggleClass('at-dash-tiles-drivers', hasDrivers).toggleClass('at-dash-tiles-one', hasDrivers && counts === 1).html(tiles.map(function (t) {
                 return '<span class="at-dash-tile' + (t[2] ? ' at-dash-tile-warn' : '') + '"><b>' + t[0] + '</b><span>' + t[1] + '</span></span>';
             }).join(''));
         }

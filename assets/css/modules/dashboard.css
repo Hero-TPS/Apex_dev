@@ -61,6 +61,22 @@
 .at-dash-tiles-3 {
   grid-template-columns: repeat(3, 1fr);
 }
+/* A day with drivers: the counts on the first row, income / to drivers / unpaid on the second */
+.at-dash-tiles-drivers {
+  grid-template-columns: repeat(6, 1fr);
+}
+.at-dash-tiles-drivers .at-dash-tile {
+  grid-column: span 2;
+}
+.at-dash-tiles-drivers .at-dash-tile:nth-child(-n + 2) {
+  grid-column: span 3;
+}
+.at-dash-tiles-one .at-dash-tile:nth-child(1) {
+  grid-column: span 6;
+}
+.at-dash-tiles-one .at-dash-tile:nth-child(2) {
+  grid-column: span 2;
+}
 .at-dash-tile {
   background: #fff;
   border-radius: 8px;
@@ -246,6 +262,14 @@
   font-weight: 600;
   text-align: right;
   font-size: 0.9em;
+}
+.at-dash-of {
+  font-weight: 400;
+  color: #777;
+}
+.at-dash-of-light {
+  font-weight: 400;
+  opacity: 0.85;
 }
 .at-dash-paid {
   color: #2e7d32;
