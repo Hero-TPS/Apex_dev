@@ -5,7 +5,7 @@
    Covers: the day overview (Prev / Next, GPS strip, tiles, current or next trip, the day's list)
    and the accordion sections still used by other pages.
    Colours: blue = Apex trips, green = done, orange = free time / between jobs, yellow = overlaps only,
-   purple = drivers, and overlaps covered by a driver.
+   purple = drivers, and an overlapping trip that has its own driver.
 ======================== */
 
 .at-dash {
@@ -279,7 +279,7 @@
   color: #856404 !important;
   white-space: normal !important;
 }
-/* Overlapping trips with different drivers: covered, so no warning colour */
+/* An overlapping trip with its own driver: covered, so no warning colour (the other trip stays yellow) */
 .at-dash-covered {
   background: #efe7fb;
 }

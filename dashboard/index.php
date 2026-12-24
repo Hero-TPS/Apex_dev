@@ -122,9 +122,9 @@ include ROOT_DIR . '/includes/header.php';
         function driverTag(name) {
             return name ? ' <span class="at-dash-driver">👤 ' + escapeHtml(name) + '</span>' : '';
         }
-        // An overlap is covered when the two trips have different drivers (none assigned means Quentin drives)
+        // An overlapping trip is covered when it has its own driver, who is not on the other trip as well
         function isCovered(b) {
-            return b.overlaps.every(function (o) { return (o.driver_name || '') !== (b.driver_name || ''); });
+            return !!b.driver_name && b.overlaps.every(function (o) { return o.driver_name !== b.driver_name; });
         }
         function viewUrl(id) { return BASE + '/modules/Bookings/view.php?id=' + id; }
 
@@ -268,7 +268,7 @@ include ROOT_DIR . '/includes/header.php';
                     '<span class="at-dash-c">' + shortCost(b.cost) + '</span></div>';
             }
             var overlap = (b.overlaps || []).map(function (o) {
-                return 'overlaps ' + o.start_time + ' ' + o.client_name + (o.driver_name ? ' 👤 ' + o.driver_name : '');
+                return 'overlaps ' + o.start_time + ' ' + o.client_name;
             }).join(', ');
             var covered = overlap && isCovered(b);
             return '<div class="at-dash-it' + (overlap ? (covered ? ' at-dash-covered' : ' at-dash-ovl') : '') + '" data-href="' + viewUrl(b.id) + '">' +
