@@ -195,7 +195,20 @@ include ROOT_DIR . '/includes/header.php';
             showDay();
         }
 
-        // The card on today. Current trip: started and not marked done; it stays past its planned end until it is
+        // The trips the user drives. A trip given to a driver is left out, except a same-day round trip where the
+        // driver does one leg: that one counts for the other leg (the return has its own time and direction).
+        function ownTrips() {
+            return bookings.filter(function (b) { return !b.has_driver || b.own_leg; }).map(function (b) {
+                if (b.own_leg !== 'return') return b;
+                return $.extend({}, b, {
+                    start_time: b.return_time || b.start_time,
+                    pickup_location: b.destination,
+                    destination: b.pickup_location
+                });
+            }).sort(function (a, b) { return toMinutes(a.start_time) - toMinutes(b.start_time); });
+        }
+
+        // The card on today, for the user's own trips only (drivers' trips are in the list). Current trip: started and not marked done; it stays past its planned end until it is
         // marked done or a later trip starts. Otherwise the next trip still to come, with a countdown.
         // Earlier trips not marked done stay in the list only (no reminders).
         function renderNext() {
@@ -204,18 +217,20 @@ include ROOT_DIR . '/includes/header.php';
                 return;
             }
             var now = nowMinutes();
-            var started = bookings.filter(function (b) { return toMinutes(b.start_time) <= now; });
+            var own = ownTrips();
+            var started = own.filter(function (b) { return toMinutes(b.start_time) <= now; });
             var lastStarted = started[started.length - 1];
             var current = started.filter(function (b) {
                 var end = toMinutes(b.end_time);
                 if (end !== null && end < toMinutes(b.start_time)) end += 1440; // ends after midnight
                 return b.status !== 'completed' && (b === lastStarted || (end !== null && end > now));
             }).pop();
-            var trip = current || bookings.filter(function (b) {
+            var trip = current || own.filter(function (b) {
                 return b.status !== 'completed' && toMinutes(b.start_time) > now;
             })[0];
             if (!trip) {
-                $('#at-dash-next').html('<div class="at-dash-next at-dash-next-none">✓ No more trips today</div>');
+                $('#at-dash-next').html('<div class="at-dash-next at-dash-next-none">✓ No more trips ' +
+                    (own.length < bookings.length ? 'for you ' : '') + 'today</div>');
                 return;
             }
             var diff = toMinutes(trip.start_time) - now;
@@ -224,7 +239,10 @@ include ROOT_DIR . '/includes/header.php';
             var meta = [];
             if (trip.flight_number) meta.push(flightLink(trip, true));
             if (trip.distance) meta.push(escapeHtml(trip.distance));
-            if (trip.driver_name) meta.push('👤 ' + escapeHtml(trip.driver_name));
+            if (trip.own_leg) {
+                meta.push('You drive the ' + (trip.own_leg === 'return' ? 'return' : 'trip out') + ', 👤 ' + escapeHtml(trip.driver_name) +
+                    ' the ' + (trip.own_leg === 'return' ? 'trip out' : 'return'));
+            }
             $('#at-dash-next').html(
                 '<div class="at-dash-next">' +
                 '<div class="at-dash-next-lbl"><span>' + (current ? 'Current trip' : 'Next trip') + '</span><span>' + escapeHtml(when) + '</span></div>' +

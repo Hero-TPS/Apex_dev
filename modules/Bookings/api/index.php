@@ -218,6 +218,10 @@ function handleGetBookings()
             $waMessages = addWhatsAppTomorrowReminders($pdo, $bookingForWa, $waMessages);
 
             $costSplit = splitBookingCost($row);
+            $ownLeg = null;
+            if (!empty($row['driver_id']) && getDriverLegFactor($row) < 1) {
+                $ownLeg = normalizeDriverLeg($row['driver_leg']) === 'outbound' ? 'return' : 'outbound';
+            }
 
             $response['bookings'][] = [
                 'id' => (int) $row['id'],
@@ -242,6 +246,9 @@ function handleGetBookings()
                 'apex_value' => $costSplit['apex'],
                 'driver_value' => $costSplit['driver'],
                 'has_driver' => !empty($row['driver_id']),
+                // Same-day round trip where the driver does one leg: the leg left for the user ('outbound' or 'return')
+                'own_leg' => $ownLeg,
+                'return_time' => !empty($row['return_pickup_time']) ? date('H:i', strtotime($row['return_pickup_time'])) : null,
                 'payment_received' => (bool) $row['payment_received'],
                 'payment_badge' => paymentMethodBadge($row['payment_method'] ?? ''),
                 'payment_method' => normalizePaymentMethod($row['payment_method'] ?? ''),
