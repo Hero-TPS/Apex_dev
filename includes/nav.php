@@ -67,6 +67,7 @@ function navSections(): array
             'pages' => [
                 ['label' => 'Financial Summary', 'url' => '/modules/Financials/'],
                 ['label' => 'Balance Sheet',     'url' => '/modules/Financials/balance_sheet.php'],
+                ['label' => 'Compare to Last Year', 'url' => '/modules/Financials/last_year.php'],
             ],
         ],
         'location' => [
