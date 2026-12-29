@@ -1225,7 +1225,7 @@ function buildBreadcrumb(array $items): string
  * Apply an optional ?months= override on top of a system-variable months-back
  * value, for a temporary quick view (e.g. "Show Last 12 Months") that doesn't
  * touch the saved setting itself.
- * Used by: Financials/index.php, Financials/balance_sheet.php, Fuel/index.php,
+ * Used by: Financials/balance_sheet.php, Fuel/index.php,
  *          Uber/index.php, Bookings/reports.php
  *
  * @param int $monthsBack  The months-back value from the saved system variable
@@ -1243,7 +1243,7 @@ function applyMonthsOverride(int $monthsBack): int
  * Render a small toggle link for report pages using applyMonthsOverride():
  * "Show Last N Months" when viewing the default range, or "Back to Default"
  * when a temporary override is currently active. Reload-based, not saved.
- * Used by: Financials/index.php, Financials/balance_sheet.php, Fuel/index.php,
+ * Used by: Financials/balance_sheet.php, Fuel/index.php,
  *          Uber/index.php, Bookings/reports.php
  *
  * @param int $currentMonthsBack  The months value currently in effect (after override)

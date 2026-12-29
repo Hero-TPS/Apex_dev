@@ -1,4 +1,7 @@
 <?php
+// modules/Financials/index.php
+// Financial Summary: one month at a time (?month=YYYY-MM, this month by default) with Next / Prev month, like Compare
+// to Last Year. View Weeks loads the month's Mon-Sun weeks from the Financials API.
 
 require_once __DIR__ . '/../../config.php';
 require_once ROOT_DIR . '/includes/auth.php';
@@ -12,34 +15,23 @@ $breadcrumb    = buildBreadcrumb([['label' => 'Financials']]);
 
 include ROOT_DIR . '/includes/header.php';
 
-$monthsBack = (int) getSystemVariable($pdo, 'financial_months_back');
-if ($monthsBack < 1) {
-    $monthsBack = 3;
-}
-$defaultMonthsBack = $monthsBack;
-$monthsBack = applyMonthsOverride($monthsBack);
-echo renderMonthsOverrideToggle($monthsBack, $defaultMonthsBack);
+$tz        = new DateTimeZone(TIME_ZONE);
+$thisMonth = new DateTime((new DateTime('now', $tz))->format('Y-m-01'), $tz);
 
-$months = [];
-$today        = new DateTime();
-$firstOfMonth = new DateTime($today->format('Y-m-01'));
-for ($i = 0; $i < $monthsBack; $i++) {
-    $date  = clone $firstOfMonth;
-    $date->modify("-$i months");
-    $months[] = [
-        'year'  => (int) $date->format('Y'),
-        'month' => (int) $date->format('n'),
-    ];
+// From the first month with any figures up to this month
+$firstMonth = financialsFirstMonth($pdo);
+if ($firstMonth === null || $firstMonth > $thisMonth) {
+    $firstMonth = clone $thisMonth;
 }
-usort($months, function ($a, $b) {
-    if ($a['year'] !== $b['year']) {
-        return $b['year'] - $a['year'];
-    }
-    return $b['month'] - $a['month'];
-});
+$month = clone $thisMonth;
+if (preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', (string) ($_GET['month'] ?? ''))) {
+    $month = new DateTime($_GET['month'] . '-01', $tz);
+}
+$month = max($firstMonth, min($thisMonth, $month));
+$prev  = (clone $month)->modify('-1 month');
+$next  = (clone $month)->modify('+1 month');
 
 // Calculate current working week boundaries (Mon–Sun)
-$tz = new DateTimeZone(TIME_ZONE);
 $todayDt    = new DateTime('now', $tz);
 $dayOfWeek  = (int) $todayDt->format('N'); // 1=Mon, 7=Sun
 $currentWeekMonday = clone $todayDt;
@@ -51,21 +43,32 @@ $currentWeekSunday->setTime(23, 59, 59);
 ?>
 
 <div class="financial-dashboard">
-    <h2>📅 Financial Summary (Last <?= htmlspecialchars($monthsBack) ?> Months)</h2>
+    <div class="at-day-nav">
+        <span class="at-ly-nav-side">
+            <?php if ($prev >= $firstMonth): ?>
+                <a class="page-action-btn back" href="?month=<?= $prev->format('Y-m') ?>">← <?= $prev->format('M') ?></a>
+            <?php endif; ?>
+        </span>
+        <span class="at-ly-month"><strong><?= $month->format('F Y') ?></strong></span>
+        <span class="at-ly-nav-side">
+            <?php if ($next <= $thisMonth): ?>
+                <a class="page-action-btn back" href="?month=<?= $next->format('Y-m') ?>"><?= $next->format('M') ?> →</a>
+            <?php endif; ?>
+        </span>
+    </div>
 
-    <?php foreach ($months as $m):
-        $metrics    = getMonthlyMetrics($pdo, $m['year'], $m['month']);
-        $monthLabel = date('F Y', mktime(0, 0, 0, $m['month'], 1, $m['year']));
+    <?php
+        $m       = ['year' => (int) $month->format('Y'), 'month' => (int) $month->format('n')];
+        $metrics = getMonthlyMetrics($pdo, $m['year'], $m['month']);
 
-        $monthStart = new DateTime("{$m['year']}-{$m['month']}-01", $tz);
-        $monthEnd   = clone $monthStart;
+        $monthEnd = clone $month;
         $monthEnd->modify('last day of this month');
         $monthEnd->setTime(23, 59, 59);
-        $isInProgressMonth = ($currentWeekMonday <= $monthEnd && $currentWeekSunday >= $monthStart);
+        $isInProgressMonth = ($currentWeekMonday <= $monthEnd && $currentWeekSunday >= $month);
     ?>
         <div class="financial-month-block<?= $isInProgressMonth ? ' week-in-progress-block' : '' ?>" data-year="<?= $m['year'] ?>" data-month="<?= $m['month'] ?>">
             <div class="month-header">
-                <h3><?= htmlspecialchars($monthLabel) ?><?= $isInProgressMonth ? ' <span class="week-in-progress">⏳ In Progress</span>' : '' ?></h3>
+                <h3>Net profit<?= $isInProgressMonth ? ' <span class="week-in-progress">⏳ In Progress</span>' : '' ?></h3>
                 <span class="net-amount <?= ($metrics['net_profit'] >= 0) ? 'profit' : 'loss' ?>">
                     R<?= number_format($metrics['net_profit'], 2) ?>
                 </span>
@@ -103,7 +106,6 @@ $currentWeekSunday->setTime(23, 59, 59);
             </button>
             <div class="weeks-container hidden"></div>
         </div>
-    <?php endforeach; ?>
 </div>
 
 <script>

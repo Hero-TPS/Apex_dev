@@ -344,7 +344,8 @@
 }
 
 /* ========================
-   Compare to Last Year (last_year.php). The month bar uses at-day-nav from bookings.css.
+   Compare to Last Year (last_year.php). The month bar uses at-day-nav from bookings.css;
+   the Financial Summary has the same bar.
    Colours: Apex blue, Uber red, fuel purple, last year grey.
 ======================== */
 

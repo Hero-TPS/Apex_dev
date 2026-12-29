@@ -28,6 +28,29 @@ function getWeeksInMonth(int $year, int $month): int
 }
 
 /**
+ * First day of the first month with any figures (Uber, fuel or a booking), or null when there are none.
+ * Used by: modules/Financials/index.php
+ */
+function financialsFirstMonth(PDO $pdo): ?DateTime
+{
+    $tz = new DateTimeZone(TIME_ZONE);
+    $first = null;
+    foreach (["SELECT MIN(week_start) FROM uber_income", "SELECT MIN(log_timestamp) FROM fuel_logs"] as $sql) {
+        $unix = (int) $pdo->query($sql)->fetchColumn();
+        if ($unix > 0) {
+            $date = (new DateTime('@' . $unix))->setTimezone($tz);
+            $first = $first === null ? $date : min($first, $date);
+        }
+    }
+    $trip = $pdo->query("SELECT MIN(trip_date) FROM bookings WHERE trip_date > '2000-01-01'")->fetchColumn();
+    if ($trip) {
+        $date = new DateTime($trip, $tz);
+        $first = $first === null ? $date : min($first, $date);
+    }
+    return $first === null ? null : new DateTime($first->format('Y-m-01'), $tz);
+}
+
+/**
  * Calculate km driven in a period using odometer delta.
  *
  * Returns the difference between the last odo_km on or before $endUnix
