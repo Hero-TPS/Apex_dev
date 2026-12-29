@@ -1,7 +1,7 @@
 <?php
 // modules/Financials/last_year_helper.php
 // Compare to Last Year: a month's Mon-Sun weeks against the same weeks last year (364 days earlier, so a Monday
-// meets a Monday and the holidays line up), and what is still needed to match last year's income after costs.
+// meets a Monday and the holidays line up).
 // Read only. The figures per week come from getWeeklyMetrics(), the same as the weeks on the Financial Summary.
 // Used by: modules/Financials/last_year.php
 
@@ -42,8 +42,7 @@ function lastYearFirstMonth(PDO $pdo): ?DateTime
 /**
  * The weeks that start in the month, each with this year's and last year's figures.
  * status: done (counted in the totals), waiting (finished, Uber not entered yet), running or future.
- * expected: this year's figures with last year's filled in for what is not known yet (Uber, fuel, vehicle costs).
- * @return array<int, array{monday: DateTime, sunday: DateTime, last_monday: DateTime, last_sunday: DateTime, status: string, now: array, last: array, expected: array}>
+ * @return array<int, array{monday: DateTime, sunday: DateTime, last_monday: DateTime, last_sunday: DateTime, status: string, now: array, last: array}>
  */
 function lastYearWeeks(PDO $pdo, DateTime $month, DateTime $now): array
 {
@@ -72,27 +71,16 @@ function lastYearWeeks(PDO $pdo, DateTime $month, DateTime $now): array
 
         $thisYear = getWeeklyMetrics($pdo, $monday->getTimestamp(), $sunday->getTimestamp());
         $lastYear = getWeeklyMetrics($pdo, $lastMonday->getTimestamp(), $lastSunday->getTimestamp());
-        $expected = $thisYear;
-        if ($status !== 'done') {
-            if (!$hasUber) {
-                $expected['uber_income'] = $lastYear['uber_income'];
-                $expected['uber_additional_costs'] = $lastYear['uber_additional_costs'];
-            }
-            if ($status !== 'waiting') {
-                $expected['fuel_cost'] = max($thisYear['fuel_cost'], $lastYear['fuel_cost']);
-            }
-        }
-
         $weeks[] = [
             'monday' => clone $monday, 'sunday' => $sunday, 'last_monday' => $lastMonday, 'last_sunday' => $lastSunday,
-            'status' => $status, 'now' => $thisYear, 'last' => $lastYear, 'expected' => $expected,
+            'status' => $status, 'now' => $thisYear, 'last' => $lastYear,
         ];
         $monday->modify('+7 days');
     }
     return $weeks;
 }
 
-/** Add up the LASTYEAR_LINES of the given weeks for one side (now, last or expected), with 'income' = after costs. */
+/** Add up the LASTYEAR_LINES of the given weeks for one side (now or last), with 'income' = after costs. */
 function lastYearTotals(array $weeks, string $side): array
 {
     $totals = array_fill_keys(array_keys(LASTYEAR_LINES), 0.0) + ['income' => 0.0];
@@ -103,89 +91,6 @@ function lastYearTotals(array $weeks, string $side): array
         }
     }
     return $totals;
-}
-
-/**
- * What the month needs to match last year's income after costs.
- * needed = the Apex income for the whole month that gets there, given the expected Uber and costs; have = Apex so far,
- * including what is booked; left = still to book (0 when already there); weeks = still to book per week that can still
- * take bookings (keyed as in $weeks), shared out by how far each is behind the same week last year.
- * @return array{target: float, needed: float, have: float, left: float, weeks: array<int, float>}
- */
-function lastYearPlan(array $weeks): array
-{
-    $expected = lastYearTotals($weeks, 'expected');
-    $target = lastYearTotals($weeks, 'last')['income'];
-    $have = $expected['booking_income'];
-    $needed = $target - ($expected['income'] - $have);
-    $left = max(0.0, round($needed - $have));
-
-    $gaps = [];
-    foreach ($weeks as $i => $week) {
-        if (in_array($week['status'], ['running', 'future'], true)) {
-            $gaps[$i] = max(0.0, $week['last']['booking_income'] - $week['now']['booking_income']);
-        }
-    }
-    $share = [];
-    $sum = array_sum($gaps);
-    $rest = $left;
-    $lastKey = array_key_last($gaps);
-    foreach ($gaps as $i => $gap) {
-        $share[$i] = $i === $lastKey ? max(0.0, $rest) : round($sum > 0 ? $left * $gap / $sum : $left / count($gaps));
-        $rest -= $share[$i];
-    }
-    return ['target' => $target, 'needed' => $needed, 'have' => $have, 'left' => $left, 'weeks' => $share];
-}
-
-/** Average income of your own bookings (no other driver) over the last 90 days; 0 when there are none. */
-function lastYearAverageTrip(PDO $pdo, DateTime $now): float
-{
-    $stmt = $pdo->prepare("SELECT AVG(cost) FROM bookings WHERE driver_id IS NULL AND cost > 0 AND trip_date BETWEEN ? AND ?");
-    $stmt->execute([(clone $now)->modify('-90 days')->format('Y-m-d'), $now->format('Y-m-d')]);
-    return (float) $stmt->fetchColumn();
-}
-
-/** Prebookings from today in the given weeks that are not converted to a booking yet. @return array{trips: int, total: float} */
-function lastYearPrebookings(PDO $pdo, array $weeks, DateTime $now): array
-{
-    $stmt = $pdo->prepare(
-        "SELECT COUNT(*) AS trips, COALESCE(SUM(cost), 0) AS total FROM prebookings
-         WHERE converted_booking_id IS NULL AND trip_date BETWEEN ? AND ?"
-    );
-    $from = max($weeks[0]['monday']->format('Y-m-d'), $now->format('Y-m-d'));
-    $stmt->execute([$from, end($weeks)['sunday']->format('Y-m-d')]);
-    $row = $stmt->fetch(PDO::FETCH_ASSOC);
-    return ['trips' => (int) $row['trips'], 'total' => (float) $row['total']];
-}
-
-/**
- * Clients who travelled last year in the weeks that can still take bookings, and have no booking or open prebooking
- * in this month's weeks. Highest income last year first; archived clients are left out.
- * @return array<int, array{id: int, name: string, first_trip: string, trips: int, total: float}>
- */
-function lastYearClientsToContact(PDO $pdo, array $weeks): array
-{
-    $open = array_values(array_filter($weeks, fn($w) => in_array($w['status'], ['running', 'future'], true)));
-    if (!$open) {
-        return [];
-    }
-    $from = $weeks[0]['monday']->format('Y-m-d');
-    $to = end($weeks)['sunday']->format('Y-m-d');
-    $stmt = $pdo->prepare(
-        "SELECT c.id, c.name, MIN(b.trip_date) AS first_trip, COUNT(*) AS trips,
-                SUM(CASE WHEN b.driver_id IS NOT NULL THEN COALESCE(b.booking_fee, 0) ELSE b.cost END) AS total
-         FROM bookings b JOIN contacts c ON c.id = b.contact_id
-         WHERE b.trip_date BETWEEN ? AND ? AND c.is_archived = 0
-           AND NOT EXISTS (SELECT 1 FROM bookings n WHERE n.contact_id = c.id AND n.trip_date BETWEEN ? AND ?)
-           AND NOT EXISTS (SELECT 1 FROM prebookings p WHERE p.contact_id = c.id AND p.converted_booking_id IS NULL
-                           AND p.trip_date BETWEEN ? AND ?)
-         GROUP BY c.id, c.name
-         ORDER BY total DESC, first_trip"
-    );
-    $stmt->execute([
-        $open[0]['last_monday']->format('Y-m-d'), end($open)['last_sunday']->format('Y-m-d'), $from, $to, $from, $to,
-    ]);
-    return $stmt->fetchAll(PDO::FETCH_ASSOC);
 }
 
 /** Whole rands: R1,234 or -R1,234 */
