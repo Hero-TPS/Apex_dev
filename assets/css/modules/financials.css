@@ -349,11 +349,11 @@
    Colours: Apex blue, Uber red, fuel purple, last year grey.
 ======================== */
 
-.at-ly-nav-side { width: 84px; }
-.at-ly-nav-side .page-action-btn { width: 84px; min-width: 0; padding: 10px 6px; }
-.at-ly-month { flex: 1; text-align: center; line-height: 1.2; }
-.at-ly-month strong { display: block; font-size: 17px; }
-.at-ly-month small { color: #666; font-size: 13px; }
+/* Month bar: renderMonthNav() and assets/js/month-nav.js */
+.at-month-side { width: 84px; }
+.at-month-side .page-action-btn { width: 84px; min-width: 0; padding: 10px 6px; }
+#monthNote { display: block; font-weight: 400; white-space: nowrap; }
+.at-month-loading { opacity: 0.4; pointer-events: none; }
 
 .at-ly-note { background: #fff8ee; border-radius: 6px; padding: 8px 12px; margin-bottom: 10px; font-size: 14px; }
 

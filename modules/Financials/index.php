@@ -28,8 +28,6 @@ if (preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', (string) ($_GET['month'] ?? ''))) {
     $month = new DateTime($_GET['month'] . '-01', $tz);
 }
 $month = max($firstMonth, min($thisMonth, $month));
-$prev  = (clone $month)->modify('-1 month');
-$next  = (clone $month)->modify('+1 month');
 
 // Calculate current working week boundaries (Mon–Sun)
 $todayDt    = new DateTime('now', $tz);
@@ -43,20 +41,9 @@ $currentWeekSunday->setTime(23, 59, 59);
 ?>
 
 <div class="financial-dashboard">
-    <div class="at-day-nav">
-        <span class="at-ly-nav-side">
-            <?php if ($prev >= $firstMonth): ?>
-                <a class="page-action-btn back" href="?month=<?= $prev->format('Y-m') ?>">← <?= $prev->format('M') ?></a>
-            <?php endif; ?>
-        </span>
-        <span class="at-ly-month"><strong><?= $month->format('F Y') ?></strong></span>
-        <span class="at-ly-nav-side">
-            <?php if ($next <= $thisMonth): ?>
-                <a class="page-action-btn back" href="?month=<?= $next->format('Y-m') ?>"><?= $next->format('M') ?> →</a>
-            <?php endif; ?>
-        </span>
-    </div>
+    <?= renderMonthNav($month, $firstMonth, $thisMonth) ?>
 
+    <div id="monthBody">
     <?php
         $m       = ['year' => (int) $month->format('Y'), 'month' => (int) $month->format('n')];
         $metrics = getMonthlyMetrics($pdo, $m['year'], $m['month']);
@@ -106,7 +93,10 @@ $currentWeekSunday->setTime(23, 59, 59);
             </button>
             <div class="weeks-container hidden"></div>
         </div>
+    </div>
 </div>
+
+<script src="<?= assetUrl('/assets/js/month-nav.js') ?>"></script>
 
 <script>
     function formatSA(dateObj) {

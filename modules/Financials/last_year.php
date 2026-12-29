@@ -33,8 +33,6 @@ if (preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', (string) ($_GET['month'] ?? ''))) {
     $month = new DateTime($_GET['month'] . '-01', $tz);
 }
 $month = max($firstMonth, min($lastMonth, $month));
-$prev  = (clone $month)->modify('-1 month');
-$next  = (clone $month)->modify('+1 month');
 
 $weeks    = lastYearWeeks($pdo, $month, $now);
 $counted  = array_values(array_filter($weeks, fn($w) => $w['status'] === 'done'));
@@ -74,24 +72,10 @@ include ROOT_DIR . '/includes/header.php';
 ?>
 
 <div class="at-ly">
-    <div class="at-day-nav">
-        <span class="at-ly-nav-side">
-            <?php if ($prev >= $firstMonth): ?>
-                <a class="page-action-btn back" href="?month=<?= $prev->format('Y-m') ?>">← <?= $prev->format('M') ?></a>
-            <?php endif; ?>
-        </span>
-        <span class="at-ly-month">
-            <strong><?= $month->format('F Y') ?></strong>
-            <small>vs <?= $month->format('M') . ' ' . $yearLast ?> ·
-                <?= $closed ? 'finished' : ($counted ? count($counted) . ' of ' . count($weeks) . ' weeks' : 'looking ahead') ?></small>
-        </span>
-        <span class="at-ly-nav-side">
-            <?php if ($next <= $lastMonth): ?>
-                <a class="page-action-btn back" href="?month=<?= $next->format('Y-m') ?>"><?= $next->format('M') ?> →</a>
-            <?php endif; ?>
-        </span>
-    </div>
+    <?= renderMonthNav($month, $firstMonth, $lastMonth, 'vs ' . $month->format('M') . ' ' . $yearLast . ' · '
+        . ($closed ? 'finished' : ($counted ? count($counted) . ' of ' . count($weeks) . ' weeks' : 'ahead'))) ?>
 
+    <div id="monthBody">
     <?php if ($noLastYear): ?>
         <div class="at-ly-note">There are no figures for these weeks last year, so there is nothing to compare with yet.</div>
     <?php endif; ?>
@@ -170,6 +154,9 @@ include ROOT_DIR . '/includes/header.php';
 
     <p class="at-ly-foot">Income = Apex + Uber, less fuel, car rental and vehicle costs. Weeks run Monday to Sunday and are matched with the
         same week last year, so the totals differ from the calendar months on the Financial Summary.</p>
+    </div>
 </div>
+
+<script src="<?= assetUrl('/assets/js/month-nav.js') ?>"></script>
 
 <?php include ROOT_DIR . '/includes/footer.php'; ?>

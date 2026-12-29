@@ -51,6 +51,34 @@ function financialsFirstMonth(PDO $pdo): ?DateTime
 }
 
 /**
+ * The month bar: previous month, the month (tap it to pick one), next month. assets/js/month-nav.js changes the month
+ * without reloading the page: it replaces #monthBody, which the page must have around everything that belongs to the
+ * month. Without JavaScript the buttons are plain ?month=YYYY-MM links.
+ * Used by: modules/Financials/index.php, modules/Financials/last_year.php
+ */
+function renderMonthNav(DateTime $month, DateTime $first, DateTime $last, string $note = ''): string
+{
+    $button = function (string $id, DateTime $to, string $text) use ($first, $last): string {
+        $hidden = ($to < $first || $to > $last) ? ' style="display:none"' : '';
+        return '<span class="at-month-side"><a id="' . $id . '" class="page-action-btn back" href="?month=' . $to->format('Y-m') . '"'
+            . $hidden . '>' . $text . '</a></span>';
+    };
+    $prev = (clone $month)->modify('-1 month');
+    $next = (clone $month)->modify('+1 month');
+    $today = (new DateTime('now', new DateTimeZone(TIME_ZONE)))->format('Y-m');
+
+    return '<div class="at-day-nav" id="monthNav" data-month="' . $month->format('Y-m') . '" data-first="' . $first->format('Y-m')
+        . '" data-last="' . $last->format('Y-m') . '" data-today="' . $today . '">'
+        . $button('prevMonthBtn', $prev, '← ' . $prev->format('M'))
+        . '<label class="at-day-label" title="Pick a month"><strong id="monthLabel">' . $month->format('F Y') . '</strong>'
+        . '<small id="monthNote">' . htmlspecialchars($note) . '</small>'
+        . '<input type="month" id="monthPicker" class="at-day-picker" aria-label="Pick a month" value="' . $month->format('Y-m')
+        . '" min="' . $first->format('Y-m') . '" max="' . $last->format('Y-m') . '"></label>'
+        . $button('nextMonthBtn', $next, $next->format('M') . ' →')
+        . '</div>';
+}
+
+/**
  * Calculate km driven in a period using odometer delta.
  *
  * Returns the difference between the last odo_km on or before $endUnix
