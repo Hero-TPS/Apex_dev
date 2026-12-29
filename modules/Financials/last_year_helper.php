@@ -50,14 +50,12 @@ function lastYearWeeks(PDO $pdo, DateTime $month, DateTime $now): array
     if ($monday->format('N') !== '1') {
         $monday->modify('next monday');
     }
-    $entry = $pdo->prepare("SELECT COUNT(*) FROM uber_income WHERE week_start = ?");
     $weeks = [];
     while ($monday->format('Y-m') === $month->format('Y-m')) {
         $sunday = (clone $monday)->modify('+6 days')->setTime(23, 59, 59);
         $lastMonday = (clone $monday)->modify('-364 days');
         $lastSunday = (clone $sunday)->modify('-364 days');
-        $entry->execute([$monday->getTimestamp()]);
-        $hasUber = (int) $entry->fetchColumn() > 0;
+        $hasUber = findUberWeek($pdo, $monday->getTimestamp()) !== null;
 
         if ($monday > $now) {
             $status = 'future';

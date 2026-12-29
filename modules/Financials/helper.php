@@ -67,6 +67,23 @@ function getOdoKmForPeriod(PDO $pdo, int $startUnix, int $endUnix): float
 }
 
 /**
+ * The Uber entry of the week that starts on this Monday, or null. Some entries are not saved at exactly Monday 00:00
+ * SAST (saved from another time zone), so any entry from half a day before the Monday up to half a day before the
+ * next Monday counts; the one closest to the Monday wins.
+ * Used by: getWeeklyMetrics(), lastYearWeeks() in last_year_helper.php
+ */
+function findUberWeek(PDO $pdo, int $mondayUnix): ?array
+{
+    $stmt = $pdo->prepare(
+        "SELECT id, total_income, cash_received, total_trips, rental_override
+         FROM uber_income WHERE week_start >= ? AND week_start < ?
+         ORDER BY ABS(CAST(week_start AS SIGNED) - ?) LIMIT 1"
+    );
+    $stmt->execute([$mondayUnix - 43200, $mondayUnix - 43200 + 7 * 86400, $mondayUnix]);
+    return $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
+}
+
+/**
  * Get financial metrics for a single week (Mon–Sun, SAST).
  *
  * @param  PDO $pdo
@@ -105,12 +122,7 @@ function getWeeklyMetrics(PDO $pdo, int $startUnix, int $endUnix): array
     $bookingTrips  = (int)   $row['trips'];
 
     // === UBER income ===
-    $stmt = $pdo->prepare(
-        "SELECT id, total_income, cash_received, total_trips, rental_override
-         FROM uber_income WHERE week_start = ?"
-    );
-    $stmt->execute([$startUnix]);
-    $uber = $stmt->fetch(PDO::FETCH_ASSOC);
+    $uber = findUberWeek($pdo, $startUnix);
 
     $uberIncome   = (float) ($uber['total_income']  ?? 0);
     $uberCash     = (float) ($uber['cash_received'] ?? 0);

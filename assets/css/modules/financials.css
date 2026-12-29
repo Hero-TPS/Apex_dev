@@ -371,6 +371,7 @@
 .at-ly-table .at-ly-good { color: #1e8449; }
 .at-ly-table .at-ly-bad { color: #b03a2e; }
 .at-ly-totals td:nth-child(2), .at-ly-totals td:nth-child(4) { font-weight: 600; }
+.at-ly-totals th small { display: block; font-weight: 400; font-size: 11px; }
 .at-ly-totals td:nth-child(3) { color: #555; }
 .at-ly-totals .at-ly-sum td { background: #f0f0f0; border-top: 2px solid #bbb; font-weight: 700; font-size: 16px; }
 .at-ly-weeks td { font-weight: 600; }

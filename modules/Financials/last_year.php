@@ -120,7 +120,7 @@ include ROOT_DIR . '/includes/header.php';
 
     <table class="at-ly-table at-ly-totals">
         <tr><th><?= $counted ? count($counted) . ' week' . (count($counted) === 1 ? '' : 's') : $monthName ?></th>
-            <th><?= $counted ? $yearNow : 'Booked' ?></th><th><?= $yearLast ?></th><th>Difference</th></tr>
+            <th><?= $counted ? $yearNow : 'Booked' ?></th><th><?= $yearLast ?><?= $counted && !$closed ? '<small>same weeks</small>' : '' ?></th><th>Difference</th></tr>
         <?php foreach (LASTYEAR_LINES as $key => [$label, $sign]): ?>
             <tr><td><?= $label ?></td>
                 <?php $value = $counted ? $totals[$key] : ($key === 'booking_income' ? $booked : null); ?>
