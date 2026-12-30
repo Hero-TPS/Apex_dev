@@ -1,25 +1,39 @@
 # Claude Session Context — Apex Transit Intranet
 
-## Delivery
-- Files are always delivered as a downloadable zip, with the files at their repo paths. He unzips and commits using `GIT_COMMANDS.md` — no need to tell him how. Never deliver files as Artifacts, pasted chat text, diffs or patches.
-- PHP and CSS files are complete, drop-in files (a touched module CSS file in full, never a snippet).
-- SQL is always a new file in `migrations/` named `YYYYMMDD_HHMM_description.sql`, never inline-only in chat or embedded in PHP. State up front when a zip needs a migration.
-- **"show"** = display the full file content in chat, never a summary or table.
-- While a piece of work is still being iterated on, version the zip name (`fleet-report-piece2.zip`). Files inside the zip keep their real names.
-- Add a comment at the top of every file touched in a chat, with its path from the repo root (e.g. `modules/Bookings/api/index.php`). No need to rescan files that aren't touched.
+**Current plan: PRO**
 
-## Working Rules
-- Discuss before building. Ask first, unless explicitly told to build.
+The line above decides how work is delivered: follow **Pro plan** or **Free plan** below, never a mix of the two. Everything outside those two sections applies on both plans. When Quentin says he has changed plan, change that one line. If it does not match what he says in the chat, what he says wins.
+
+## Working Rules (both plans)
+- Discuss before building, with an example or mock-up when it changes how something looks. Ask first, unless explicitly told to build.
 - Don't assume the next priority — confirm before building past what was asked.
-- Never commit, push or pull, and never offer to, unless explicitly told to. He is on the free Claude plan.
+- State up front when a change needs a migration. He assumes none is needed if it isn't mentioned.
+- SQL is always a new file in `migrations/` (see Migrations), never inline-only in chat or embedded in PHP.
+- **"show"** = display the full file content in chat, never a summary or table.
+- Add a comment at the top of every file touched in a chat, with its path from the repo root (e.g. `modules/Bookings/api/index.php`). No need to rescan files that aren't touched.
+- Run `php -l` on every PHP file touched before delivering it.
+- The site is not run from a local server: `main` goes to the dev site and he tests there. Don't remind him to add gitignored files such as `config.php`.
+- Always give SSH-style remotes and clone URLs (`git@github.com:Hero-TPS/Apex_dev.git`), never HTTPS. He asks for git commands himself when he wants them.
 
-## Local Copy & Git
-- The local copy of the repo is only a backup — the site is not run from a local server. Don't remind him to add gitignored files such as `config.php`.
-- He uses the local copy to unzip files, then pulls, commits and pushes with git over SSH. Always give SSH-style remotes and clone URLs (`git@github.com:Hero-TPS/Apex_dev.git`), never HTTPS.
-- He asks for git commands himself when he wants them.
+## Pro plan: Claude commits and pushes
+- Claude works in its own clone and delivers by commit and push to `main`. No zips and no git steps for him, no branch or pull request unless he asks.
+- Nothing is committed or pushed until he says so. Build, test, tell him what changed, then wait.
+- **"push"** = commit all pending changes (Claude writes the message), push to `main`, wait for the dev deploy, then reply with the commit link.
+- **"dpl"** = run the Deploy to Live workflow (`deploy-to-live.yml`), then reply when the upload in `Apex_live` has finished too.
+- Each word approves that one step, once. A "push" is never followed by a deploy to live without "dpl".
+- Run `git fetch` before starting and again before pushing: he sometimes edits files on GitHub himself. Never force-push.
+- His local copy is only a backup and is usually behind GitHub.
+
+## Free plan: Claude delivers zips
+- Never commit, push or pull, and never offer to, unless explicitly told to. "push" and "dpl" don't apply: he runs git himself.
+- Files are always delivered as a downloadable zip, with the files at their repo paths. He unzips and commits using `GIT_COMMANDS.md` Part 2, so there is no need to tell him how. Never deliver files as Artifacts, pasted chat text, diffs or patches.
+- PHP and CSS files are complete, drop-in files (a touched module CSS file in full, never a snippet).
+- While a piece of work is still being iterated on, version the zip name (`fleet-report-piece2.zip`). Files inside the zip keep their real names.
+- Session time is limited: break a big build into small pieces that can each be deployed on their own, and only fetch the repo again when he says he changed something.
+- He uses the local copy to unzip files, then pulls, commits and pushes with git over SSH.
 
 ## Migrations
-- A new migration is its own file in `migrations/`, with its exact path. He runs it himself from Services → Database Updates — never mark anything applied for him. `schema_migrations` in each database is the record of what has run; there is no checklist file.
+- A new migration is its own file in `migrations/` named `YYYYMMDD_HHMM_description.sql`; give him its exact path. He runs it himself from Services → Database Updates — never mark anything applied for him. `schema_migrations` in each database is the record of what has run; there is no checklist file.
 - Never edit a migration that has run anywhere — add a new file.
 - Write it safe to run twice (`IF NOT EXISTS`, `INSERT IGNORE`). Plain DDL/DML only (no triggers, stored procedures or `DELIMITER`). Data fixes must not depend on one database's data.
 - Database structure is never changed by hand in phpMyAdmin — only through a file in `migrations/`, so dev and live stay reproducible.
@@ -37,6 +51,7 @@
 - Money shows as `R1 500` / `R1 500.50` (`formatMoney()`), dates as DD/MM/YYYY and DD/MM/YYYY HH:MM (`formatDate()`, `formatDateTime()`) — in PHP from `includes/helpers.php`, in JS from `assets/js/common.js`. Never format them by hand.
 - Questions and messages use `askConfirm()` / `showAlert()` from `assets/js/common.js`, never the browser's `confirm()` / `alert()`.
 - Button colours: blue = open or edit, green = save or add, red = delete, grey = back or cancel, orange = change a state.
+- The page list for the Home menu, the section dropdowns and the floating bar's Menu is `navSections()` in `includes/nav.php`. Add every new page there, not in a menu of its own.
 - Booking cancellations are hard-deleted — there is no `cancelled` status to filter on.
 
 ## CSS

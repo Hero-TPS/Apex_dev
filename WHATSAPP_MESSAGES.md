@@ -35,7 +35,7 @@ stored text.
 invoices use them too. The WhatsApp page links to that field.
 
 **Fixed layout words** of the combined bookings message ("at"/"om",
-"Payment Received"/"Betaling ontvang") are not editable in the intranet. Change them
+"Prepaid"/"Vooruitbetaal") are not editable in the intranet. Change them
 in `WHATSAPP_FIXED_WORDS` near the top of `modules/WhatsApp/helpers.php`.
 
 ---
@@ -46,8 +46,8 @@ in `WHATSAPP_FIXED_WORDS` near the top of `modules/WhatsApp/helpers.php`.
 
 | Has an Afrikaans box | English only |
 |---|---|
-| Booking / Clients menu messages to the client | Messages to passengers |
-| Tomorrow's Confirmations | Message to driver |
+| Booking / Clients menu messages to the client | Messages to passengers, the tomorrow reminder included |
+| Tomorrow's Confirmations | Messages to the driver (one booking, or combined) |
 | Prebooking reminder | Uber fleet manager report |
 | Combined bookings message | |
 | Snippets, except the two review links (Afrikaans used only inside client messages) | |
@@ -71,12 +71,12 @@ confusing. A client's home language is the personal touch.
   Saving refuses a ticked message that uses a booking-only placeholder such as
   `{date}` or `{cost}`, in English or Afrikaans, and names it.
 - **Fixed jobs** (Tomorrow's Confirmations, Prebooking reminder, Driver, Combined
-  bookings, Uber report) are triggered by their own page or button and show
+  bookings to the client or the driver, Uber report) are triggered by their own page or button and show
   "Used for: ..." read-only.
 
 **Preview:** at the bottom of the edit form, type a booking number (empty = latest
 booking) and press Preview to see the text as typed, side by side in English and
-Afrikaans. Snippets use sample values (R75.00, 16:30, Franschhoek). Prebooking
+Afrikaans. Snippets use sample values (R75, 16:30, Franschhoek). Prebooking
 reminders and the Uber report have no preview.
 
 ---
@@ -90,8 +90,11 @@ file.
    only shows on dev.
 2. The dev server saves e.g. `migrations/20261201_1403_whatsapp_messages_export.sql`
    in its own folder, records it as done on dev, and your browser downloads it.
-3. Copy the file into `migrations/` in the local copy, commit and push.
-4. Deploy to live, then on **live** run it under Services → Database Updates.
+3. Get the file onto GitHub:
+   - **Pro plan:** attach the downloaded file in the chat and say **push**. Claude adds it to `migrations/` unchanged.
+   - **Free plan:** copy it into `migrations/` in the local copy, commit and push.
+4. Deploy to live (Pro: **dpl**. Free: `GIT_COMMANDS.md` section 7), then on **live** run it under
+   Services → Database Updates.
 
 ### What the export does on live
 

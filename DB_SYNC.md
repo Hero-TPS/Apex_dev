@@ -2,9 +2,10 @@
 
 Use this whenever dev data is stale and you want to pull a fresh copy of the
 live database down to the dev database (both hosted, both accessed via
-phpMyAdmin) for testing. This is the **reverse** direction of `DEPLOY.md`
-(which pushes dev *files* to live) — this doc is about pulling live *data*
-down to dev.
+phpMyAdmin) for testing. This is the **reverse** direction of a live deploy
+(which sends dev *files* to live, see `DEV_WORKFLOW.md`) — this doc is about
+pulling live *data* down to dev. It is the same on the Pro and the free plan:
+I do it myself.
 
 > ⚠️ This overwrites the dev database. Any dev-only test data will be lost.
 > If you've got dev records you want to keep, note them down before

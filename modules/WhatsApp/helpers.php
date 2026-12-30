@@ -39,7 +39,7 @@ const WHATSAPP_SNIPPETS = [
     'after_hours_notice' => [
         'appears_in' => 'After-hours trips: booking messages, combined message and booking view',
         'variables'  => [
-            'amount' => "The booking's after-hours charge without the R, e.g. 75.00 (type the R in front yourself)",
+            'amount' => "The booking's after-hours charge without the R, e.g. 75 (type the R in front yourself)",
         ],
     ],
     'return_trip_line' => [
@@ -848,7 +848,7 @@ function whatsAppListAfrikaansStatus(array $tpl): string
 
 /** Sample values for previewing snippets (they do not depend on one booking). */
 const WHATSAPP_SNIPPET_PREVIEW_VALUES = [
-    'amount' => '75.00',
+    'amount' => '75',
     'time'   => '16:30',
     'place'  => 'Franschhoek',
 ];

@@ -5,6 +5,37 @@ Branches: `main` (dev + live). Any other branch does not deploy.
 
 Type only the CAPITAL words: `ZIPNAME`, `BRANCHNAME`, `MESSAGE`, `FILE`, `HASH`, `RUNID`.
 
+The line **Current plan** at the top of `CLAUDE.md` says which part applies.
+
+---
+
+# Part 1 — Pro plan
+
+Claude runs git. In the chat:
+
+| I type | What happens |
+|---|---|
+| **push** | Claude commits everything waiting, pushes to `main`, and dev deploys |
+| **dpl** | Claude deploys `main` to live |
+
+The only thing I may want to run myself is this, to bring the local copy (my backup) up to date:
+
+```bash
+cd ~/Projects/Apex-Transit/Apex_dev && git status
+```
+Must say `On branch main` and `nothing to commit, working tree clean`. If not, see sections 2 and 3.
+
+```bash
+git pull --ff-only
+```
+Gets everything Claude pushed. `--ff-only` refuses instead of merging if the local copy has commits of its own.
+
+---
+
+# Part 2 — Free plan
+
+I run git myself. Coming back from Pro, first run the two commands in Part 1: the local copy will be behind.
+
 ---
 
 ## 0. Three places (read this first)
@@ -84,7 +115,7 @@ Go to another branch and update it.
 
 ## 4. Unzip, check, commit, push
 
-Switch to the right branch first (section 3).
+Switch to the right branch first (section 3). That also pulls, so the push at the end is not refused.
 
 ### In one go (normal way)
 
