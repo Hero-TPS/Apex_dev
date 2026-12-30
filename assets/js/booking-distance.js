@@ -32,8 +32,9 @@
                 clear();
                 return;
             }
-            // A same-day round trip is always a round trip for the distance (same rule as saving)
-            var roundTrip = $('#roundTrip').is(':checked') || $('#sameDayReturn').is(':checked');
+            // A same-day round trip is always a round trip for the distance (same rule as saving); the hidden
+            // #roundTrip is only there for a booking already marked as a return trip
+            var roundTrip = $('#roundTrip').length > 0 || $('#sameDayReturn').is(':checked');
             // The client: hidden #contact_id on the add page, the #contact select on the edit page
             var contactId = $('#contact_id').val() || $('#contact').val() || '';
             var key = origin + '|' + dest + '|' + (roundTrip ? 1 : 0) + '|' + contactId;
@@ -68,7 +69,7 @@
         }
 
         // #contact is the client select on the edit page (changing client changes the pickup list)
-        $('#pickup, #destination, #roundTrip, #sameDayReturn, #contact').on('change', schedule);
+        $('#pickup, #destination, #sameDayReturn, #contact').on('change', schedule);
         $('#otherPickup, #otherDestination').on('input', schedule);
 
         // Once on load, for an existing booking or a Book Again / prebooking prefill

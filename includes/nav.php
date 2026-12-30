@@ -217,7 +217,7 @@ function navRenderHomeMenu(array $sections, ?string $sectionKey, ?string $curren
 }
 
 /**
- * Render the floating bar at the bottom of every page (Today, Bookings, +, Clients, Menu) and the
+ * Render the floating bar at the bottom of every page (Today, Bookings, +, Fuel, Menu) and the
  * panel its Menu button opens: quick adds, then every section with its pages (the current section starts open).
  * Behaviour in assets/js/bottom-bar.js.
  * Used by: includes/footer.php
@@ -240,7 +240,7 @@ function navRenderBottomBar(): string
         . '<div class="at-bar-shade no-print" id="atBarShade" hidden></div>'
         . '<div class="at-bar-panel no-print" id="atBarPanel" hidden><div class="at-bar-quick">'
         . '<a href="' . $esc(BASE_URL . '/modules/Prebookings/add.php') . '">+ Prebooking</a>'
-        . '<a href="' . $esc(BASE_URL . '/modules/Fuel/add.php') . '">+ Fuel</a>'
+        . '<a href="' . $esc(BASE_URL . '/modules/Clients/add.php') . '">+ Client</a>'
         . '<a href="' . $esc(BASE_URL . '/modules/Uber/add.php') . '">+ Uber week</a></div>';
 
     foreach ($sections as $key => $section) {
@@ -261,7 +261,7 @@ function navRenderBottomBar(): string
         . $tab('🏠', 'Today', '/dashboard/index.php', $onDashboard)
         . $tab('📅', 'Bookings', '/modules/Bookings/', $sectionKey === 'bookings')
         . '<a href="' . $esc(BASE_URL . '/modules/Bookings/add.php') . '" class="at-bar-add" title="Add Booking" aria-label="Add Booking">+</a>'
-        . $tab('👥', 'Clients', '/modules/Clients/', $sectionKey === 'clients')
+        . $tab('⛽', 'Fuel', '/modules/Fuel/add.php', $sectionKey === 'fuel')
         . '<button type="button" class="at-bar-item" id="atBarMenu" aria-expanded="false" aria-controls="atBarPanel">'
         . '<span class="at-bar-icon" aria-hidden="true">☰</span>Menu</button>'
         . '</nav>';

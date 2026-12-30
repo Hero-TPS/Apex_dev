@@ -60,7 +60,8 @@ $from_prebooking      = isset($_GET['from_prebooking']) ? (int) $_GET['from_preb
 $prefill_same_day   = isset($_GET['same_day_return']) && $_GET['same_day_return'] === '1';
 $prefill_same_day_total = ($prefill_same_day && isset($_GET['same_day_total']) && is_numeric(urldecode($_GET['same_day_total'])))
     ? number_format((float) urldecode($_GET['same_day_total']), 2, '.', '') : '';
-$prefill_round_trip = $prefill_same_day || (isset($_GET['round_trip']) && $_GET['round_trip'] === '1');
+// Repeat of a booking marked as a return trip (Rate Check): the new one keeps the there-and-back distance
+$prefill_round_trip = !$prefill_same_day && isset($_GET['round_trip']) && $_GET['round_trip'] === '1';
 $sameDayDiscountPct = (float) getSystemVariable($pdo, 'round_trip_discount_pct');
 
 // Driver allocation carried over from a tentative booking (driver, booking fee %, driver notes)
@@ -189,12 +190,9 @@ $pickupPersonOpen = ($prefill_passenger_name !== '' || $prefill_passenger_phone 
             </label>
         </div>
 
-        <div class="form-group">
-            <label>
-                <input type="checkbox" id="roundTrip" name="round_trip" <?php if ($prefill_round_trip) echo 'checked'; ?>>
-                🔁 Round trip (double the calculated distance)
-            </label>
-        </div>
+        <?php if ($prefill_round_trip): ?>
+            <input type="hidden" id="roundTrip" name="round_trip" value="1">
+        <?php endif; ?>
 
         <!-- Cost -->
         <div class="form-group">

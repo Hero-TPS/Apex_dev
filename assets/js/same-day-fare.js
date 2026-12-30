@@ -8,7 +8,6 @@
     'use strict';
 
     var opts = {};
-    var roundTripWasAuto = false;   // Round trip was ticked by this box, so unticking this box clears it again
 
     function isOn() { return $('#sameDayReturn').is(':checked'); }
 
@@ -73,14 +72,7 @@
         opts = o || {};
 
         $('#sameDayReturn').on('change', function () {
-            if (isOn()) {
-                roundTripWasAuto = !$('#roundTrip').is(':checked');
-                $('#roundTrip').prop('checked', true).trigger('change');
-            } else {
-                if (roundTripWasAuto) { $('#roundTrip').prop('checked', false).trigger('change'); }
-                roundTripWasAuto = false;
-                $('#sameDayAdjust').val('');
-            }
+            if (!isOn()) { $('#sameDayAdjust').val(''); }
             render();
         });
         $('#cost').on('change', render);

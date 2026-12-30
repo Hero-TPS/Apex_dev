@@ -189,12 +189,10 @@ if (isset($_GET['id'])) {
                     🔄 Swap pickup and destination locations
                 </label>
             </div>
-            <div class="form-group">
-                <label>
-                    <input type="checkbox" id="roundTrip" name="round_trip" <?php if (!empty($booking['is_round_trip'])) echo 'checked'; ?>>
-                    🔁 Round trip (double the calculated distance)
-                </label>
-            </div>
+            <?php // A booking marked as a return trip (Rate Check, or before the box was removed) keeps its there-and-back distance ?>
+            <?php if (!empty($booking['is_round_trip']) && empty($booking['is_same_day_return'])): ?>
+                <input type="hidden" id="roundTrip" name="round_trip" value="1">
+            <?php endif; ?>
             <div class="form-group">
                 <label for="cost"><span id="costLabelText"><?= !empty($booking['is_same_day_return']) ? 'One-way fare' : 'Cost' ?></span> <span class="required">*</span></label>
                 <select id="cost" name="cost" required>
