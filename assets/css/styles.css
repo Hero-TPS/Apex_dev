@@ -1020,6 +1020,12 @@ body:not(.home-page) .floating-menu-toggle {
 
 /* Temporary "Show Last N Months" / "Back to Default" toggle — used by
    Financials, Balance Sheet, Fuel, Uber, and Bookings Reports pages */
+/* Month bar: renderMonthNav() and assets/js/month-nav.js */
+.at-month-side { width: 84px; }
+.at-month-side .page-action-btn { width: 84px; min-width: 0; padding: 10px 6px; }
+#monthNote { display: block; font-weight: 400; white-space: nowrap; }
+.at-month-loading { opacity: 0.4; pointer-events: none; }
+
 .months-toggle {
     text-align: right;
     margin-bottom: 12px;

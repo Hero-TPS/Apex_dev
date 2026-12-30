@@ -23,11 +23,7 @@ $firstMonth = financialsFirstMonth($pdo);
 if ($firstMonth === null || $firstMonth > $thisMonth) {
     $firstMonth = clone $thisMonth;
 }
-$month = clone $thisMonth;
-if (preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', (string) ($_GET['month'] ?? ''))) {
-    $month = new DateTime($_GET['month'] . '-01', $tz);
-}
-$month = max($firstMonth, min($thisMonth, $month));
+$month = monthFromRequest($firstMonth, $thisMonth);
 
 // Calculate current working week boundaries (Mon–Sun)
 $todayDt    = new DateTime('now', $tz);

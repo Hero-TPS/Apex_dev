@@ -349,12 +349,6 @@
    Colours: Apex blue, Uber red, fuel purple, last year grey.
 ======================== */
 
-/* Month bar: renderMonthNav() and assets/js/month-nav.js */
-.at-month-side { width: 84px; }
-.at-month-side .page-action-btn { width: 84px; min-width: 0; padding: 10px 6px; }
-#monthNote { display: block; font-weight: 400; white-space: nowrap; }
-.at-month-loading { opacity: 0.4; pointer-events: none; }
-
 .at-ly-note { background: #fff8ee; border-radius: 6px; padding: 8px 12px; margin-bottom: 10px; font-size: 14px; }
 
 .at-ly-target { background: #1f4e9c; color: #fff; border-radius: 8px; padding: 12px 14px; margin-bottom: 12px; font-size: 13px; }

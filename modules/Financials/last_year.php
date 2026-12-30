@@ -28,11 +28,7 @@ if ($firstMonth === null || $firstMonth > $thisMonth) {
 }
 $lastMonth = (clone $thisMonth)->modify('+11 months');
 
-$month = clone $thisMonth;
-if (preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', (string) ($_GET['month'] ?? ''))) {
-    $month = new DateTime($_GET['month'] . '-01', $tz);
-}
-$month = max($firstMonth, min($lastMonth, $month));
+$month = monthFromRequest($firstMonth, $lastMonth);
 
 $weeks    = lastYearWeeks($pdo, $month, $now);
 $counted  = array_values(array_filter($weeks, fn($w) => $w['status'] === 'done'));

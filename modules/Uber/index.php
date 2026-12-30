@@ -10,33 +10,15 @@ require_once ROOT_DIR . '/includes/helpers.php';
 require_once __DIR__ . '/helper.php';
 $breadcrumb = buildBreadcrumb([['label' => 'Uber']]);
 
-$monthsBack = (int) getSystemVariable($pdo, 'financial_months_back');
-if ($monthsBack < 1) {
-    $monthsBack = 3;
-}
-$defaultMonthsBack = $monthsBack;
-$monthsBack = applyMonthsOverride($monthsBack);
+$tz = new DateTimeZone(TIME_ZONE);
 
-$months = [];
-$today        = new DateTime();
-$firstOfMonth = new DateTime($today->format('Y-m-01'));
-for ($i = 0; $i < $monthsBack; $i++) {
-    $date  = clone $firstOfMonth;
-    $date->modify("-$i months");
-    $months[] = [
-        'year'  => (int) $date->format('Y'),
-        'month' => (int) $date->format('n'),
-    ];
-}
-usort($months, function ($a, $b) {
-    if ($a['year'] !== $b['year']) {
-        return $b['year'] - $a['year'];
-    }
-    return $b['month'] - $a['month'];
-});
+// One month at a time (?month=YYYY-MM), from the first month with a record up to this month
+$thisMonth  = new DateTime((new DateTime('now', $tz))->format('Y-m-01'), $tz);
+$firstMonth = firstReportMonth((int) $pdo->query("SELECT MIN(week_start) FROM uber_income")->fetchColumn());
+$month      = monthFromRequest($firstMonth, $thisMonth);
+$m          = ['year' => (int) $month->format('Y'), 'month' => (int) $month->format('n')];
 
 // Calculate current working week boundaries (Mon–Sun)
-$tz = new DateTimeZone(TIME_ZONE);
 $todayDt    = new DateTime('now', $tz);
 $dayOfWeek  = (int) $todayDt->format('N'); // 1=Mon, 7=Sun
 $currentWeekMonday = clone $todayDt;
@@ -116,11 +98,7 @@ if ($lastOverrideId !== null) {
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 
-<?= renderMonthsOverrideToggle($monthsBack, $defaultMonthsBack) ?>
-
 <div class="financial-dashboard">
-    <h2>🚗 Uber Reports (Last <?= htmlspecialchars($monthsBack) ?> Months)</h2>
-
     <a href="<?= BASE_URL ?>/modules/Uber/report.php" class="action-btn view-details-btn">📋 Latest Fleet Report</a>
 
     <?php if (!empty($exportRows)): ?>
@@ -148,7 +126,10 @@ if ($lastOverrideId !== null) {
         </div>
     <?php endif; ?>
 
-    <?php foreach ($months as $m):
+    <?= renderMonthNav($month, $firstMonth, $thisMonth) ?>
+
+    <div id="monthBody">
+    <?php
         $startDate = new DateTime("{$m['year']}-{$m['month']}-01", $tz);
         $endDate   = clone $startDate;
         $endDate->modify('last day of this month');
@@ -205,7 +186,6 @@ if ($lastOverrideId !== null) {
 
         $cardIncome = $row['total_income'] - $row['cash_received'];
         $totalNet   = $cardIncome - $monthRental - $finesAndRepairs;
-        $monthLabel = date('F Y', mktime(0, 0, 0, $m['month'], 1, $m['year']));
 
         // === BALANCE (last resolved week in this month, if any) ===
         $lastWeekStmt = $pdo->prepare(
@@ -229,7 +209,7 @@ if ($lastOverrideId !== null) {
     ?>
         <div class="financial-month-block<?= $isInProgressMonth ? ' week-in-progress-block' : '' ?>" data-year="<?= $m['year'] ?>" data-month="<?= $m['month'] ?>">
             <div class="month-header">
-                <h3><?= htmlspecialchars($monthLabel) ?><?= $isInProgressMonth ? ' <span class="week-in-progress">⏳ In Progress</span>' : '' ?></h3>
+                <h3>Total income<?= $isInProgressMonth ? ' <span class="week-in-progress">⏳ In Progress</span>' : '' ?></h3>
                 <span class="net-amount profit">R<?= number_format($row['total_income'], 2) ?></span>
             </div>
 
@@ -253,8 +233,10 @@ if ($lastOverrideId !== null) {
             </button>
             <div class="weeks-container hidden"></div>
         </div>
-    <?php endforeach; ?>
+    </div>
 </div>
+
+<script src="<?= assetUrl('/assets/js/month-nav.js') ?>"></script>
 
 <script>
     const exportRows = <?= json_encode($exportRows) ?>;

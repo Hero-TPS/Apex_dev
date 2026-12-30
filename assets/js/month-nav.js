@@ -3,7 +3,8 @@
 // once; the figures load once the tapping stops, so months passed over are not loaded. Tapping the month name opens a
 // month picker. The figures are the #monthBody of the same page for ?month=YYYY-MM. Without JavaScript the buttons
 // are plain links.
-// Markup: renderMonthNav() in modules/Financials/helper.php. Used by: Financial Summary, Compare to Last Year.
+// Markup: renderMonthNav() in includes/helpers.php. Used by: Financial Summary, Compare to Last Year, Uber
+// Reports, Fuel Reports.
 (function () {
     'use strict';
 

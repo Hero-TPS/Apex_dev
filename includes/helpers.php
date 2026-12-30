@@ -1222,11 +1222,63 @@ function buildBreadcrumb(array $items): string
 }
 
 /**
+ * The month a report page shows: ?month=YYYY-MM, or this month, kept between $first and $last.
+ * Used by: Financials/index.php, Financials/last_year.php, Uber/index.php, Fuel/index.php
+ */
+function monthFromRequest(DateTime $first, DateTime $last): DateTime
+{
+    $tz = new DateTimeZone(TIME_ZONE);
+    $month = new DateTime((new DateTime('now', $tz))->format('Y-m-01'), $tz);
+    if (preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', (string) ($_GET['month'] ?? ''))) {
+        $month = new DateTime($_GET['month'] . '-01', $tz);
+    }
+    return max($first, min($last, $month));
+}
+
+/**
+ * First day of the month of a Unix time (such as the oldest record), or of this month when there is none or it is later.
+ * Used by: Uber/index.php, Fuel/index.php
+ */
+function firstReportMonth(int $oldestUnix): DateTime
+{
+    $tz = new DateTimeZone(TIME_ZONE);
+    $oldest = (new DateTime('@' . ($oldestUnix > 0 ? min($oldestUnix, time()) : time())))->setTimezone($tz);
+    return new DateTime($oldest->format('Y-m-01'), $tz);
+}
+
+/**
+ * The month bar: previous month, the month (tap it to pick one), next month. assets/js/month-nav.js changes the month
+ * without reloading the page: it replaces #monthBody, which the page must have around everything that belongs to the
+ * month. Without JavaScript the buttons are plain ?month=YYYY-MM links.
+ * Used by: Financials/index.php, Financials/last_year.php, Uber/index.php, Fuel/index.php
+ */
+function renderMonthNav(DateTime $month, DateTime $first, DateTime $last, string $note = ''): string
+{
+    $button = function (string $id, DateTime $to, string $text) use ($first, $last): string {
+        $hidden = ($to < $first || $to > $last) ? ' style="display:none"' : '';
+        return '<span class="at-month-side"><a id="' . $id . '" class="page-action-btn back" href="?month=' . $to->format('Y-m') . '"'
+            . $hidden . '>' . $text . '</a></span>';
+    };
+    $prev = (clone $month)->modify('-1 month');
+    $next = (clone $month)->modify('+1 month');
+    $today = (new DateTime('now', new DateTimeZone(TIME_ZONE)))->format('Y-m');
+
+    return '<div class="at-day-nav" id="monthNav" data-month="' . $month->format('Y-m') . '" data-first="' . $first->format('Y-m')
+        . '" data-last="' . $last->format('Y-m') . '" data-today="' . $today . '">'
+        . $button('prevMonthBtn', $prev, '← ' . $prev->format('M'))
+        . '<label class="at-day-label" title="Pick a month"><strong id="monthLabel">' . $month->format('F Y') . '</strong>'
+        . '<small id="monthNote">' . htmlspecialchars($note) . '</small>'
+        . '<input type="month" id="monthPicker" class="at-day-picker" aria-label="Pick a month" value="' . $month->format('Y-m')
+        . '" min="' . $first->format('Y-m') . '" max="' . $last->format('Y-m') . '"></label>'
+        . $button('nextMonthBtn', $next, $next->format('M') . ' →')
+        . '</div>';
+}
+
+/**
  * Apply an optional ?months= override on top of a system-variable months-back
  * value, for a temporary quick view (e.g. "Show Last 12 Months") that doesn't
  * touch the saved setting itself.
- * Used by: Financials/balance_sheet.php, Fuel/index.php,
- *          Uber/index.php, Bookings/reports.php
+ * Used by: Financials/balance_sheet.php, Bookings/reports.php, Costing
  *
  * @param int $monthsBack  The months-back value from the saved system variable
  * @return int             $monthsBack, or the ?months= override if present and valid
@@ -1243,8 +1295,7 @@ function applyMonthsOverride(int $monthsBack): int
  * Render a small toggle link for report pages using applyMonthsOverride():
  * "Show Last N Months" when viewing the default range, or "Back to Default"
  * when a temporary override is currently active. Reload-based, not saved.
- * Used by: Financials/balance_sheet.php, Fuel/index.php,
- *          Uber/index.php, Bookings/reports.php
+ * Used by: Financials/balance_sheet.php, Bookings/reports.php, Costing
  *
  * @param int $currentMonthsBack  The months value currently in effect (after override)
  * @param int $defaultMonthsBack  The saved system-variable value (or its fallback)
