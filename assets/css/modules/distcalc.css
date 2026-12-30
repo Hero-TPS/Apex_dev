@@ -177,9 +177,3 @@
   }
 }
 
-/* Room under the results so the last row (Estimated cost) scrolls clear of the floating ☰ button */
-@media screen and (max-width: 900px) {
-  .at-distcalc-results {
-    margin-bottom: 60px;
-  }
-}

@@ -1,15 +1,14 @@
 <?php
 // includes/nav.php
 // The intranet's page list: each section and its pages, in Dashboard order.
-// Read by buildBreadcrumb() (includes/helpers.php) for the Home menu and section dropdowns,
-// so a page added here shows up in the breadcrumb dropdowns on its own.
-// The ☰ menu still keeps its own copy of some of these links.
+// Read by buildBreadcrumb() (includes/helpers.php) for the Home menu and section dropdowns, and by
+// navRenderBottomBar() for the floating bar's Menu, so a page added here shows up in both on its own.
 
 /**
  * All sections with their pages. 'url' values are relative to BASE_URL.
  * 'main' is the page a section opens from the Home dropdown.
  * 'dirs' are folders whose other pages (add, edit, view...) belong to the section.
- * Used by: buildBreadcrumb()
+ * Used by: buildBreadcrumb(), navRenderBottomBar()
  */
 function navSections(): array
 {
@@ -125,7 +124,7 @@ function navNormalisePath(string $path): string
 /**
  * Find the section (and the page in it, if listed) for the current request.
  * An exact page match wins; otherwise the section whose folder is the longest match.
- * Used by: buildBreadcrumb()
+ * Used by: buildBreadcrumb(), navRenderBottomBar()
  *
  * @return array{0: ?string, 1: ?string}  [section key, current page url] — either may be null
  */
@@ -215,4 +214,55 @@ function navRenderHomeMenu(array $sections, ?string $sectionKey, ?string $curren
         $html .= '</span></span>';
     }
     return $html . '</span></span>';
+}
+
+/**
+ * Render the floating bar at the bottom of every page (Today, Bookings, +, Clients, Menu) and the
+ * panel its Menu button opens: quick adds, then every section with its pages (the current section starts open).
+ * Behaviour in assets/js/bottom-bar.js.
+ * Used by: includes/footer.php
+ */
+function navRenderBottomBar(): string
+{
+    $esc = function (string $s): string {
+        return htmlspecialchars($s, ENT_QUOTES, 'UTF-8');
+    };
+    $sections = navSections();
+    [$sectionKey, $currentUrl] = navFindCurrent($sections);
+    $onDashboard = strpos(navCurrentPath(), '/dashboard/') === 0;
+
+    $tab = function (string $icon, string $label, string $url, bool $on) use ($esc): string {
+        return '<a href="' . $esc(BASE_URL . $url) . '" class="at-bar-item' . ($on ? ' at-bar-on' : '') . '">'
+            . '<span class="at-bar-icon" aria-hidden="true">' . $icon . '</span>' . $esc($label) . '</a>';
+    };
+
+    $html = '<div class="at-bar-space no-print"></div>'
+        . '<div class="at-bar-shade no-print" id="atBarShade" hidden></div>'
+        . '<div class="at-bar-panel no-print" id="atBarPanel" hidden><div class="at-bar-quick">'
+        . '<a href="' . $esc(BASE_URL . '/modules/Prebookings/add.php') . '">+ Prebooking</a>'
+        . '<a href="' . $esc(BASE_URL . '/modules/Fuel/add.php') . '">+ Fuel</a>'
+        . '<a href="' . $esc(BASE_URL . '/modules/Uber/add.php') . '">+ Uber week</a></div>';
+
+    foreach ($sections as $key => $section) {
+        $open = $key === $sectionKey;
+        $html .= '<button type="button" class="at-bar-section" aria-expanded="' . ($open ? 'true' : 'false') . '">'
+            . $esc($section['icon'] . ' ' . $section['label']) . '</button>'
+            . '<div class="at-bar-pages"' . ($open ? '' : ' hidden') . '>';
+        foreach ($section['pages'] as $page) {
+            $here = $page['url'] === $currentUrl;
+            $html .= '<a href="' . $esc(BASE_URL . $page['url']) . '"'
+                . ($here ? ' class="at-bar-here" aria-current="page"' : '') . '>' . $esc($page['label']) . '</a>';
+        }
+        $html .= '</div>';
+    }
+
+    return $html . '</div>'
+        . '<nav class="at-bar no-print" aria-label="Main menu">'
+        . $tab('🏠', 'Today', '/dashboard/index.php', $onDashboard)
+        . $tab('📅', 'Bookings', '/modules/Bookings/', $sectionKey === 'bookings')
+        . '<a href="' . $esc(BASE_URL . '/modules/Bookings/add.php') . '" class="at-bar-add" title="Add Booking" aria-label="Add Booking">+</a>'
+        . $tab('👥', 'Clients', '/modules/Clients/', $sectionKey === 'clients')
+        . '<button type="button" class="at-bar-item" id="atBarMenu" aria-expanded="false" aria-controls="atBarPanel">'
+        . '<span class="at-bar-icon" aria-hidden="true">☰</span>Menu</button>'
+        . '</nav>';
 }

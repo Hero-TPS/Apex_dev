@@ -4,7 +4,7 @@
 // Today: GPS state (only while logging), the day's trips (a tap shows the income), the current or next trip with Mark as done, all of its trips.
 // Other days: totals and a short list of trips; tomorrow's also have Confirm (bookings) and Remind / Convert (prebookings).
 // Every item links to the page it comes from (edit links carry ?return= to come back here). The pages themselves are
-// reached from the breadcrumb Home menu and the ☰ menu (includes/nav.php), so this page has no menu of its own.
+// reached from the breadcrumb Home menu and the floating bar's Menu (includes/nav.php), so this page has no menu of its own.
 // Data: Bookings API (show=day, tomorrows_bookings), Prebookings API (show=day), GPS state below.
 require_once __DIR__ . '/../config.php';
 require_once ROOT_DIR . '/includes/auth.php';
