@@ -64,7 +64,8 @@
 }
 
 /* Message history */
-#msg-history-loading {
+#msg-history-loading,
+.at-client-msgs-loading {
     color: #666;
 }
 
@@ -132,10 +133,12 @@
     resize: vertical;
 }
 
-.manage-driver-actions {
+/* Button rows: Manage Driver and More Actions panels */
+.manage-driver-actions,
+.more-actions-row {
     display: flex;
-    gap: 10px;
     flex-wrap: wrap;
+    gap: 10px;
 }
 
 .driver-allocated-badge {
@@ -153,13 +156,6 @@
 /* Booking fee preview line (Allocate Driver panel on add / edit, Manage Driver on view) */
 #bookingFeeDisplay {
     color: #555;
-}
-
-/* More Actions button row */
-.more-actions-row {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 10px;
 }
 
 /* In-line result message sizes */
@@ -446,6 +442,14 @@
 
 .at-day-label strong { display: block; font-size: 17px; }
 .at-day-label small { color: #777; font-size: 13px; }
+/* Phone: narrower Prev / Next, so the date stays on one line */
+@media screen and (max-width: 768px) {
+    .at-day-nav .page-action-btn { min-width: 84px; padding: 10px 8px; }
+    .at-dash-nav .at-dash-nav-side,
+    .at-dash-nav .at-dash-nav-side .page-action-btn { width: 84px; }
+    .at-gps-pin-row { flex-wrap: wrap; }
+    .at-day-label small { white-space: nowrap; }
+}
 
 /* Invisible date input over the label, so tapping the date opens the phone's date picker */
 .at-day-picker {
@@ -583,7 +587,44 @@
 }
 
 /* Bookings index: Book Again action (opens the booking page's Book Again choices) */
-.action-btn.at-rebook-btn { background: linear-gradient(135deg, #2af598, #009efd); color: #fff; }
+.action-btn.at-rebook-btn { background: #27ae60; }
 
 /* Bookings index: Client Bookings action (the client's page with all their bookings and prebookings) */
-.action-btn.at-client-bookings-btn { background: linear-gradient(135deg, #9b59b6, #8e44ad); color: #fff; }
+.action-btn.at-client-bookings-btn { background: #3498db; }
+
+/* Overlap warning at the top of the booking page */
+.at-overlap-top {
+    margin-bottom: 16px;
+}
+
+/* Booking Reports: the trips of one month (built in reports.php) */
+.bookings-detail-container {
+    margin-top: 8px;
+    overflow-x: auto;
+}
+.at-report-trips {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.85em;
+}
+.at-report-trips thead tr {
+    background: #f5f5f5;
+}
+.at-report-trips th {
+    text-align: left;
+    padding: 4px 8px;
+}
+.at-report-trips th.at-num {
+    text-align: right;
+}
+.at-report-trips td a {
+    text-decoration: none;
+}
+.at-report-driver {
+    color: #27ae60;
+}
+.at-report-empty {
+    color: #999;
+    font-style: italic;
+    padding: 8px 0;
+}

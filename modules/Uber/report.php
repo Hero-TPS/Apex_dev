@@ -4,7 +4,6 @@
 // everything due. Shows the most recent week entered unless ?id= picks another.
 // The figures come from getUberWeekReport() in helper.php.
 $page_title = 'Fleet Manager Report';
-$page_subtitle = 'Weekly Uber report';
 $show_breadcrumb = true;
 
 require_once __DIR__ . '/../../config.php';
@@ -28,13 +27,6 @@ try {
     logError('UBER', 'Failed to build the fleet report', ['error' => $e->getMessage(), 'requested_id' => $requestedId]);
 }
 
-$money = function (float $amount): string {
-    return 'R' . number_format($amount, 2);
-};
-// Negative = behind, positive = ahead (same meaning as the Balance on the Uber reports)
-$signedMoney = function (float $amount): string {
-    return ($amount < 0 ? '-' : '') . 'R' . number_format(abs($amount), 2);
-};
 
 // The message that would be sent, and the history of what was sent for this week.
 $previewText = '';
@@ -59,8 +51,6 @@ if ($report !== null) {
 include ROOT_DIR . '/includes/header.php';
 ?>
 
-<h2>📋 Fleet Manager Report</h2>
-
 <?php if ($loadError): ?>
     <div class="error-message">Could not build the report. If this is the first time, run the pending updates under Services → Database Updates.</div>
 <?php elseif ($report === null): ?>
@@ -72,12 +62,12 @@ include ROOT_DIR . '/includes/header.php';
     <div class="at-fleet-report">
         <div class="at-fleet-report-nav">
             <?php if ($report['prev_id'] !== null): ?>
-                <a class="action-btn" href="?id=<?= (int) $report['prev_id'] ?>">◀ Earlier week</a>
+                <a class="action-btn edit-btn" href="?id=<?= (int) $report['prev_id'] ?>">◀ Earlier week</a>
             <?php else: ?>
                 <span></span>
             <?php endif; ?>
             <?php if ($report['next_id'] !== null): ?>
-                <a class="action-btn" href="?id=<?= (int) $report['next_id'] ?>">Later week ▶</a>
+                <a class="action-btn edit-btn" href="?id=<?= (int) $report['next_id'] ?>">Later week ▶</a>
             <?php else: ?>
                 <span></span>
             <?php endif; ?>
@@ -92,21 +82,21 @@ include ROOT_DIR . '/includes/header.php';
             <div class="metric-row">
                 <span>📊 Brought forward:</span>
                 <?php if ($report['brought_forward'] !== null): ?>
-                    <strong class="net-amount <?= $report['brought_forward'] >= 0 ? 'profit' : 'loss' ?>"><?= $signedMoney($report['brought_forward']) ?></strong>
+                    <strong class="net-amount <?= $report['brought_forward'] >= 0 ? 'profit' : 'loss' ?>"><?= formatMoney($report['brought_forward']) ?></strong>
                 <?php else: ?>
                     <span class="at-help-text">None yet</span>
                 <?php endif; ?>
             </div>
-            <div class="metric-row"><span>💳 Card income:</span>        <strong><?= $money($report['card_income']) ?></strong></div>
-            <div class="metric-row"><span>Car rental:</span>            <span><?= $money($report['car_rental']) ?></span></div>
-            <div class="metric-row"><span>🚨 Fines:</span>              <span><?= $money($report['fines']) ?></span></div>
-            <div class="metric-row"><span>🔧 Vehicle repairs paid:</span> <span><?= $money($report['vehicle_repairs']) ?></span></div>
-            <div class="metric-row"><span>Net this week:</span>         <strong class="net-amount <?= $report['net'] >= 0 ? 'profit' : 'loss' ?>"><?= $signedMoney($report['net']) ?></strong></div>
-            <div class="metric-row"><span>💰 Paid in:</span>            <strong><?= $money($report['paid_in']) ?></strong></div>
+            <div class="metric-row"><span>💳 Card income:</span>        <strong><?= formatMoney($report['card_income']) ?></strong></div>
+            <div class="metric-row"><span>Car rental:</span>            <span><?= formatMoney($report['car_rental']) ?></span></div>
+            <div class="metric-row"><span>🚨 Fines:</span>              <span><?= formatMoney($report['fines']) ?></span></div>
+            <div class="metric-row"><span>🔧 Vehicle repairs paid:</span> <span><?= formatMoney($report['vehicle_repairs']) ?></span></div>
+            <div class="metric-row"><span>Net this week:</span>         <strong class="net-amount <?= $report['net'] >= 0 ? 'profit' : 'loss' ?>"><?= formatMoney($report['net']) ?></strong></div>
+            <div class="metric-row"><span>💰 Paid in:</span>            <strong><?= formatMoney($report['paid_in']) ?></strong></div>
             <?php if ($report['balance'] !== null): ?>
                 <div class="metric-row">
                     <span>📊 Current balance:</span>
-                    <strong class="net-amount <?= $report['balance'] >= 0 ? 'profit' : 'loss' ?>"><?= $signedMoney($report['balance']) ?></strong>
+                    <strong class="net-amount <?= $report['balance'] >= 0 ? 'profit' : 'loss' ?>"><?= formatMoney($report['balance']) ?></strong>
                 </div>
                 <div class="metric-row">
                     <span></span>
@@ -124,16 +114,16 @@ include ROOT_DIR . '/includes/header.php';
                     <div class="at-fleet-repair">
                         <strong><?= htmlspecialchars($repair['description']) ?></strong>
                         <ul class="at-repair-payments-list">
-                            <li><span>Original cost</span> <span><?= $money($repair['original']) ?></span></li>
+                            <li><span>Original cost</span> <span><?= formatMoney($repair['original']) ?></span></li>
                             <?php foreach ($repair['payments'] as $payment): ?>
                                 <li>
                                     <span>Paid <?= htmlspecialchars($payment['date_display']) ?></span>
-                                    <span><?= $money($payment['amount']) ?></span>
+                                    <span><?= formatMoney($payment['amount']) ?></span>
                                 </li>
                             <?php endforeach; ?>
                             <li class="at-fleet-repair-due">
                                 <span>Still due</span>
-                                <strong><?= $money($repair['remaining']) ?></strong>
+                                <strong><?= formatMoney($repair['remaining']) ?></strong>
                             </li>
                         </ul>
                     </div>
@@ -142,12 +132,12 @@ include ROOT_DIR . '/includes/header.php';
                     <ul class="at-repair-payments-list">
                         <li>
                             <span>Other repair costs this week (not linked to a repair)</span>
-                            <span><?= $money($report['repairs_unlinked']) ?></span>
+                            <span><?= formatMoney($report['repairs_unlinked']) ?></span>
                         </li>
                     </ul>
                 <?php endif; ?>
                 <?php if (count($report['repairs']) > 1): ?>
-                    <div class="metric-row"><span>Total repairs still due:</span> <strong><?= $money($report['repairs_owing']) ?></strong></div>
+                    <div class="metric-row"><span>Total repairs still due:</span> <strong><?= formatMoney($report['repairs_owing']) ?></strong></div>
                 <?php endif; ?>
             <?php endif; ?>
 
@@ -162,7 +152,7 @@ include ROOT_DIR . '/includes/header.php';
                 <span>🚙 Last odo (fuel log):</span>
                 <span>
                     <?php if ($report['odo'] !== null): ?>
-                        <strong><?= number_format($report['odo']['km'], 0) ?> km</strong>
+                        <strong><?= formatNumber($report['odo']['km'], 0) ?> km</strong>
                         <span class="at-help-text">· <?= htmlspecialchars($report['odo']['date']) ?></span>
                     <?php else: ?>
                         —
@@ -205,7 +195,7 @@ include ROOT_DIR . '/includes/header.php';
 
         <div class="at-fleet-report-actions">
             <a class="action-btn edit-btn" href="<?= BASE_URL ?>/modules/Uber/edit.php?id=<?= (int) $report['id'] ?>">✏️ Edit this week</a>
-            <a class="action-btn" href="<?= BASE_URL ?>/modules/Uber/">Uber Reports</a>
+            <a class="action-btn edit-btn" href="<?= BASE_URL ?>/modules/Uber/">Uber Reports</a>
         </div>
     </div>
 <?php endif; ?>

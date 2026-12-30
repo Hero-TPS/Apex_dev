@@ -16,7 +16,6 @@
  */
 
 $page_title = 'Trip Distance Calculator';
-$page_subtitle = 'Calculate distance and time for multi-stop routes';
 $show_breadcrumb = true;
 
 require_once __DIR__ . '/../../config.php';
@@ -132,7 +131,7 @@ $formatMinutes = fn(int $m): string => $m >= 60 ? intdiv($m, 60) . ' h ' . str_p
             <div class="at-addr-note at-distcalc-note"></div>
         </div>
 
-        <button type="submit" class="btn">🔍 Calculate Route</button>
+        <button type="submit" class="btn at-btn-open">🔍 Calculate Route</button>
     </form>
 
     <?php if ($error): ?>
@@ -155,7 +154,7 @@ $formatMinutes = fn(int $m): string => $m >= 60 ? intdiv($m, 60) . ' h ' . str_p
                         </div>
                         <div class="at-distcalc-leg-nums">
                             <?php if ($leg['status'] === 'ok'): ?>
-                                <?= number_format($leg['km'], 1) ?> km<?= $leg['minutes'] !== null ? ' · ' . (int) $leg['minutes'] . ' min' : '' ?>
+                                <?= formatNumber($leg['km'], 1) ?> km<?= $leg['minutes'] !== null ? ' · ' . (int) $leg['minutes'] . ' min' : '' ?>
                             <?php endif; ?>
                         </div>
                         <?php if ($leg['status'] === 'error' || strpos($leg['message'], '⚠️') === 0): ?>
@@ -167,13 +166,13 @@ $formatMinutes = fn(int $m): string => $m >= 60 ? intdiv($m, 60) . ' h ' . str_p
                 <?php if ($totalKm > 0): ?>
                     <div class="at-distcalc-leg at-distcalc-leg-total">
                         <div class="at-distcalc-leg-name">Total</div>
-                        <div class="at-distcalc-leg-nums"><?= number_format($totalKm, 1) ?> km · <?= e($formatMinutes($totalMinutes)) ?></div>
+                        <div class="at-distcalc-leg-nums"><?= formatNumber($totalKm, 1) ?> km · <?= e($formatMinutes($totalMinutes)) ?></div>
                     </div>
                     <?php $ratePerKm = (float) getSystemVariable($pdo, 'rate_per_km'); ?>
                     <?php if ($ratePerKm > 0): ?>
                         <div class="at-distcalc-leg at-distcalc-leg-total">
-                            <div class="at-distcalc-leg-name">Estimated cost<small>@ R<?= number_format($ratePerKm, 2) ?>/km</small></div>
-                            <div class="at-distcalc-leg-nums">R<?= number_format($totalKm * $ratePerKm, 2) ?></div>
+                            <div class="at-distcalc-leg-name">Estimated cost<small>@ <?= formatMoney($ratePerKm) ?>/km</small></div>
+                            <div class="at-distcalc-leg-nums"><?= formatMoney($totalKm * $ratePerKm) ?></div>
                         </div>
                     <?php endif; ?>
                 <?php endif; ?>
@@ -335,7 +334,6 @@ $(document).ready(function () {
     wire(document.getElementById('final_destination'));
     previousStops.forEach(function (s) { addStopRow(s.text, s.place_id); });
 
-    function esc(t) { return $('<div>').text(t == null ? '' : String(t)).html(); }
     function formatMinutes(m) {
         return m >= 60 ? Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0') : m + ' min';
     }
@@ -353,10 +351,10 @@ $(document).ready(function () {
             var nums = ok ? Number(res.km).toFixed(1) + ' km' + (res.minutes !== null ? ' · ' + res.minutes + ' min' : '') : (res ? '' : 'Checking…');
             html += '<div class="' + cls + '" data-leg="' + i + '">' +
                 '<div class="at-distcalc-leg-name">' + AtTripMap.letter(i) + ' → ' + AtTripMap.letter(i + 1) +
-                    '<small>' + esc(filled[i].text + ' → ' + filled[i + 1].text) + '</small></div>' +
-                '<div class="at-distcalc-leg-nums">' + esc(nums) + '</div>';
+                    '<small>' + escapeHtml(filled[i].text + ' → ' + filled[i + 1].text) + '</small></div>' +
+                '<div class="at-distcalc-leg-nums">' + escapeHtml(nums) + '</div>';
             if (res && (res.level === 'fail' || res.level === 'warn')) {
-                html += '<div class="' + (res.level === 'fail' ? 'at-distcalc-error-badge' : 'at-distcalc-warn-badge') + '">' + esc(res.message) + '</div>';
+                html += '<div class="' + (res.level === 'fail' ? 'at-distcalc-error-badge' : 'at-distcalc-warn-badge') + '">' + escapeHtml(res.message) + '</div>';
             }
             html += '</div>';
             if (ok) { anyKm = true; totalKm += Number(res.km); totalMin += parseInt(res.minutes || 0, 10); }
@@ -366,8 +364,8 @@ $(document).ready(function () {
                 '<div class="at-distcalc-leg-nums">' + totalKm.toFixed(1) + ' km · ' + formatMinutes(totalMin) + '</div></div>';
             if (ratePerKm > 0) {
                 html += '<div class="at-distcalc-leg at-distcalc-leg-total"><div class="at-distcalc-leg-name">Estimated cost' +
-                    '<small>@ R' + ratePerKm.toFixed(2) + '/km</small></div>' +
-                    '<div class="at-distcalc-leg-nums">R' + (totalKm * ratePerKm).toFixed(2) + '</div></div>';
+                    '<small>@ ' + formatMoney(ratePerKm) + '/km</small></div>' +
+                    '<div class="at-distcalc-leg-nums">' + formatMoney(totalKm * ratePerKm) + '</div></div>';
             }
         }
         $legs.html(html);

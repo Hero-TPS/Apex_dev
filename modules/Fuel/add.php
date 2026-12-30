@@ -1,7 +1,6 @@
 <?php
 // modules/Fuel/add.php
 $page_title = 'Log Fuel';
-$page_subtitle = 'Track fuel expenses';
 $show_breadcrumb = true;
 
 require_once __DIR__ . '/../../config.php';
@@ -53,7 +52,7 @@ if (count($recentTrips) >= 3) {
             <label>
                 <input type="radio" name="meter_type" value="trip" checked> Trip Meter (km since last fill)
             </label>
-            <label style="margin-left: 20px;">
+            <label class="at-fuel-odo-label">
                 <input type="radio" name="meter_type" value="odo"> Odometer (total km)
             </label>
         </div>
@@ -61,7 +60,7 @@ if (count($recentTrips) >= 3) {
         <div class="form-group">
             <label for="km_value">Kilometers</label>
             <input type="number" id="km_value" name="km_value" step="0.01" min="0" required>
-            <small id="km_helper" style="color: #666; display: block; margin-top: 5px;"></small>
+            <small id="km_helper" class="at-field-hint"></small>
         </div>
 
         <div class="form-group">
@@ -87,7 +86,7 @@ if (count($recentTrips) >= 3) {
                 <input type="checkbox" id="vehicle_changed" name="vehicle_changed" value="1">
                 🚙 Vehicle changed at this fill-up
             </label>
-            <small style="color: #666; display: block; margin-top: 5px;">Check this if the odometer reading is from a different vehicle than your last fill-up.</small>
+            <small class="at-field-hint">Check this if the odometer reading is from a different vehicle than your last fill-up.</small>
         </div>
 
         <button type="submit" class="btn" id="submitBtn">💾 Save Log</button>
@@ -123,7 +122,7 @@ $(document).ready(function() {
     $('#km_value').on('input', updateHelper);
     updateHelper();
 
-    $('#fuelLogForm').on('submit', function(e) {
+    $('#fuelLogForm').on('submit', async function(e) {
         e.preventDefault();
         
         const datetimeLocal = $('#log_datetime').val();
@@ -156,7 +155,7 @@ $(document).ready(function() {
                     ' than your recent average (' + recentTripAvg.toFixed(1) + ' km over your last ' + recentTripCount + ' fill-ups).\n\n' +
                     'Double-check the odometer/trip reading you entered.\n\n' +
                     'Save anyway?';
-                if (!confirm(msg)) {
+                if (!await askConfirm(msg, 'Save anyway', 'save', 'Go back')) {
                     return;
                 }
             }

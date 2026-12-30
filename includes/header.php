@@ -8,8 +8,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <?php //echo isset($page_title) ? htmlspecialchars($page_title) . ' - ' : ''; ?>
-    <?php //echo htmlspecialchars(BUSINESS_NAME); ?>
+    <title><?= !empty($page_title) ? htmlspecialchars($page_title) . ' · ' : '' ?><?= htmlspecialchars(BUSINESS_NAME) ?></title>
     <?php require_once ROOT_DIR . '/includes/assets.php'; ?>
     <?= stylesheetLinks() ?>
     <link rel="icon" href="<?= BASE_URL ?>/assets/favicon.ico" sizes="any">
@@ -19,6 +18,7 @@
     <!--        <script src="assets/js/jquery-3.7.1.min.js"></script>-->
     <script>window.APP_BASE_URL = "<?= BASE_URL ?>";</script>
     <script src="<?= assetUrl('/assets/js/error-logging.js') ?>"></script>
+    <script src="<?= assetUrl('/assets/js/common.js') ?>"></script>
     <script src="<?= assetUrl('/assets/js/whatsapp-menu.js') ?>" defer></script>
     <script src="<?= assetUrl('/assets/js/whatsapp-preview.js') ?>" defer></script>
     <script src="<?= assetUrl('/assets/js/breadcrumb.js') ?>" defer></script>
@@ -28,13 +28,16 @@
 <body>
 
     <div class="container">
+        <?php // The Dashboard sets $full_header for the large header; every other page has the slim bar with its name ?>
+        <?php if (!empty($full_header)): ?>
         <header class="header">
-            <h1>
-                <?php echo htmlspecialchars(BUSINESS_NAME); ?>
-            </h1>
-            <p class="subtitle">
-                <?php echo isset($page_subtitle) ? htmlspecialchars($page_subtitle) : 'Management Dashboard'; ?>
-            </p>
+            <h1><?= htmlspecialchars(BUSINESS_NAME) ?></h1>
+            <p class="subtitle">Management Dashboard</p>
+        <?php else: ?>
+        <header class="header at-header-slim">
+            <a href="<?= BASE_URL ?>/dashboard/index.php" class="at-header-logo" title="Dashboard"><img src="<?= BASE_URL ?>/assets/android-chrome-192x192.png" alt="Dashboard" width="30" height="30"></a>
+            <h1><?= htmlspecialchars($page_title ?? BUSINESS_NAME) ?></h1>
+        <?php endif; ?>
             <a href="<?= BASE_URL ?>/logout.php" class="logout-link">🔓 Logout</a>
         </header>
 

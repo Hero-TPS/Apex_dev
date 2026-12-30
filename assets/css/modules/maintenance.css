@@ -306,3 +306,40 @@
     width: auto;
     margin-right: 6px;
 }
+
+/* System Logs: filter bar button, column widths, empty states */
+.at-log-actions {
+    margin-left: auto;
+}
+.btn.at-log-clear {
+    background: #e74c3c;
+    width: auto;
+}
+.log-table .at-log-col-copy { width: 50px; }
+.log-table .at-log-col-time { width: 140px; }
+.log-table .at-log-col-level { width: 80px; }
+.log-table .at-log-col-category { width: 100px; }
+.log-table .at-log-col-context { width: 200px; }
+.log-table td.at-log-empty {
+    text-align: center;
+    padding: 40px;
+    color: #999;
+}
+.at-log-none {
+    color: #ccc;
+}
+.at-log-footer {
+    margin-top: 20px;
+    text-align: center;
+    color: #666;
+}
+
+/* System Variables: long text values */
+textarea.at-mono {
+    font-family: monospace;
+}
+
+/* System Logs on a phone: the table scrolls sideways, so Message and Context can be reached */
+@media screen and (max-width: 768px) {
+    .log-table { display: block; overflow-x: auto; }
+}

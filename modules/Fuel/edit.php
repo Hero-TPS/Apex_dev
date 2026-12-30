@@ -1,7 +1,6 @@
 <?php
 // modules/Fuel/edit.php
 $page_title = 'Edit Fuel Log';
-$page_subtitle = 'Update fuel log entry';
 $show_breadcrumb = true;
 
 require_once __DIR__ . '/../../config.php';
@@ -57,7 +56,7 @@ if ($log_id <= 0) {
         </div>
 
         <div class="form-group">
-            <p style="color: #666; font-size: 14px;">
+            <p class="at-fuel-note">
                 <strong>Note:</strong> Odometer and trip values cannot be edited to maintain data integrity.
             </p>
         </div>

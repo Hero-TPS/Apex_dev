@@ -3,7 +3,6 @@
 // Show map: a tap-to-load route map, pickup (A) to destination (B), with the way back on round trips.
 
 $page_title = 'Booking Details';
-$page_subtitle = 'View Booking';
 $show_breadcrumb = true;
 
 require_once __DIR__ . '/../../config.php';
@@ -101,7 +100,7 @@ if (isset($_GET['id'])) {
     ?>
 
     <?php if (!empty($bookingOverlaps)): ?>
-        <div class="at-overlap-warning" style="margin-bottom:16px;">
+        <div class="at-overlap-warning at-overlap-top">
             ⚠️ This booking overlaps with:
             <?php foreach ($bookingOverlaps as $o): ?>
                 <div class="at-overlap-item">
@@ -135,7 +134,7 @@ if (isset($_GET['id'])) {
         </div>
         <?php endif; ?>
         <div class="detail-item">
-            <strong>Date:</strong> <?= date('d M Y', strtotime($booking['trip_date'])) ?>
+            <strong>Date:</strong> <?= formatDate($booking['trip_date']) ?>
         </div>
         <div class="detail-item">
             <strong>Time:</strong> <?= date('H:i', strtotime($booking['start_time'])) ?>
@@ -167,7 +166,7 @@ if (isset($_GET['id'])) {
             <div id="at-booking-map-info" class="at-addr-note"></div>
         </div>
         <div class="detail-item">
-            <strong>Cost:</strong> R <?= number_format((float) $booking['cost'], 2) ?>
+            <strong>Cost:</strong> <?= formatMoney((float) $booking['cost']) ?>
         </div>
         <?php
             $viewRatePerKm = (float) getSystemVariable($pdo, 'rate_per_km');
@@ -177,12 +176,21 @@ if (isset($_GET['id'])) {
         ?>
         <div class="detail-item">
             <strong>Payment Method:</strong>
-            <?= htmlspecialchars(paymentMethodLabel($booking['payment_method'] ?? '')) ?>
+            <?php $viewPaymentMethod = normalizePaymentMethod($booking['payment_method'] ?? ''); ?>
+            <select class="at-payment-method-select" data-id="<?= (int) $booking['id'] ?>" data-previous="<?= e($viewPaymentMethod) ?>" aria-label="Payment method">
+                <?php foreach (array_keys(PAYMENT_METHODS) as $method): ?>
+                    <option value="<?= e($method) ?>"<?= $method === $viewPaymentMethod ? ' selected' : '' ?>><?= e(paymentMethodBadge($method)) ?></option>
+                <?php endforeach; ?>
+            </select>
         </div>
         <div class="detail-item">
             <strong>Prepaid:</strong>
-            <?= !empty($booking['payment_received']) ? '✅ Yes' : '❌ No' ?>
+            <label class="at-paid-toggle" title="Tick when the client has prepaid">
+                <input type="checkbox" class="at-paid-check" data-id="<?= (int) $booking['id'] ?>"<?= !empty($booking['payment_received']) ? ' checked' : '' ?>>
+                <span>Client has prepaid</span>
+            </label>
         </div>
+        <div id="payment-result" class="full-width"></div>
         <div class="detail-item">
             <strong>Flight:</strong>
             <?php
@@ -225,7 +233,7 @@ if (isset($_GET['id'])) {
         <!-- Pickup GPS -->
         <div class="detail-item full-width">
             <strong>Pickup GPS:</strong>
-            <div class="gate-code-row">
+            <div class="gate-code-row at-gps-pin-row">
                 <button id="markGpsBtn" class="page-action-btn <?= $hasGps ? 'toggle' : 'save' ?>">
                     📍 <?= $hasGps ? 'Update Pickup GPS' : 'Mark Pickup GPS' ?>
                 </button>
@@ -434,7 +442,7 @@ if (isset($_GET['id'])) {
                     <span class="at-bookagain-hint">One booking, there and back the same day: two fares less <?= e((string) $bookAgainDiscountPct) ?>%, with a return pickup time</span>
                 </a>
                 <?php endif; ?>
-                <a href="<?= htmlspecialchars($bookAgainPrebookingUrl) ?>" class="page-action-btn back at-bookagain-carry-link" data-kind="prebooking">
+                <a href="<?= htmlspecialchars($bookAgainPrebookingUrl) ?>" class="page-action-btn rebook at-bookagain-carry-link" data-kind="prebooking">
                     📋 Prebooking
                     <span class="at-bookagain-hint">Same route and cost as a tentative booking, plus what's ticked</span>
                 </a>
@@ -457,7 +465,7 @@ if (isset($_GET['id'])) {
                     <label class="at-group-wa-item">
                         <input type="checkbox" class="at-group-wa-check at-group-wa-row" value="<?= (int) $candidate['id'] ?>" checked<?= $isThis ? ' disabled' : '' ?>>
                         <span>
-                            <?= e(date('d/m/y', strtotime($candidate['trip_date']))) ?> <?= e(date('H:i', strtotime($candidate['start_time']))) ?>
+                            <?= e(formatDate($candidate['trip_date'])) ?> <?= e(date('H:i', strtotime($candidate['start_time']))) ?>
                             – <?= e($candidate['pickup_location'] . ' → ' . $candidate['destination']) ?>
                             <?= $isThis ? '<em>(this booking)</em>' : '' ?>
                         </span>
@@ -540,13 +548,13 @@ if (isset($_GET['id'])) {
                 <div class="form-group">
                     <strong>Driver Due:</strong>
                     <?php if ($driverSettlement['direction'] === 'driver_pays_apex'): ?>
-                        💵 Driver pays Apex R<?= number_format($driverSettlement['amount'], 2) ?>
+                        💵 Driver pays Apex <?= formatMoney($driverSettlement['amount']) ?>
                     <?php elseif ($driverSettlement['direction'] === 'apex_pays_driver'): ?>
-                        📲 Apex pays driver R<?= number_format($driverSettlement['amount'], 2) ?>
+                        📲 Apex pays driver <?= formatMoney($driverSettlement['amount']) ?>
                         <?php if ($driverSettlement['no_booking_fee']): ?>
                             (no booking fee)
                         <?php else: ?>
-                            (after R<?= number_format((float) $driverSettlement['fee'], 2) ?> fee)
+                            (after <?= formatMoney((float) $driverSettlement['fee']) ?> fee)
                         <?php endif; ?>
                     <?php elseif ($driverSettlement['no_booking_fee']): ?>
                         ✅ Nothing due (cash, no booking fee)
@@ -586,13 +594,13 @@ if (isset($_GET['id'])) {
             <div class="booking-detail-grid">
                 <div class="detail-item">
                     <strong>Distance:</strong>
-                    <?= $booking['distance_km'] !== null ? number_format((float) $booking['distance_km'], 1) . ' km' : '—' ?>
+                    <?= $booking['distance_km'] !== null ? formatNumber((float) $booking['distance_km'], 1) . ' km' : '—' ?>
                     <?= !empty($booking['is_round_trip']) ? ' (round trip)' : '' ?>
                 </div>
                 <?php if ($viewCalculatedCost !== null): ?>
                 <div class="detail-item">
-                    <strong>Calculated Cost (@ R<?= number_format($viewRatePerKm, 2) ?>/km):</strong>
-                    R <?= number_format($viewCalculatedCost, 2) ?>
+                    <strong>Calculated Cost (@ <?= formatMoney($viewRatePerKm) ?>/km):</strong>
+                    <?= formatMoney($viewCalculatedCost) ?>
                 </div>
                 <?php endif; ?>
                 <div class="detail-item" id="status-display">
@@ -603,7 +611,7 @@ if (isset($_GET['id'])) {
                     <strong>Created:</strong>
                     <?php
                     $createdDate = new DateTime($booking['date_created'], new DateTimeZone(TIME_ZONE));
-                    echo $createdDate->format('d/m/Y H:i');
+                    echo formatDateTime($createdDate);
                     ?>
                 </div>
                 <?php if (!empty($booking['updated_at'])): ?>
@@ -611,7 +619,7 @@ if (isset($_GET['id'])) {
                         <strong>Last Updated:</strong>
                         <?php
                         $updatedDate = new DateTime($booking['updated_at'], new DateTimeZone(TIME_ZONE));
-                        echo $updatedDate->format('d/m/Y H:i');
+                        echo formatDateTime($updatedDate);
                         ?>
                     </div>
                 <?php endif; ?>
@@ -630,6 +638,7 @@ if (isset($_GET['id'])) {
 
     <script src="<?= assetUrl('/assets/js/address-check.js') ?>"></script>
     <script src="<?= assetUrl('/assets/js/trip-map.js') ?>"></script>
+    <script src="<?= assetUrl('/assets/js/booking-payment.js') ?>"></script>
     <script>
         $(document).ready(function () {
             var bookingId = <?= (int) $booking['id'] ?>;
@@ -886,6 +895,12 @@ if (isset($_GET['id'])) {
                 );
             });
 
+            // Payment method and Prepaid, as on the Bookings index. The page loads again after a save, because the
+            // WhatsApp messages and the driver settlement on it use both.
+            atBookingPayments($('.booking-detail-grid'), $('#payment-result'), function () {
+                setTimeout(function () { location.reload(); }, 1000);
+            });
+
             // Book Again modal (flex so the overlay keeps its centring)
             var bookAgainModal = $('#bookAgainModal');
             $('#bookAgainBtn').on('click', function () {
@@ -1050,7 +1065,7 @@ if (isset($_GET['id'])) {
                     $('#bookingFeeDisplay').text('No booking fee — the full amount goes to the driver.');
                 } else {
                     var fee = Math.round(feeBase * pct / 100 * 100) / 100;
-                    $('#bookingFeeDisplay').text('Booking fee: R' + fee.toFixed(2) + ' (' + (singleLeg ? 'half the cost' : 'cost') + ' × ' + pct + '%), saved when you update the driver.');
+                    $('#bookingFeeDisplay').text('Booking fee: ' + formatMoney(fee) + ' (' + (singleLeg ? 'half the cost' : 'cost') + ' × ' + pct + '%), saved when you update the driver.');
                 }
             }
 
@@ -1078,14 +1093,14 @@ if (isset($_GET['id'])) {
                 });
             }
 
-            $('#assign-driver-btn').on('click', function () {
+            $('#assign-driver-btn').on('click', async function () {
                 var driverId = $('#driver-select').val();
                 var feePct = $('#booking-fee-pct-select').val();
                 var driverNotes = $('#driver-notes-input').val();
                 var resultArea = $('#manage-driver-result');
 
                 if (!driverId) {
-                    if (!confirm('No driver selected — this will remove the currently assigned driver. Continue?')) {
+                    if (!await askConfirm('No driver selected — this will remove the currently assigned driver. Continue?', 'Remove driver', 'delete')) {
                         return;
                     }
                     doRemoveDriver();
@@ -1112,8 +1127,8 @@ if (isset($_GET['id'])) {
                 });
             });
 
-            $('#remove-driver-btn').on('click', function () {
-                if (!confirm('Remove the currently assigned driver from this booking?')) {
+            $('#remove-driver-btn').on('click', async function () {
+                if (!await askConfirm('Remove the currently assigned driver from this booking?', 'Remove driver', 'delete')) {
                     return;
                 }
                 doRemoveDriver();
@@ -1148,11 +1163,11 @@ if (isset($_GET['id'])) {
                         $.each(res.logs, function (i, log) {
                             var preview = log.message_content.substring(0, 80) + (log.message_content.length > 80 ? '…' : '');
                             html += '<div class="msg-history-entry">' +
-                                '<span class="msg-history-time">' + escapeHtml(log.sent_at) + '</span> ' +
+                                '<span class="msg-history-time">' + escapeHtml(formatDateTime(log.sent_at)) + '</span> ' +
                                 '<span class="msg-history-type">' + escapeHtml(log.message_type) + '</span>' +
                                 '<div class="msg-history-preview">' + escapeHtml(preview) + '</div>' +
                                 (log.message_content.length > 80
-                                    ? '<a href="#" class="view-full-msg msg-history-expand" data-full="' + escapeHtmlAttr(log.message_content) + '">View Full ▼</a>'
+                                    ? '<a href="#" class="view-full-msg msg-history-expand" data-full="' + escapeHtml(log.message_content) + '">View Full ▼</a>'
                                     : '') +
                                 '</div>';
                         });
@@ -1195,16 +1210,6 @@ if (isset($_GET['id'])) {
                 },
                 dataType: 'json'
             });
-        }
-
-        function escapeHtml(text) {
-            var div = document.createElement('div');
-            div.textContent = text || '';
-            return div.innerHTML;
-        }
-
-        function escapeHtmlAttr(text) {
-            return (text || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
         }
     </script>
 

@@ -7,7 +7,6 @@
 // still over the Distance Warning, which are left out of the Apex km until fixed.
 
 $page_title = 'Rate Check';
-$page_subtitle = 'Rate Check';
 $show_breadcrumb = true;
 
 require_once __DIR__ . '/../../config.php';
@@ -88,9 +87,9 @@ try {
 }
 
 $h = fn($value): string => htmlspecialchars((string) $value);
-$money = fn(float $value): string => 'R' . number_format($value, 2);
-$rand = fn(float $value): string => 'R' . number_format($value, 0, '.', ' ');
-$km = fn(float $value): string => number_format($value, 0, '.', ' ') . ' km';
+$money = fn(float $value): string => formatMoney($value);
+$rand = fn(float $value): string => 'R' . formatNumber($value, 0);
+$km = fn(float $value): string => formatNumber($value, 0) . ' km';
 
 /** One compact row: coloured edge, name with a small line under it, and the figures on the right */
 $row = function (string $class, string $name, string $small, string $main, string $second = '') use ($h): void {
@@ -106,7 +105,6 @@ include ROOT_DIR . '/includes/header.php';
 ?>
 
 <div class="at-cost">
-    <h2>🧮 Rate Check</h2>
 
     <?php if ($data === null): ?>
         <div class="error-message">The Rate Check could not load. The reason is in Services → System Logs (category COSTING).</div>
@@ -115,7 +113,7 @@ include ROOT_DIR . '/includes/header.php';
         $f = $data['fuel'];
         ?>
         <?= renderMonthsOverrideToggle($months, $defaultMonths) ?>
-        <p class="at-cost-sub">Last <?= $months ?> months (<?= $weeks ?> complete weeks) · <?= $h($p['from']->format('D j M Y')) ?> to <?= $h($p['to']->format('D j M Y')) ?></p>
+        <p class="at-cost-sub">Last <?= $months ?> months (<?= $weeks ?> complete weeks) · <?= $h($p['from']->format('D d/m/Y')) ?> to <?= $h($p['to']->format('D d/m/Y')) ?></p>
 
         <h3>Basic rate (before profit)</h3>
         <div class="at-cost-card">
@@ -137,9 +135,9 @@ include ROOT_DIR . '/includes/header.php';
         <div class="at-cost-card">
             <?php
             $row('', 'Car km driven', $f['fillups'] . ' fill-ups', $km($f['km']), $km($data['car_km_week']) . ' a week');
-            $row('', 'Consumption', number_format($f['litres'], 0, '.', ' ') . ' l over ' . $km($f['km']),
-                $data['consumption'] !== null ? number_format($data['consumption'] * 100, 1) . ' l / 100 km' : '—');
-            $row('', 'Fuel price', $f['price_date'] ? 'latest fill-up, ' . $f['price_date']->format('D j M') : 'no fill-up yet',
+            $row('', 'Consumption', formatNumber($f['litres'], 0) . ' l over ' . $km($f['km']),
+                $data['consumption'] !== null ? formatNumber($data['consumption'] * 100, 1) . ' l / 100 km' : '—');
+            $row('', 'Fuel price', $f['price_date'] ? 'latest fill-up, ' . $f['price_date']->format('D d/m') : 'no fill-up yet',
                 $f['price'] !== null ? $money($f['price']) . ' / l' : '—');
             $row('at-cost-sum', 'Fuel per week',
                 $data['fuel_per_km'] !== null ? $money($data['fuel_per_km']) . ' per km' : 'needs fuel logs in these weeks',
@@ -160,7 +158,7 @@ include ROOT_DIR . '/includes/header.php';
             <div class="at-cost-card">
                 <?php foreach ($data['uber_weeks'] as $w):
                     $s = $w['shortfall'];
-                    $row('at-cost-uber at-cost-small', $w['monday']->format('j M'), '',
+                    $row('at-cost-uber at-cost-small', $w['monday']->format('d/m'), '',
                         !$w['logged'] ? 'no entry' : ($s >= 0 ? $rand($s) . ' short' : $rand(-$s) . ' over'));
                 endforeach; ?>
             </div>
@@ -190,7 +188,7 @@ include ROOT_DIR . '/includes/header.php';
             <summary>Week by week</summary>
             <div class="at-cost-card">
                 <?php foreach ($data['apex_weeks'] as $monday => $w):
-                    $row('at-cost-apex at-cost-small', (new DateTime($monday))->format('j M'),
+                    $row('at-cost-apex at-cost-small', (new DateTime($monday))->format('d/m'),
                         $w['bookings'] . ' bookings' . ($w['airport'] > 0 ? ', ' . $w['airport'] . ' airport' : ''), $km($w['km']));
                 endforeach; ?>
             </div>
@@ -236,16 +234,16 @@ include ROOT_DIR . '/includes/header.php';
                 $prevRef = null;
                 foreach ($data['fuel_months'] as $m):
                     if ($m['price'] === null) {
-                        $row('at-cost-small', $m['month']->format('M Y'), 'no fill-up from Thu ' . $m['start']->format('j M'), '—');
+                        $row('at-cost-small', $m['month']->format('M Y'), 'no fill-up from Thu ' . $m['start']->format('d/m'), '—');
                         continue;
                     }
                     $change = $prevPrice === null ? '' : ($m['price'] >= $prevPrice ? '+' : '−') . $money(abs($m['price'] - $prevPrice)) . ' at the pump';
                     $refNote = $prevRef === null ? 'reference' : ($m['reference'] == $prevRef ? 'reference unchanged'
-                        : 'reference ' . ($m['reference'] > $prevRef ? 'up' : 'down') . ' R' . number_format(abs($m['reference'] - $prevRef), 0));
+                        : 'reference ' . ($m['reference'] > $prevRef ? 'up' : 'down') . ' R' . formatNumber(abs($m['reference'] - $prevRef), 0));
                     $row(($prevRef !== null && $m['reference'] != $prevRef) ? 'at-cost-apex' : 'at-cost-small',
                         $m['month']->format('M Y') . ' · ' . $money($m['price']) . ' / l',
-                        trim('filled ' . $m['date']->format('D j M') . ($change !== '' ? ' · ' . $change : '')),
-                        'R' . number_format($m['reference'], 0) . ' ' . $refNote,
+                        trim('filled ' . $m['date']->format('D d/m') . ($change !== '' ? ' · ' . $change : '')),
+                        'R' . formatNumber($m['reference'], 0) . ' ' . $refNote,
                         '+' . $money($m['reference'] - $m['price']) . ' / l recovered');
                     $prevPrice = $m['price'];
                     $prevRef = $m['reference'];
@@ -311,7 +309,7 @@ include ROOT_DIR . '/includes/header.php';
             <div class="at-cost-card">
                 <?php foreach ($data['flagged'] as $b): ?>
                     <a data-return class="at-cost-row at-cost-apex at-cost-link" href="<?= BASE_URL ?>/modules/Bookings/edit.php?id=<?= $b['id'] ?>">
-                        <div class="at-cost-row-name"><?= $h((new DateTime($b['trip_date']))->format('D j M y')) ?> · <?= $h($b['client']) ?>
+                        <div class="at-cost-row-name"><?= $h((new DateTime($b['trip_date']))->format('D d/m/Y')) ?> · <?= $h($b['client']) ?>
                             <small><?= $h($b['pickup']) ?> → <?= $h($b['destination']) ?></small></div>
                         <div class="at-cost-row-nums"><b><?= $h($km($b['km'])) ?></b><?= $b['round_trip'] ? '<br>round trip' : '' ?><br>✏️ Edit</div>
                     </a>
@@ -331,9 +329,9 @@ include ROOT_DIR . '/includes/header.php';
                     <?php foreach ($data['returns']['list'] as $b): ?>
                         <div class="at-cost-return">
                             <a class="at-cost-row at-cost-apex at-cost-link" href="<?= BASE_URL ?>/modules/Bookings/view.php?id=<?= $b['id'] ?>">
-                                <div class="at-cost-row-name"><?= $h((new DateTime($b['trip_date']))->format('D j M y')) ?> · <?= $h($b['client']) ?>
+                                <div class="at-cost-row-name"><?= $h((new DateTime($b['trip_date']))->format('D d/m/Y')) ?> · <?= $h($b['client']) ?>
                                     <small><?= $h($b['pickup']) ?> → <?= $h($b['destination']) ?></small></div>
-                                <div class="at-cost-row-nums"><b><?= number_format($b['ratio'], 1) ?>×</b><br><?= $h($money($b['price'])) ?> · <?= $h($km($b['km'])) ?>
+                                <div class="at-cost-row-nums"><b><?= formatNumber($b['ratio'], 1) ?>×</b><br><?= $h($money($b['price'])) ?> · <?= $h($km($b['km'])) ?>
                                     <br><?= $h($money($b['per_km'])) ?> / km</div>
                             </a>
                             <form method="post" action="<?= $h($query) ?>" class="at-cost-return-actions">

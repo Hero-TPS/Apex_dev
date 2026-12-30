@@ -7,7 +7,6 @@
 // Actions go to services/api/locations.php. Needs migrations 20261030_1600 and 20261129_1930.
 
 $page_title = 'Destinations';
-$page_subtitle = 'Location Services';
 $show_breadcrumb = true;
 
 require_once __DIR__ . '/../config.php';
@@ -131,7 +130,6 @@ $(document).ready(function () {
 
     AtAddress.init('<?= e(GOOGLE_MAPS_BROWSER_KEY) ?>');
 
-    function esc(s) { return $('<div>').text(s === null || s === undefined ? '' : String(s)).html(); }
 
     function post(action, data, done) {
         $.ajax({
@@ -230,7 +228,7 @@ $(document).ready(function () {
             var $cell = $tr.find('.at-loc-name');
             if ($cell.find('input').length) { return; }
             var $input = $('<input type="text" maxlength="255" class="at-loc-rename-input">').val(d.name);
-            var $save = $('<button type="button" class="action-btn edit-btn">💾 Save</button>');
+            var $save = $('<button type="button" class="action-btn save">💾 Save</button>');
             var $cancel = $('<button type="button" class="action-btn at-loc-cancel-btn">Cancel</button>');
             $cell.empty().append($input, ' ', $save, ' ', $cancel);
             $input.trigger('focus');
@@ -257,8 +255,8 @@ $(document).ready(function () {
             });
         });
 
-        $tr.find('.at-loc-delete').on('click', function () {
-            if (!confirm('Delete "' + d.name + '" from the destinations list?\n\nBookings from past days keep the name they were made with.')) { return; }
+        $tr.find('.at-loc-delete').on('click', async function () {
+            if (!await askConfirm('Delete "' + d.name + '" from the destinations list?\n\nBookings from past days keep the name they were made with.', 'Delete', 'delete')) { return; }
             var $btn = $(this).prop('disabled', true);
             post('delete_destination', { name: d.name }, function (res) {
                 if (res.success) {
@@ -295,7 +293,7 @@ $(document).ready(function () {
         post('add_destination', data, function (res) {
             $btn.prop('disabled', false);
             if (!res.success) {
-                $('#addResult').html('<div class="error-message">' + esc(res.message) + '</div>');
+                $('#addResult').html('<div class="error-message">' + escapeHtml(res.message) + '</div>');
                 return;
             }
             var d = {
@@ -311,7 +309,7 @@ $(document).ready(function () {
             if (next) { $tr.insertBefore(next.$tr); } else { $tbody.append($tr); }
             $('#newDestName, #newDestFind').val('');
             picked = null;
-            $('#addResult').html('<div class="success-message">' + esc(res.message) + (d.checked ? '' : ' Pick its place from Google or press Check in its row.') + '</div>');
+            $('#addResult').html('<div class="success-message">' + escapeHtml(res.message) + (d.checked ? '' : ' Pick its place from Google or press Check in its row.') + '</div>');
         });
     }
     $('#addDestBtn').on('click', addDestination);
@@ -342,20 +340,20 @@ $(document).ready(function () {
     $('#stopBtn').on('click', stopRun);
 
     // ---- Merge duplicates (the page reloads after a merge, because names change) ----
-    $('.at-loc-merge-btn').on('click', function () {
+    $('.at-loc-merge-btn').on('click', async function () {
         var $g = $(this).closest('.at-loc-dup-group');
         var keep = $g.find('input[type=radio]:checked').val();
         var remove = [];
         $g.find('input[type=radio]').each(function () { if (this.value !== keep) { remove.push(this.value); } });
-        if (!confirm('Keep "' + keep + '" and remove ' + remove.length + ' duplicate(s)?\n\nBookings still to come and prebookings that use a removed name change to the kept one.')) { return; }
+        if (!await askConfirm('Keep "' + keep + '" and remove ' + remove.length + ' duplicate(s)?\n\nBookings still to come and prebookings that use a removed name change to the kept one.', 'Merge', 'delete')) { return; }
         var $btn = $(this).prop('disabled', true).text('Merging…');
         post('merge_destinations', { keep: keep, remove: remove }, function (res) {
             if (res.success) {
-                $('#mergeResult').html('<div class="success-message">' + esc(res.message) + ' Reloading…</div>');
+                $('#mergeResult').html('<div class="success-message">' + escapeHtml(res.message) + ' Reloading…</div>');
                 setTimeout(function () { window.location.reload(); }, 1200);
             } else {
                 $btn.prop('disabled', false).text('🔀 Merge into the selected one');
-                $('#mergeResult').html('<div class="error-message">' + esc(res.message) + '</div>');
+                $('#mergeResult').html('<div class="error-message">' + escapeHtml(res.message) + '</div>');
             }
         });
     });

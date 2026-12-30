@@ -1,7 +1,6 @@
 <?php
 // modules/Clients/bookings.php
 $page_title = 'Client Bookings';
-$page_subtitle = 'View Client Bookings';
 $show_breadcrumb = true;
 
 require_once __DIR__ . '/../../config.php';
@@ -129,10 +128,10 @@ try {
         <a href="<?= BASE_URL ?>/modules/Clients/" class="page-action-btn back">
             ← Back to Clients
         </a>
-        <a data-return href="<?= BASE_URL ?>/modules/Clients/edit.php?id=<?= $client_id ?>" class="page-action-btn save">
+        <a data-return href="<?= BASE_URL ?>/modules/Clients/edit.php?id=<?= $client_id ?>" class="page-action-btn edit">
             ✏️ Edit Client
         </a>
-        <a href="<?= BASE_URL ?>/modules/Bookings/add.php?contact_id=<?= $client_id ?>&contact_name=<?= urlencode($client['name']) ?>" class="page-action-btn primary">
+        <a href="<?= BASE_URL ?>/modules/Bookings/add.php?contact_id=<?= $client_id ?>&contact_name=<?= urlencode($client['name']) ?>" class="page-action-btn add">
             + New Booking
         </a>
     </div>
@@ -184,8 +183,8 @@ $linkLabel = function (array $lc) use ($client_id, $clientFirstName): string {
 
     <?php if ($linksReady): ?>
     <div class="at-link-actions">
-        <a href="<?= BASE_URL ?>/modules/Clients/add.php?link_to=<?= $client_id ?>" class="page-action-btn primary">+ Add friend / family</a>
-        <button type="button" id="linkExistingBtn" class="page-action-btn back">🔗 Link existing client</button>
+        <a href="<?= BASE_URL ?>/modules/Clients/add.php?link_to=<?= $client_id ?>" class="page-action-btn add">+ Add friend / family</a>
+        <button type="button" id="linkExistingBtn" class="page-action-btn primary">🔗 Link existing client</button>
     </div>
     <div id="linkExistingPanel" class="at-link-panel" style="display:none;">
         <label for="linkSearch">Find a client (name or phone)</label>
@@ -234,7 +233,7 @@ $linkLabel = function (array $lc) use ($client_id, $clientFirstName): string {
             }
             ?>
             <tr id="pre-row-<?= (int) $pre['id'] ?>" class="prebooking-row-info">
-                <td data-label="Date"><?= date('d/m/Y', strtotime($pre['trip_date'])) ?></td>
+                <td data-label="Date"><?= formatDate($pre['trip_date']) ?></td>
                 <td data-label="Time"><?= $pre['start_time'] ? e(substr($pre['start_time'], 0, 5)) : '<em>TBC</em>' ?></td>
                 <td data-label="Pickup">
                     <?= $prePickup !== '' ? e($prePickup) : '<em>TBC</em>' ?>
@@ -243,7 +242,7 @@ $linkLabel = function (array $lc) use ($client_id, $clientFirstName): string {
                     <?php endif; ?>
                 </td>
                 <td data-label="Destination"><?= $preDest !== '' ? e($preDest) : '<em>TBC</em>' ?></td>
-                <td data-label="Cost"><?= $pre['cost'] ? 'R' . number_format((float) $pre['cost'], 2) : '<em>TBC</em>' ?></td>
+                <td data-label="Cost"><?= $pre['cost'] ? formatMoney((float) $pre['cost']) : '<em>TBC</em>' ?></td>
                 <td data-label="Notes">
                     <span class="prebooking-label">Tentative</span>
                     <?php if (!empty($pre['description'])): ?>
@@ -268,7 +267,7 @@ $linkLabel = function (array $lc) use ($client_id, $clientFirstName): string {
     <div class="no-bookings">
         <h3>📋 No bookings found</h3>
         <p>This client doesn't have any bookings yet.</p>
-        <a href="<?= BASE_URL ?>/modules/Bookings/add.php?contact_id=<?= $client_id ?>&contact_name=<?= urlencode($client['name']) ?>" class="page-action-btn primary">
+        <a href="<?= BASE_URL ?>/modules/Bookings/add.php?contact_id=<?= $client_id ?>&contact_name=<?= urlencode($client['name']) ?>" class="page-action-btn add">
             + Create First Booking
         </a>
     </div>
@@ -327,15 +326,15 @@ $linkLabel = function (array $lc) use ($client_id, $clientFirstName): string {
                 ];
                 ?>
                 <tr>
-                    <td data-label="Select"><input type="checkbox" class="at-group-wa-check at-group-wa-row" value="<?= (int) $booking['id'] ?>" aria-label="Tick booking of <?= e(date('d/m/Y', strtotime($booking['trip_date']))) ?>"
-                        data-trip="<?= e(date('d/m/y', strtotime($booking['trip_date'])) . ' ' . date('H:i', strtotime($booking['start_time'])) . ' – ' . $pickup . ' → ' . $destination) ?>"
+                    <td data-label="Select"><input type="checkbox" class="at-group-wa-check at-group-wa-row" value="<?= (int) $booking['id'] ?>" aria-label="Tick booking of <?= e(formatDate($booking['trip_date'])) ?>"
+                        data-trip="<?= e(formatDate($booking['trip_date']) . ' ' . date('H:i', strtotime($booking['start_time'])) . ' – ' . $pickup . ' → ' . $destination) ?>"
                         data-driver="<?= e($booking['driver_name'] ?? '') ?>"
                         data-payment="<?= e(normalizePaymentMethod($booking['payment_method'] ?? '')) ?>"></td>
-                    <td data-label="Date"><?= date('d/m/Y', strtotime($booking['trip_date'])) ?></td>
+                    <td data-label="Date"><?= formatDate($booking['trip_date']) ?></td>
                     <td data-label="Time"><?= date('H:i', strtotime($booking['start_time'])) ?></td>
                     <td data-label="Pickup"><?= htmlspecialchars($pickup) ?></td>
                     <td data-label="Destination"><?= htmlspecialchars($destination) ?></td>
-                    <td data-label="Cost">R<?= number_format($booking['cost'], 2) ?></td>
+                    <td data-label="Cost"><?= formatMoney($booking['cost']) ?></td>
                     <td data-label="Payment"><?= e(paymentMethodBadge($booking['payment_method'] ?? '')) ?> <?= !empty($booking['payment_received']) ? '<span title="Prepaid / paid">✅</span>' : '<span title="Not paid yet">❌</span>' ?></td>
                     <td data-label="Status"><?= $booking['status_display'] ?></td>
                     <td data-label="Actions">
@@ -384,10 +383,10 @@ $linkLabel = function (array $lc) use ($client_id, $clientFirstName): string {
 <?php endif; ?>
 
 <!-- Message History -->
-<div class="menu-section" style="margin-top:20px;">
-    <h3 class="menu-toggle" data-target="client-msg-history-section" style="cursor:pointer;">📨 Message History</h3>
-    <div id="client-msg-history-section" style="display:none; padding:10px 0;">
-        <div id="client-msg-history-loading" style="color:#666;">Loading...</div>
+<div class="menu-section at-client-msgs">
+    <h3 class="menu-toggle" data-target="client-msg-history-section">📨 Message History</h3>
+    <div id="client-msg-history-section" class="at-client-msgs-body" style="display:none;">
+        <div id="client-msg-history-loading" class="at-client-msgs-loading">Loading...</div>
         <div id="client-msg-history-list"></div>
     </div>
 </div>
@@ -451,9 +450,9 @@ $linkLabel = function (array $lc) use ($client_id, $clientFirstName): string {
                 $('#linkNotice').html('<div class="error-message">Could not link. Please try again.</div>');
             });
         });
-        $('.at-unlink-btn').on('click', function () {
+        $('.at-unlink-btn').on('click', async function () {
             var btn = $(this);
-            if (!confirm('Unlink ' + btn.data('name') + '? Both clients stay; only the link is removed.')) {
+            if (!await askConfirm('Unlink ' + btn.data('name') + '? Both clients stay; only the link is removed.', 'Unlink', 'delete')) {
                 return;
             }
             $.post(linksApi + '?action=unlink', { client_id: linkClientId, other_id: btn.data('id') }, function (res) {
@@ -466,8 +465,8 @@ $linkLabel = function (array $lc) use ($client_id, $clientFirstName): string {
         var clientId = <?= (int) $client_id ?>;
 
         // Convert a tentative booking: same as on the Bookings index (opens the booking form prefilled)
-        $('.at-convert-prebooking').on('click', function () {
-            if (!confirm('Convert this tentative booking? The calendar event will be removed and the booking form will open prefilled.')) {
+        $('.at-convert-prebooking').on('click', async function () {
+            if (!await askConfirm('Convert this tentative booking? The calendar event will be removed and the booking form will open prefilled.', 'Convert', 'confirm')) {
                 return;
             }
             var btn = $(this).prop('disabled', true).text('Converting…');
@@ -696,19 +695,19 @@ $linkLabel = function (array $lc) use ($client_id, $clientFirstName): string {
                 success: function (res) {
                     $('#client-msg-history-loading').hide();
                     if (!res.success || res.logs.length === 0) {
-                        $('#client-msg-history-list').html('<p style="color:#999; font-style:italic;">No messages logged yet.</p>');
+                        $('#client-msg-history-list').html('<p class="msg-history-empty">No messages logged yet.</p>');
                         return;
                     }
                     var html = '';
                     $.each(res.logs, function (i, log) {
                         var preview = log.message_content.substring(0, 80) + (log.message_content.length > 80 ? '…' : '');
-                        html += '<div style="border-bottom:1px solid #eee; padding:8px 0;">' +
-                                '<span style="color:#888; font-size:0.85em;">' + escapeHtml(log.sent_at) + '</span> ' +
-                                '<span style="background:#3498db; color:#fff; border-radius:3px; padding:1px 6px; font-size:0.8em;">' + escapeHtml(log.message_type) + '</span>' +
-                                (log.booking_id ? ' <span style="font-size:0.8em; color:#666;">Booking #' + parseInt(log.booking_id) + '</span>' : '') +
-                                '<div class="msg-preview" style="margin-top:4px; font-size:0.9em;">' + escapeHtml(preview) + '</div>' +
+                        html += '<div class="msg-history-entry">' +
+                                '<span class="msg-history-time">' + escapeHtml(formatDateTime(log.sent_at)) + '</span> ' +
+                                '<span class="msg-history-type">' + escapeHtml(log.message_type) + '</span>' +
+                                (log.booking_id ? ' <span class="at-client-msgs-booking">Booking #' + parseInt(log.booking_id) + '</span>' : '') +
+                                '<div class="msg-preview msg-history-preview">' + escapeHtml(preview) + '</div>' +
                                 (log.message_content.length > 80
-                                    ? '<a href="#" class="view-full-msg" style="font-size:0.8em;" data-full="' + escapeHtmlAttr(log.message_content) + '">View Full ▼</a>'
+                                    ? '<a href="#" class="view-full-msg msg-history-expand" data-full="' + escapeHtml(log.message_content) + '">View Full ▼</a>'
                                     : '') +
                                 '</div>';
                     });
@@ -716,7 +715,7 @@ $linkLabel = function (array $lc) use ($client_id, $clientFirstName): string {
                 },
                 error: function () {
                     $('#client-msg-history-loading').hide();
-                    $('#client-msg-history-list').html('<p style="color:#e74c3c;">Failed to load message history.</p>');
+                    $('#client-msg-history-list').html('<p class="msg-history-error">Failed to load message history.</p>');
                 }
             });
         }
@@ -735,16 +734,6 @@ $linkLabel = function (array $lc) use ($client_id, $clientFirstName): string {
                 $(this).text('View Full ▼');
             }
         });
-
-        function escapeHtml(text) {
-            var div = document.createElement('div');
-            div.textContent = text || '';
-            return div.innerHTML;
-        }
-
-        function escapeHtmlAttr(text) {
-            return (text || '').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-        }
     });
 </script>
 

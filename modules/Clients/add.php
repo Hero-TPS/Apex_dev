@@ -1,7 +1,6 @@
 <?php
 // modules/Clients/add.php
 $page_title = 'Add New Client';
-$page_subtitle = 'Client Management';
 $show_breadcrumb = true;
 
 require_once __DIR__ . '/../../config.php';
@@ -198,7 +197,7 @@ $(document).ready(function() {
                     var html = '⚠️ Similar client(s) found: ';
                     var parts = [];
                     $.each(res.matches, function (i, m) {
-                        parts.push('<strong>' + escHtml(m.name) + '</strong> — ' + escHtml(m.phone || '') + ' — ' + escHtml(m.address || '') +
+                        parts.push('<strong>' + escapeHtml(m.name) + '</strong> — ' + escapeHtml(m.phone || '') + ' — ' + escapeHtml(m.address || '') +
                             ' <a href="<?= BASE_URL ?>/modules/Clients/bookings.php?id=' + parseInt(m.id) + '" target="_blank">[View]</a>');
                     });
                     html += parts.join(' &nbsp;|&nbsp; ');
@@ -211,12 +210,6 @@ $(document).ready(function() {
     }
 
     $('#client-name, #client-phone').on('blur', checkDuplicates);
-
-    function escHtml(str) {
-        var d = document.createElement('div');
-        d.textContent = String(str || '');
-        return d.innerHTML;
-    }
 });
 </script>
 

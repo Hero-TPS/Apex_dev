@@ -37,14 +37,6 @@ function getInvoiceSettings(PDO $pdo): array
 }
 
 /**
- * Format an amount as Rands for invoices, e.g. "R 1,250.00".
- */
-function formatInvoiceMoney(float $amount): string
-{
-    return 'R ' . number_format($amount, 2);
-}
-
-/**
  * Public (no-login) URL for a client to view an invoice.
  */
 function buildInvoicePublicUrl(string $token): string

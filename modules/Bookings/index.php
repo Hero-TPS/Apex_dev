@@ -1,7 +1,6 @@
 <?php
 // modules/Bookings/index.php
 $page_title = 'Bookings';
-$page_subtitle = 'Bookings';
 $show_breadcrumb = true;
 
 require_once __DIR__ . '/../../config.php';
@@ -11,18 +10,18 @@ $breadcrumb = buildBreadcrumb([['label' => 'Bookings']]);
 include ROOT_DIR . '/includes/header.php';
 ?>
 
-<!-- Dynamic Heading -->
-<h2 id="bookings-heading">Bookings</h2>
+<!-- Heading of the list view; the day view has its date instead -->
+<h2 id="bookings-heading" hidden></h2>
 
 <!-- Day view: one day at a time (default today), Prev / Next and a date picker -->
 <div id="dayNav" class="at-day-nav">
-    <button type="button" id="prevDayBtn" class="page-action-btn back">← Prev</button>
+    <button type="button" id="prevDayBtn" class="page-action-btn primary">← Prev</button>
     <label class="at-day-label" title="Pick a date">
         <strong id="dayLabel"></strong>
         <small id="dayDate"></small>
         <input type="date" id="dayPicker" class="at-day-picker" aria-label="Pick a date">
     </label>
-    <button type="button" id="nextDayBtn" class="page-action-btn back">Next →</button>
+    <button type="button" id="nextDayBtn" class="page-action-btn primary">Next →</button>
 </div>
 <div id="dayAddWrap" class="at-day-add">
     <a id="dayAddBtn" href="<?= BASE_URL ?>/modules/Bookings/add.php" class="page-action-btn save">+ Add booking on this day</a>
@@ -73,7 +72,7 @@ include ROOT_DIR . '/includes/header.php';
 <div id="no-bookings-message" class="no-bookings" style="display: none;">
     <h3 id="no-bookings-heading">📋 No bookings found</h3>
     <p>
-        <a href="<?= BASE_URL ?>/modules/Bookings/add.php" class="page-action-btn primary">+ Create a Booking</a>
+        <a href="<?= BASE_URL ?>/modules/Bookings/add.php" class="page-action-btn add">+ Create a Booking</a>
     </p>
 </div>
 
@@ -94,6 +93,7 @@ include ROOT_DIR . '/includes/header.php';
     </div>
 </div>
 
+<script src="<?= assetUrl('/assets/js/booking-payment.js') ?>"></script>
 <script>
     $(document).ready(function () {
         var tableBody = $('#bookings-table-body');
@@ -120,7 +120,7 @@ include ROOT_DIR . '/includes/header.php';
         function renderFlight(booking) {
             if (!booking.flight_number) return '';
             return '<div class="at-flight-line">✈️ ' + escapeHtml(booking.flight_number) +
-                ' <a href="' + escapeHtmlAttr(booking.flightradar_url) + '" target="_blank" rel="noopener" class="map-link">Track Flight</a></div>';
+                ' <a href="' + escapeHtml(booking.flightradar_url) + '" target="_blank" rel="noopener" class="map-link">Track Flight</a></div>';
         }
 
         // Passenger name under the client (only when it is someone other than the client; the API sends '' otherwise)
@@ -145,7 +145,7 @@ include ROOT_DIR . '/includes/header.php';
         }
 
         function loadBookings() {
-            tableBody.html('<tr><td colspan="10" style="text-align:center;">Loading bookings...</td></tr>');
+            tableBody.html('<tr><td colspan="10" class="at-loading-cell">Loading bookings...</td></tr>');
             $.ajax({
                 type: 'GET',
                 url: '<?= BASE_URL ?>/modules/Bookings/api/index.php',
@@ -178,9 +178,9 @@ include ROOT_DIR . '/includes/header.php';
                                 '<span>' + escapeHtml(booking.cost) + '</span></label>' +
                                 '<select class="at-payment-method-select" data-id="' + booking.id + '" data-previous="' + escapeHtml(booking.payment_method) + '" title="Payment method" aria-label="Payment method">' + paymentOptions(booking.payment_method) + '</select>' +
                                 '</td>' +
-                                '<td data-label="Distance">' + (booking.distance ? escapeHtml(booking.distance) : '<span style="color:#aaa;">—</span>') + '</td>' +
-                                '<td data-label="Calc. Cost">' + (booking.calculated_cost ? escapeHtml(booking.calculated_cost) : '<span style="color:#aaa;">—</span>') + '</td>' +
-                                '<td data-label="Driver">' + (booking.driver_name ? escapeHtml(booking.driver_name) : '<span style="color:#aaa;">—</span>') + '</td>' +
+                                '<td data-label="Distance">' + (booking.distance ? escapeHtml(booking.distance) : '<span class="at-none">—</span>') + '</td>' +
+                                '<td data-label="Calc. Cost">' + (booking.calculated_cost ? escapeHtml(booking.calculated_cost) : '<span class="at-none">—</span>') + '</td>' +
+                                '<td data-label="Driver">' + (booking.driver_name ? escapeHtml(booking.driver_name) : '<span class="at-none">—</span>') + '</td>' +
                                 '<td data-label="Actions">' +
                                 '<div class="actions-container">' +
                                 '<a href="<?= BASE_URL ?>/modules/Bookings/view.php?id=' + booking.id + '" class="action-btn view-details-btn">View</a>' +
@@ -263,7 +263,7 @@ include ROOT_DIR . '/includes/header.php';
                         response: xhr.responseText
                     });
 
-                    showNotification('❌ ' + errorMsg, 'error');
+                    showNotification('❌ ' + errorMsg, 'error', notificationArea, 3000);
                 }
             });
         }
@@ -370,7 +370,7 @@ include ROOT_DIR . '/includes/header.php';
             var d = parseDay(currentDay);
             var diff = Math.round((d - parseDay(localToday())) / 86400000);
             var names = { '-1': 'Yesterday', '0': 'Today', '1': 'Tomorrow' };
-            var fullDate = d.toLocaleDateString('en-ZA', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+            var fullDate = d.toLocaleDateString('en-ZA', { weekday: 'short' }) + ' ' + formatDate(d);
             $('#dayLabel').text(names[diff] || d.toLocaleDateString('en-ZA', { weekday: 'long' }));
             $('#dayDate').text(fullDate);
             $('#dayAddBtn').attr('href', '<?= BASE_URL ?>/modules/Bookings/add.php?trip_date=' + currentDay);
@@ -383,9 +383,9 @@ include ROOT_DIR . '/includes/header.php';
             $('#dayNav, #dayAddWrap, #viewAllWrap').toggle(isDay);
             $('#listTools, #searchTools').toggle(!isDay);
             $('#jumpUpcomingBtn').toggle(!isDay && showAll);
+            $('#bookings-heading').prop('hidden', isDay);
             if (isDay) {
                 renderDayLabel();
-                $('#bookings-heading').text('Bookings');
                 clientSearch.val('');
             } else {
                 $('#bookings-heading').text(showAll ? 'All Bookings' : 'Upcoming Bookings');
@@ -419,7 +419,7 @@ include ROOT_DIR . '/includes/header.php';
 
         $('#jumpUpcomingBtn').on('click', function () {
             if (!jumpToUpcoming()) {
-                showNotification('No upcoming bookings to jump to.', 'info');
+                showNotification('No upcoming bookings to jump to.', 'info', notificationArea, 3000);
             }
         });
 
@@ -461,7 +461,7 @@ include ROOT_DIR . '/includes/header.php';
                                 }
                             });
 
-                            showNotification('✓ Booking marked as completed', 'success');
+                            showNotification('✓ Booking marked as completed', 'success', notificationArea, 3000);
                         }
                         // If marking as completed and viewing "All Bookings"
                         else if (newStatus === 'completed') {
@@ -478,7 +478,7 @@ include ROOT_DIR . '/includes/header.php';
                                 collapseDone(row);
                             }
 
-                            showNotification('✓ Booking marked as completed', 'success');
+                            showNotification('✓ Booking marked as completed', 'success', notificationArea, 3000);
                         }
                         // If undoing completion
                         else {
@@ -492,78 +492,21 @@ include ROOT_DIR . '/includes/header.php';
                             row.removeClass('booking-completed');
                             expandDone(row);
 
-                            showNotification('✓ Booking status changed to confirmed', 'success');
+                            showNotification('✓ Booking status changed to confirmed', 'success', notificationArea, 3000);
                         }
                         window.atOfferReview(res.review);
                     } else {
-                        showNotification('✗ ' + (res.message || 'Failed to update status'), 'error');
+                        showNotification('✗ ' + (res.message || 'Failed to update status'), 'error', notificationArea, 3000);
                     }
                 },
                 error: function () {
-                    showNotification('❌ Failed to update booking status', 'error');
+                    showNotification('❌ Failed to update booking status', 'error', notificationArea, 3000);
                 }
             });
         });
 
-        // Prepaid checkbox beside the cost: saves straight away, and goes back if saving fails
-        tableBody.on('change', '.at-paid-check', function () {
-            var box = $(this);
-            var wanted = box.is(':checked');
-            box.prop('disabled', true);
-
-            $.ajax({
-                type: 'POST',
-                url: '<?= BASE_URL ?>/modules/Bookings/api/index.php',
-                data: { action: 'update_paid', id: box.data('id'), payment_received: wanted ? 1 : 0 },
-                dataType: 'json',
-                success: function (res) {
-                    if (res.success) {
-                        showNotification(wanted ? '✓ Marked as paid' : '✓ Marked as not paid', 'success');
-                    } else {
-                        box.prop('checked', !wanted);
-                        showNotification('✗ ' + (res.message || 'Failed to update payment'), 'error');
-                    }
-                },
-                error: function () {
-                    box.prop('checked', !wanted);
-                    showNotification('❌ Failed to update payment', 'error');
-                },
-                complete: function () {
-                    box.prop('disabled', false);
-                }
-            });
-        });
-
-        // Payment method dropdown under the cost: saves straight away, and goes back if saving fails
-        tableBody.on('change', '.at-payment-method-select', function () {
-            var select = $(this);
-            var wanted = select.val();
-            var previous = select.data('previous');
-            select.prop('disabled', true);
-
-            $.ajax({
-                type: 'POST',
-                url: '<?= BASE_URL ?>/modules/Bookings/api/index.php',
-                data: { action: 'update_payment', id: select.data('id'), payment_method: wanted },
-                dataType: 'json',
-                success: function (res) {
-                    if (res.success) {
-                        select.data('previous', wanted);
-                        showNotification('✓ Payment method updated', 'success');
-                    } else {
-                        select.val(previous);
-                        showNotification('✗ ' + (res.message || 'Failed to update payment method'), 'error');
-                    }
-                },
-                error: function () {
-                    select.val(previous);
-                    showNotification('❌ Failed to update payment method', 'error');
-                },
-                complete: function () {
-                    select.prop('disabled', false);
-                }
-            });
-        });
+        // Prepaid tick box and payment method list under the cost (assets/js/booking-payment.js)
+        atBookingPayments(tableBody, notificationArea);
 
         // Delete booking
         tableBody.on('click', '.delete-btn', function () {
@@ -587,11 +530,11 @@ include ROOT_DIR . '/includes/header.php';
                     if (response.success) {
                         window.open(response.whatsapp_link, '_blank');
                     } else {
-                        showNotification(response.message, 'error');
+                        showNotification(response.message, 'error', notificationArea, 3000);
                     }
                 },
                 error: function () {
-                    showNotification('❌ Could not generate Thank You link.', 'error');
+                    showNotification('❌ Could not generate Thank You link.', 'error', notificationArea, 3000);
                 },
                 complete: function () {
                     button.text('Thank You');
@@ -627,13 +570,13 @@ include ROOT_DIR . '/includes/header.php';
                                 loadBookings();
                             }
                         });
-                        showNotification(response.message, 'success');
+                        showNotification(response.message, 'success', notificationArea, 3000);
                     } else {
-                        showNotification(response.message, 'error');
+                        showNotification(response.message, 'error', notificationArea, 3000);
                     }
                 },
                 error: function () {
-                    showNotification('❌ An unexpected error occurred while deleting.', 'error');
+                    showNotification('❌ An unexpected error occurred while deleting.', 'error', notificationArea, 3000);
                 },
                 complete: function () {
                     modal.hide();
@@ -675,8 +618,8 @@ include ROOT_DIR . '/includes/header.php';
                             '<td data-label="Pickup">' + (p.pickup_location ? escapeHtml(p.pickup_location) : '<em>TBC</em>') + renderFlight(p) + '</td>' +
                             '<td data-label="Destination">' + (p.destination ? escapeHtml(p.destination) : '<em>TBC</em>') + '</td>' +
                             '<td data-label="Cost">' + (p.cost ? escapeHtml(p.cost) : '<em>TBC</em>') + '</td>' +
-                            '<td data-label="Distance"><span style="color:#aaa;">—</span></td>' +
-                            '<td data-label="Calc. Cost"><span style="color:#aaa;">—</span></td>' +
+                            '<td data-label="Distance"><span class="at-none">—</span></td>' +
+                            '<td data-label="Calc. Cost"><span class="at-none">—</span></td>' +
                             '<td data-label="Driver">' +
                             (p.driver_name ? escapeHtml(p.driver_name) + '<br>' : '') +
                             '<span class="prebooking-label">Tentative</span>' +
@@ -703,8 +646,8 @@ include ROOT_DIR . '/includes/header.php';
         }
 
         // Convert prebooking to full booking
-        $(document).on('click', '.convert-prebooking-btn', function () {
-            if (!confirm('Convert this tentative booking? The calendar event will be removed and the booking form will open prefilled.')) return;
+        $(document).on('click', '.convert-prebooking-btn', async function () {
+            if (!await askConfirm('Convert this tentative booking? The calendar event will be removed and the booking form will open prefilled.', 'Convert', 'confirm')) return;
             var id = $(this).data('id');
             var btn = $(this);
             btn.prop('disabled', true).text('Converting…');
@@ -718,20 +661,20 @@ include ROOT_DIR . '/includes/header.php';
                     if (res.success && res.redirect_url) {
                         window.location.href = res.redirect_url;
                     } else {
-                        alert('❌ ' + (res.message || 'Could not convert prebooking.'));
+                        showAlert('❌ ' + (res.message || 'Could not convert prebooking.'));
                         btn.prop('disabled', false).text('🚗 Convert');
                     }
                 },
                 error: function () {
-                    alert('❌ Request failed. Please try again.');
+                    showAlert('❌ Request failed. Please try again.');
                     btn.prop('disabled', false).text('🚗 Convert');
                 }
             });
         });
 
         // Delete prebooking from bookings list
-        $(document).on('click', '.delete-prebooking-btn', function () {
-            if (!confirm('Delete this tentative booking and remove it from Google Calendar?')) return;
+        $(document).on('click', '.delete-prebooking-btn', async function () {
+            if (!await askConfirm('Delete this tentative booking and remove it from Google Calendar?', 'Delete', 'delete')) return;
             var id = $(this).data('id');
             var btn = $(this);
             btn.prop('disabled', true).text('Deleting…');
@@ -744,14 +687,14 @@ include ROOT_DIR . '/includes/header.php';
                 success: function (res) {
                     if (res.success) {
                         $('#pre-row-' + id).fadeOut(400, function () { $(this).remove(); });
-                        showNotification('✓ Tentative booking deleted', 'success');
+                        showNotification('✓ Tentative booking deleted', 'success', notificationArea, 3000);
                     } else {
-                        alert('❌ ' + (res.message || 'Could not delete.'));
+                        showAlert('❌ ' + (res.message || 'Could not delete.'));
                         btn.prop('disabled', false).text('🗑️ Delete');
                     }
                 },
                 error: function () {
-                    alert('❌ Request failed. Please try again.');
+                    showAlert('❌ Request failed. Please try again.');
                     btn.prop('disabled', false).text('🗑️ Delete');
                 }
             });
@@ -774,32 +717,6 @@ include ROOT_DIR . '/includes/header.php';
             }).join('');
             badge.after('<div class="at-overlap-detail">' + html + '</div>');
         });
-
-        function showNotification(message, type) {
-            const className = type === 'success' ? 'success-message' : 'error-message';
-            const notification = $('<div class="' + className + '">' + message + '</div>');
-            notificationArea.html(notification);
-
-            setTimeout(function () {
-                notification.fadeOut(function () {
-                    $(this).remove();
-                });
-            }, 3000);
-        }
-
-        function escapeHtml(str) {
-            var div = document.createElement('div');
-            div.appendChild(document.createTextNode(str || ''));
-            return div.innerHTML;
-        }
-
-        function escapeHtmlAttr(text) {
-            return String(text === null || text === undefined ? '' : text)
-                .replace(/&/g, '&amp;')
-                .replace(/"/g, '&quot;')
-                .replace(/</g, '&lt;')
-                .replace(/>/g, '&gt;');
-        }
     });
 </script>
 

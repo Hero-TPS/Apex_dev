@@ -2,7 +2,6 @@
 // services/updates.php
 
 $page_title = 'Database Updates';
-$page_subtitle = 'Database Updates';
 $show_breadcrumb = true;
 
 require_once __DIR__ . '/../config.php';
@@ -134,7 +133,7 @@ include ROOT_DIR . '/includes/header.php';
                     <?php foreach ($status['applied'] as $row): ?>
                         <tr>
                             <td><?= e($row['filename']) ?></td>
-                            <td><?= e($row['applied_at']) ?></td>
+                            <td><?= e(formatDateTime($row['applied_at'])) ?></td>
                             <td><?= $row['source'] === 'marked' ? 'Marked (not run)' : ($row['source'] === 'exported' ? 'Exported from here' : 'Run') ?></td>
                         </tr>
                     <?php endforeach; ?>
@@ -209,8 +208,8 @@ include ROOT_DIR . '/includes/header.php';
             result.empty().append(box);
         }
 
-        function send(action, file, confirmText) {
-            if (confirmText && !confirm(confirmText)) return;
+        async function send(action, file, confirmText) {
+            if (confirmText && !await askConfirm(confirmText, 'Continue', 'confirm')) return;
 
             $('.page-action-btn').prop('disabled', true);
             result.empty();
@@ -368,8 +367,8 @@ include ROOT_DIR . '/includes/header.php';
                 .then(function () { btn.prop('disabled', false); });
         });
 
-        $('#restoreBtn').on('click', function () {
-            if (!confirm('Replace this database\'s tables with the ones in this backup? A backup of the current database is downloaded first.')) return;
+        $('#restoreBtn').on('click', async function () {
+            if (!await askConfirm('Replace this database\'s tables with the ones in this backup? A backup of the current database is downloaded first.', 'Restore', 'delete')) return;
             var btn = $('.page-action-btn').prop('disabled', true);
             backupResult.empty();
             downloadBackup()

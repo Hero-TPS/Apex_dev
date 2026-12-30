@@ -74,7 +74,7 @@ function handleGetAll()
                 $start->setTimezone(new DateTimeZone(TIME_ZONE));
                 $end = clone $start;
                 $end->modify('+6 days');
-                $record['week_display'] = $start->format('d M Y') . ' – ' . $end->format('d M Y');
+                $record['week_display'] = formatDate($start) . ' – ' . formatDate($end);
             } else {
                 $record['week_display'] = 'Invalid Date';
             }
@@ -586,7 +586,7 @@ function handleGetByMonth()
                 $start->setTimezone($tz);
                 $end = clone $start;
                 $end->modify('+6 days');
-                $record['week_display'] = $start->format('d M Y') . ' – ' . $end->format('d M Y');
+                $record['week_display'] = formatDate($start) . ' – ' . formatDate($end);
             } else {
                 $record['week_display'] = 'Invalid Date';
             }

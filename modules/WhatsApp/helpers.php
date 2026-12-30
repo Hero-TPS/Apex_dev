@@ -1061,7 +1061,7 @@ function appendAfterHoursNotice(PDO $pdo, $afterHoursCharge, ?string $notes, str
         return $notes;
     }
 
-    $notice = renderWhatsAppSnippet($pdo, 'after_hours_notice', ['amount' => number_format($charge, 2)], $lang);
+    $notice = renderWhatsAppSnippet($pdo, 'after_hours_notice', ['amount' => formatAmount($charge)], $lang);
     if ($notice === '' || stripos($notes, $notice) !== false) {
         return $notes;
     }
@@ -1234,7 +1234,7 @@ function buildBookingMessageVars(PDO $pdo, array $b): array
     if (!empty($b['trip_date'])) {
         // The time stays empty when it is not known yet (the return leg of a trip without a return time)
         $start = new DateTime($b['trip_date'] . ' ' . (!empty($b['start_time']) ? $b['start_time'] : '00:00:00'), $tz);
-        $date = $start->format('d/m/y');
+        $date = formatDate($start);
         $time = !empty($b['start_time']) ? $start->format('H:i') : '';
     }
 
@@ -1256,9 +1256,9 @@ function buildBookingMessageVars(PDO $pdo, array $b): array
     $returnTrip = buildSameDayReturnLine($pdo, $b, $lang);
 
     $isUpdate = !empty($b['updated_at']);
-    $updatedAt = $isUpdate ? (new DateTime($b['updated_at'], $tz))->format('d/m/y H:i') : '';
+    $updatedAt = $isUpdate ? formatDateTime(new DateTime($b['updated_at'], $tz)) : '';
     $createdAt = (!$isUpdate && !empty($b['date_created']))
-        ? (new DateTime($b['date_created'], $tz))->format('d/m/y H:i')
+        ? formatDateTime(new DateTime($b['date_created'], $tz))
         : '';
 
     $flightNumber = trim($b['flight_number'] ?? '');
@@ -1273,8 +1273,8 @@ function buildBookingMessageVars(PDO $pdo, array $b): array
         'time'              => $time,
         'pickup'            => $pickup,
         'destination'       => (string) ($b['destination'] ?? ''),
-        'cost'              => $cost > 0 ? 'R' . number_format($cost, 2) : '',
-        'trip_cost'         => 'R' . number_format($cost, 2),
+        'cost'              => $cost > 0 ? formatMoney($cost) : '',
+        'trip_cost'         => formatMoney($cost),
         'payment_received'  => !empty($b['payment_received']) ? '1' : '',
         'flight_number'     => $flightNumber,
         'flightradar_url'   => $flightNumber !== '' ? buildFlightradarUrl($flightNumber) : '',
@@ -1296,8 +1296,8 @@ function buildBookingMessageVars(PDO $pdo, array $b): array
         'paid_to_apex'      => $settlement['paid_to_apex'] ? '1' : '',
         'no_booking_fee'    => $settlement['no_booking_fee'] ? '1' : '',
         'has_booking_fee'   => $hasBookingFee ? '1' : '',
-        'booking_fee'       => $fee !== null ? 'R' . number_format($fee, 2) : '',
-        'settlement_amount' => 'R' . number_format($settlement['amount'], 2),
+        'booking_fee'       => $fee !== null ? formatMoney($fee) : '',
+        'settlement_amount' => formatMoney($settlement['amount']),
     ];
 }
 
@@ -1336,11 +1336,11 @@ function buildPrebookingMessageVars(array $d): array
 
     return [
         'client_name'     => $clientName,
-        'date'            => $date->format('d/m/y'),
+        'date'            => formatDate($date),
         'time'            => $time,
         'pickup'          => $pickup !== '' ? $pickup : $tbc,
         'destination'     => $destination !== '' ? $destination : $tbc,
-        'cost'            => $cost > 0 ? 'R' . number_format($cost, 2) : $tbc,
+        'cost'            => $cost > 0 ? formatMoney($cost) : $tbc,
         'notes'           => (string) ($d['description'] ?? ''),
         'passenger_name'  => $passengerName,
         'passenger_phone' => $passengerPhone,
@@ -1531,7 +1531,7 @@ function buildWhatsAppTripsText(PDO $pdo, array $bookings, string $clientName, s
         }
 
         $start = new DateTime($b['trip_date'] . ' ' . (!empty($b['start_time']) ? $b['start_time'] : '00:00:00'), $tz);
-        $dateLine = '📅 ' . $start->format('d/m/y');
+        $dateLine = '📅 ' . formatDate($start);
         if (!empty($b['start_time'])) {
             $dateLine .= ' ' . $atWord . ' ' . $start->format('H:i');
         }
@@ -1552,7 +1552,7 @@ function buildWhatsAppTripsText(PDO $pdo, array $bookings, string $clientName, s
 
         $cents = (int) round(((float) ($b['cost'] ?? 0)) * 100);
         if ($cents > 0) {
-            $lines[] = '💰 R' . number_format($cents / 100, 2);
+            $lines[] = '💰 ' . formatMoney($cents / 100);
         }
 
         if ($somePaid && !empty($b['payment_received'])) {
@@ -1605,7 +1605,7 @@ function buildGroupMessageVars(PDO $pdo, string $clientName, string $clientPhone
     return buildClientMessageVars($pdo, $clientName, $clientPhone) + [
         'trips'            => buildWhatsAppTripsText($pdo, $bookings, $clientName, $language),
         'booking_count'    => (string) count($bookings),
-        'cost_total'       => $totalCents > 0 ? 'R' . number_format($totalCents / 100, 2) : '',
+        'cost_total'       => $totalCents > 0 ? formatMoney($totalCents / 100) : '',
         'passenger_name'   => $passengerName,
         'passenger_phone'  => $passengerPhone,
         'payment_received' => $allPaid ? '1' : '',
@@ -1662,7 +1662,7 @@ function buildWhatsAppDriverTripsText(PDO $pdo, array $bookings, string $clientN
         }
 
         $start = new DateTime($b['trip_date'] . ' ' . (!empty($b['start_time']) ? $b['start_time'] : '00:00:00'), $tz);
-        $dateLine = '📅 ' . $start->format('d/m/y');
+        $dateLine = '📅 ' . formatDate($start);
         if (!empty($b['start_time'])) {
             $dateLine .= ' at ' . $start->format('H:i');
         }
@@ -1675,7 +1675,7 @@ function buildWhatsAppDriverTripsText(PDO $pdo, array $bookings, string $clientN
             $lines[] = '📡 Track: ' . buildFlightradarUrl($flight);
         }
 
-        $lines[] = '💰 R' . number_format((float) ($b['cost'] ?? 0), 2);
+        $lines[] = '💰 ' . formatMoney((float) ($b['cost'] ?? 0));
 
         // Same notes as the client's combined message (always English here), then the driver notes
         $notices = getWhatsAppTripNoticeLines($pdo, $b, 'en');
@@ -1743,15 +1743,15 @@ function buildDriverGroupMessageVars(PDO $pdo, string $clientName, string $clien
         'client_phone'      => trim($clientPhone),
         'trips'             => buildWhatsAppDriverTripsText($pdo, $bookings, $clientName),
         'booking_count'     => (string) count($bookings),
-        'cost_total'        => 'R' . number_format($totalCents / 100, 2),
+        'cost_total'        => formatMoney($totalCents / 100),
         'passenger_name'    => $passengerName,
         'passenger_phone'   => $passengerPhone,
         'payment_method'    => paymentMethodLabel($method),
         'paid_to_apex'      => isPaidToApexAccount($method) ? '1' : '',
         'no_booking_fee'    => $allNoFee ? '1' : '',
         'has_booking_fee'   => (!$allNoFee && $anyFee) ? '1' : '',
-        'booking_fee'       => 'R' . number_format($feeCents / 100, 2),
-        'settlement_amount' => 'R' . number_format($settlementCents / 100, 2),
+        'booking_fee'       => formatMoney($feeCents / 100),
+        'settlement_amount' => formatMoney($settlementCents / 100),
         'business_owner'    => BUSINESS_OWNER,
         'business_name'     => BUSINESS_NAME,
     ];
@@ -1785,7 +1785,7 @@ function createDriverGroupMessage(PDO $pdo, array $client, array $bookings): str
 function buildUberReportMessageVars(array $report): array
 {
     $money = function (float $amount): string {
-        return 'R' . number_format(abs(round($amount, 2)), 2);
+        return formatMoney(abs(round($amount, 2)));
     };
     // A minus sign for a loss / being behind
     $signed = function (float $amount) use ($money): string {
@@ -1801,7 +1801,7 @@ function buildUberReportMessageVars(array $report): array
         }
         $repairLines[] = $repair['remaining'] > 0.004
             ? 'Still due: ' . $money($repair['remaining'])
-            : 'Still due: R0.00 (fully paid)';
+            : 'Still due: ' . formatMoney(0) . ' (fully paid)';
         $repairLines[] = '';
     }
     if ($report['repairs_unlinked'] > 0) {
@@ -1827,7 +1827,7 @@ function buildUberReportMessageVars(array $report): array
 
     $odoText = '';
     if ($report['odo'] !== null) {
-        $odoText = number_format($report['odo']['km'], 0, '.', ' ') . ' km (' . $report['odo']['date'] . ')';
+        $odoText = formatNumber($report['odo']['km'], 0) . ' km (' . $report['odo']['date'] . ')';
     }
 
     return [

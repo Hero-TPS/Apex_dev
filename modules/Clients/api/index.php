@@ -113,7 +113,7 @@ function handleGetClients()
                 : [];
             if (!empty($contact['last_booking_date'])) {
                 $contact['last_booking_is_future'] = $contact['last_booking_date'] >= $today;
-                $contact['last_booking_date'] = date('d M Y', strtotime($contact['last_booking_date']));
+                $contact['last_booking_date'] = formatDate($contact['last_booking_date']);
             } else {
                 $contact['last_booking_is_future'] = false;
             }
@@ -178,7 +178,7 @@ function handleGetClientsCsv()
         foreach ($contacts as $c) {
             $lastBooking = '';
             if (!empty($c['last_booking_date'])) {
-                $lastBooking = date('d M Y', strtotime($c['last_booking_date']));
+                $lastBooking = formatDate($c['last_booking_date']);
                 if ($c['last_booking_date'] >= $today) {
                     $lastBooking = 'Upcoming: ' . $lastBooking;
                 }

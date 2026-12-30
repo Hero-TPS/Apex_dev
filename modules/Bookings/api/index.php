@@ -226,7 +226,7 @@ function handleGetBookings()
             $response['bookings'][] = [
                 'id' => (int) $row['id'],
                 'contact_id' => (int) $row['contact_id'],
-                'trip_date' => date('d/m/y', strtotime($row['trip_date'])),
+                'trip_date' => formatDate($row['trip_date']),
                 'trip_date_raw' => $row['trip_date'],
                 'start_time' => date('H:i', strtotime($row['start_time'])),
                 'end_time' => $row['end_time'] ? date('H:i', strtotime($row['end_time'])) : null,
@@ -240,7 +240,7 @@ function handleGetBookings()
                 'flightradar_url' => trim((string) ($row['flight_number'] ?? '')) !== ''
                     ? buildFlightradarUrl($row['flight_number'])
                     : '',
-                'cost' => 'R' . number_format((float) $row['cost'], 2),
+                'cost' => formatMoney((float) $row['cost']),
                 'cost_value' => (float) $row['cost'],
                 // Apex's own part (profit on a driver's trip) and the driver's part
                 'apex_value' => $costSplit['apex'],
@@ -253,9 +253,9 @@ function handleGetBookings()
                 'payment_badge' => paymentMethodBadge($row['payment_method'] ?? ''),
                 'payment_method' => normalizePaymentMethod($row['payment_method'] ?? ''),
                 'distance' => $distanceKm !== null
-                    ? number_format($distanceKm, 1) . ' km' . (!empty($row['is_round_trip']) ? ' (RT)' : '')
+                    ? formatNumber($distanceKm, 1) . ' km' . (!empty($row['is_round_trip']) ? ' (RT)' : '')
                     : null,
-                'calculated_cost' => $calculatedCost !== null ? 'R' . number_format($calculatedCost, 2) : null,
+                'calculated_cost' => $calculatedCost !== null ? formatMoney($calculatedCost) : null,
                 'client_name' => $row['client_name'],
                 'client_phone' => $waPhone,
                 'passenger_name' => $passengerName,
@@ -573,7 +573,7 @@ function handleCheckOverlap()
 
 /**
  * Marks a booking as paid or not paid (bookings.payment_received) without touching anything else.
- * Used by: the Paid checkbox on modules/Bookings/index.php
+ * Used by: assets/js/booking-payment.js (Bookings index and booking page)
  * POST/GET: id, payment_received (1 or 0)
  */
 function handleUpdatePaid()
@@ -602,13 +602,13 @@ function handleUpdatePaid()
         // The calendar event title shows 💰 when paid, so refresh it now
         syncBookingCalendarEvent($pdo, $booking_id);
 
-        logInfo('BOOKING_API', 'Payment received flag changed from the bookings list', [
+        logInfo('BOOKING_API', 'Payment received flag changed', [
             'booking_id' => $booking_id,
             'payment_received' => $paid,
         ]);
         jsonResponse([
             'success' => true,
-            'message' => $paid ? 'Marked as paid.' : 'Marked as not paid.',
+            'message' => $paid ? 'Marked as prepaid.' : 'Marked as not prepaid.',
             'payment_received' => (bool) $paid,
         ]);
     } catch (PDOException $e) {
@@ -992,7 +992,7 @@ function handleWeeklyBookings()
             $start = new DateTime($week['week_start']);
             $end = new DateTime($week['week_end']);
             return [
-                'week_label' => $start->format('d M') . ' - ' . $end->format('d M Y'),
+                'week_label' => $start->format('d/m/Y') . ' - ' . formatDate($end),
                 'booking_count' => (int) $week['booking_count'],
                 'total_income' => (float) $week['total_income']
             ];
@@ -1092,7 +1092,7 @@ function handleWeeklyBookingsByMonth()
             $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
             $data[] = [
-                'week_label'    => $monday->format('d M') . ' – ' . $sunday->format('d M Y'),
+                'week_label'    => $monday->format('d/m/Y') . ' – ' . formatDate($sunday),
                 'booking_count' => (int)   $row['booking_count'],
                 'total_income'  => (float) $row['total_income'],
                 'in_progress'   => ($sunday > $today),
@@ -1460,7 +1460,7 @@ function handleMonthlyBookingsList()
             $destination = $row['was_swapped'] ? $row['original_pickup']      : $row['original_destination'];
             $bookings[] = [
                 'id'          => (int) $row['id'],
-                'trip_date'   => date('d/m/y', strtotime($row['trip_date'])),
+                'trip_date'   => formatDate($row['trip_date']),
                 'start_time'  => date('H:i', strtotime($row['start_time'])),
                 'client_name' => $row['client_name'],
                 'pickup'      => $pickup,

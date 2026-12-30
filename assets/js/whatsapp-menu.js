@@ -6,14 +6,6 @@
 (function () {
     'use strict';
 
-    function esc(text) {
-        return String(text === null || text === undefined ? '' : text)
-            .replace(/&/g, '&amp;')
-            .replace(/"/g, '&quot;')
-            .replace(/</g, '&lt;')
-            .replace(/>/g, '&gt;');
-    }
-
     // The dropdown has something to send: the client's number, or a message with its own (a passenger's).
     // booking is a row from the Bookings API list (client_phone, wa_messages, id, contact_id).
     window.atWaHasTarget = function (booking) {
@@ -38,9 +30,9 @@
             }
             // A tomorrow reminder to the client marks the booking confirmed when sent
             var confirm = m.confirm ? ' data-wa-confirm="1"' : '';
-            var note = m.note ? '<small class="at-wa-menu-note">' + esc(m.note) + '</small>' : '';
+            var note = m.note ? '<small class="at-wa-menu-note">' + escapeHtml(m.note) + '</small>' : '';
             return '<a class="at-wa-menu-item' + (m.confirm ? ' at-wa-menu-item--reminder' : '') + '" target="_blank" rel="noopener" href="' + url + '"' +
-                ' data-wa-key="' + esc(m.key) + '" data-wa-msg="' + esc(m.text || '') + '"' + confirm + ids + '>' + esc(m.label) + note + '</a>';
+                ' data-wa-key="' + escapeHtml(m.key) + '" data-wa-msg="' + escapeHtml(m.text || '') + '"' + confirm + ids + '>' + escapeHtml(m.label) + note + '</a>';
         }
 
         var items = '';
@@ -61,7 +53,7 @@
             var sectionItems = '';
             sections[heading].forEach(function (m) { sectionItems += waItem(m); });
             if (sectionItems) {
-                items += '<div class="at-wa-menu-heading">' + esc(heading) + '</div>' + sectionItems;
+                items += '<div class="at-wa-menu-heading">' + escapeHtml(heading) + '</div>' + sectionItems;
             }
         });
         return '<div class="at-wa-menu"><button type="button" class="' + (buttonClass || '') + ' at-wa-menu-toggle"' +

@@ -1,7 +1,6 @@
 <?php
 // modules/Prebookings/edit.php
 $page_title    = 'Edit Prebooking';
-$page_subtitle = 'Edit Prebooking';
 $show_breadcrumb = true;
 
 require_once __DIR__ . '/../../config.php';
@@ -49,7 +48,7 @@ $savedDest     = $prebooking['original_destination'] ?? '';
 $savedCost     = $prebooking['cost'] ?? '';
 $pickupInList  = $savedPickup !== '' && in_array($savedPickup, array_column($destinations, 'name'), true);
 $destInList    = in_array($savedDest, array_column($destinations, 'name'), true);
-$costInList    = $savedCost !== '' && in_array(number_format((float)$savedCost, 2), array_map(fn($c) => number_format((float)$c['amount'], 2), $costs), true);
+$costInList    = $savedCost !== '' && in_array(formatNumber((float)$savedCost, 2), array_map(fn($c) => formatNumber((float)$c['amount'], 2), $costs), true);
 $showOtherPickup = $savedPickup !== '' && !$pickupInList;
 $showOtherDest = $savedDest !== '' && !$destInList;
 $showOtherCost = $savedCost !== '' && !$costInList;
@@ -155,9 +154,9 @@ $passengerOpen = trim($savedPassengerName) !== '' || trim($savedPassengerPhone) 
             <select id="cost" name="cost">
                 <option value="">— Not known yet —</option>
                 <?php foreach ($costs as $c):
-                    $sel = (!$showOtherCost && $savedCost !== '' && number_format((float)$savedCost, 2) === number_format((float)$c['amount'], 2)) ? 'selected' : '';
+                    $sel = (!$showOtherCost && $savedCost !== '' && formatNumber((float)$savedCost, 2) === formatNumber((float)$c['amount'], 2)) ? 'selected' : '';
                 ?>
-                    <option value="<?= e($c['amount']) ?>" <?= $sel ?>>R<?= e(number_format((float)$c['amount'], 2)) ?></option>
+                    <option value="<?= e($c['amount']) ?>" <?= $sel ?>><?= e(formatMoney((float)$c['amount'])) ?></option>
                 <?php endforeach; ?>
                 <option value="other" <?= $showOtherCost ? 'selected' : '' ?>>Other (specify below)</option>
             </select>
@@ -320,7 +319,7 @@ $passengerOpen = trim($savedPassengerName) !== '' || trim($savedPassengerPhone) 
                 $('#bookingFeeDisplay').text('Booking fee: ' + pct + '% of the cost, worked out when the booking is created.');
             } else {
                 var fee = parseFloat((costVal * pct / 100).toFixed(2));
-                $('#bookingFeeDisplay').text('Booking fee: R' + fee.toFixed(2) + ' (cost × ' + pct + '%), stored when the booking is created.');
+                $('#bookingFeeDisplay').text('Booking fee: ' + formatMoney(fee) + ' (cost × ' + pct + '%), stored when the booking is created.');
             }
         }
 

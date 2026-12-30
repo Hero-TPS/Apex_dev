@@ -203,10 +203,10 @@ function getUberRepairPayments(PDO $pdo): array
             'id'             => (int) $row['id'],
             'uber_income_id' => (int) $row['uber_income_id'],
             'amount'         => (float) $row['amount'],
-            'week_display' => $start->format('d M Y') . ' – ' . $end->format('d M Y'),
+            'week_display' => formatDate($start) . ' – ' . formatDate($end),
             'date_display' => $exact
-                ? (new DateTime($row['paid_on'], $tz))->format('d M Y')
-                : 'w/e ' . $end->format('d M Y'),
+                ? formatDate(new DateTime($row['paid_on'], $tz))
+                : 'w/e ' . formatDate($end),
             'exact_date'   => $exact,
         ];
     }
@@ -238,7 +238,7 @@ function getUberUnlinkedRepairPayments(PDO $pdo): array
         $result[] = [
             'uber_income_id' => (int) $row['uber_income_id'],
             'amount'         => (float) $row['amount'],
-            'week_display'   => $monday->format('d M Y'),
+            'week_display'   => formatDate($monday),
         ];
     }
 
@@ -363,8 +363,8 @@ function getUberWeekReport(PDO $pdo, ?int $uberIncomeId = null): ?array
         $paymentsByRepair[(int) $p['repair_id']][] = [
             'sort'         => $sortDate,
             'date_display' => $exact
-                ? (new DateTime($p['paid_on'], $tz))->format('d M Y')
-                : 'w/e ' . $pWeekEnd->format('d M Y'),
+                ? formatDate(new DateTime($p['paid_on'], $tz))
+                : 'w/e ' . formatDate($pWeekEnd),
             'exact_date'   => $exact,
             'amount'       => (float) $p['amount'],
         ];
@@ -411,7 +411,7 @@ function getUberWeekReport(PDO $pdo, ?int $uberIncomeId = null): ?array
         $odoDate = new DateTime();
         $odoDate->setTimestamp((int) $odoRow['log_timestamp']);
         $odoDate->setTimezone($tz);
-        $odo = ['km' => (float) $odoRow['odo_km'], 'date' => $odoDate->format('d M Y')];
+        $odo = ['km' => (float) $odoRow['odo_km'], 'date' => formatDate($odoDate)];
     }
 
     // Neighbouring weeks, for browsing back through reports
@@ -427,7 +427,7 @@ function getUberWeekReport(PDO $pdo, ?int $uberIncomeId = null): ?array
 
     return [
         'id'                  => $id,
-        'week_display'        => $start->format('d M Y') . ' – ' . $end->format('d M Y'),
+        'week_display'        => formatDate($start) . ' – ' . formatDate($end),
         'card_income'         => $fin['card_income'],
         'car_rental'          => $fin['car_rental'],
         'fines'               => $fin['fines'],
@@ -479,7 +479,7 @@ function getUberReportLog(PDO $pdo, int $uberIncomeId): array
             'id'              => (int) $row['id'],
             'recipient_phone' => $row['recipient_phone'],
             'message_content' => $row['message_content'],
-            'sent_display'    => $sent->format('d M Y H:i'),
+            'sent_display'    => formatDateTime($sent),
         ];
     }
 

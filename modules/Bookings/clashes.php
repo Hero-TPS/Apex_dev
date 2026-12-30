@@ -5,7 +5,6 @@
 // bookings don't count). Tentative prebookings that clash with a booking are included
 // too, counted as 1 hour like their ⚠️ on the calendar (buildPrebookingCalendarSummary).
 $page_title = 'Double Bookings';
-$page_subtitle = 'Upcoming clashes';
 $show_breadcrumb = true;
 
 require_once __DIR__ . '/../../config.php';
@@ -142,7 +141,6 @@ $clashCount = array_sum(array_map('count', $groupsByDate));
 $tomorrow = (new DateTime('tomorrow', $tz))->format('Y-m-d');
 ?>
 
-<h2>⚠️ Double Bookings</h2>
 <p class="at-clash-sub">Upcoming bookings whose times overlap<?= $clashCount ? ' · ' . $clashCount . ' clash' . ($clashCount === 1 ? '' : 'es') : '' ?></p>
 
 <?php if ($error !== ''): ?>
@@ -152,7 +150,7 @@ $tomorrow = (new DateTime('tomorrow', $tz))->format('Y-m-d');
 <?php else: ?>
     <?php foreach ($groupsByDate as $date => $groups):
         $dateObj = new DateTime($date, $tz);
-        $dayLabel = $dateObj->format('D j M');
+        $dayLabel = $dateObj->format('D d/m');
         if ($date === $today) {
             $dayLabel = 'Today · ' . $dayLabel;
         } elseif ($date === $tomorrow) {

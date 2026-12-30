@@ -2,7 +2,6 @@
 // modules/Invoices/create.php
 // Search for a client, tick the bookings to bill, and create one invoice.
 $page_title = 'Create Invoice';
-$page_subtitle = 'Create Invoice';
 $show_breadcrumb = true;
 
 require_once __DIR__ . '/../../config.php';
@@ -54,8 +53,6 @@ $today = (new DateTime('now', new DateTimeZone(TIME_ZONE)))->format('Y-m-d');
 include ROOT_DIR . '/includes/header.php';
 ?>
 
-<h2>🧾 Create Invoice</h2>
-
 <?php if ($loadError): ?>
     <div class="error-message">Could not load bookings. If this is the first time, run the pending updates under Services → Database Updates.</div>
 <?php else: ?>
@@ -75,12 +72,6 @@ include ROOT_DIR . '/includes/header.php';
             var suggestionsBox = $('#clientSuggestions');
             var clients = <?= json_encode($clients, JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE) ?>;
             var selected = -1;
-
-            function escapeHtml(str) {
-                var div = document.createElement('div');
-                div.appendChild(document.createTextNode(str || ''));
-                return div.innerHTML;
-            }
 
             function highlight(items) {
                 items.removeClass('active');
@@ -199,11 +190,11 @@ include ROOT_DIR . '/includes/header.php';
                                     <?= $isInvoiced ? 'disabled' : '' ?> <?= $isPreselected ? 'checked' : '' ?>>
                             </td>
                             <td data-label="Date">
-                                <?= date('d/m/Y', strtotime($b['trip_date'])) ?>
+                                <?= formatDate($b['trip_date']) ?>
                                 <span class="client-subline"><?= date('H:i', strtotime($b['start_time'])) ?></span>
                             </td>
                             <td data-label="Route"><?= htmlspecialchars($pickup) ?> → <?= htmlspecialchars($destination) ?></td>
-                            <td data-label="Cost"><?= htmlspecialchars(formatInvoiceMoney((float) $b['cost'])) ?></td>
+                            <td data-label="Cost"><?= htmlspecialchars(formatMoney((float) $b['cost'])) ?></td>
                             <td data-label="Payment"><?= e(paymentMethodBadge($b['payment_method'] ?? '')) ?> <?= !empty($b['payment_received']) ? '✅ Received' : '—' ?></td>
                             <td data-label="Invoice">
                                 <?php if ($isInvoiced): ?>
@@ -242,10 +233,6 @@ include ROOT_DIR . '/includes/header.php';
                 var picks = $('.at-inv-pick');
                 var createBtn = $('.at-inv-create-btn'); // the button above the list and the one below it
                 var notificationArea = $('#notification-area');
-
-                function formatMoney(n) {
-                    return 'R ' + n.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-                }
 
                 function updateSummary() {
                     var count = 0, total = 0;

@@ -1,7 +1,6 @@
 <?php
 // modules/Uber/index.php
 $page_title = 'Uber Reports';
-$page_subtitle = 'Monthly Summary';
 $show_breadcrumb = true;
 
 require_once __DIR__ . '/../../config.php';
@@ -80,7 +79,7 @@ if ($lastOverrideId !== null) {
         $balEntry = $balanceWalk[(int) $wr['id']];
 
         $exportRows[] = [
-            'week_display'    => $wStart->format('d M Y') . ' – ' . $wEnd->format('d M Y'),
+            'week_display'    => formatDate($wStart) . ' – ' . formatDate($wEnd),
             'card_income'     => $fin['card_income'],
             'car_rental'      => $fin['car_rental'],
             'fines'           => $fin['fines'],
@@ -113,12 +112,12 @@ if ($lastOverrideId !== null) {
 
     <?php if (!empty($openRepairs)): ?>
         <div class="at-repair-summary">
-            <strong>🔧 Vehicle repairs still owing:</strong> R<?= number_format($repairsOwing, 2) ?>
+            <strong>🔧 Vehicle repairs still owing:</strong> <?= formatMoney($repairsOwing) ?>
             <ul class="at-repair-payments-list">
                 <?php foreach ($openRepairs as $openRepair): ?>
                     <li>
                         <span><?= htmlspecialchars($openRepair['description']) ?></span>
-                        <strong>R<?= number_format($openRepair['remaining'], 2) ?></strong>
+                        <strong><?= formatMoney($openRepair['remaining']) ?></strong>
                     </li>
                 <?php endforeach; ?>
             </ul>
@@ -210,19 +209,19 @@ if ($lastOverrideId !== null) {
         <div class="financial-month-block<?= $isInProgressMonth ? ' week-in-progress-block' : '' ?>" data-year="<?= $m['year'] ?>" data-month="<?= $m['month'] ?>">
             <div class="month-header">
                 <h3>Total income<?= $isInProgressMonth ? ' <span class="week-in-progress">⏳ In Progress</span>' : '' ?></h3>
-                <span class="net-amount profit">R<?= number_format($row['total_income'], 2) ?></span>
+                <span class="net-amount profit"><?= formatMoney($row['total_income']) ?></span>
             </div>
 
-            <div class="metric-row"><span>Total Income:</span>      <strong>R<?= number_format($row['total_income'], 2) ?></strong></div>
-            <div class="metric-row"><span>Cash Received:</span>     <span>R<?= number_format($row['cash_received'], 2) ?></span></div>
-            <div class="metric-row"><span>Card Income:</span>        <span>R<?= number_format($cardIncome, 2) ?></span></div>
+            <div class="metric-row"><span>Total Income:</span>      <strong><?= formatMoney($row['total_income']) ?></strong></div>
+            <div class="metric-row"><span>Cash Received:</span>     <span><?= formatMoney($row['cash_received']) ?></span></div>
+            <div class="metric-row"><span>Card Income:</span>        <span><?= formatMoney($cardIncome) ?></span></div>
             <div class="metric-row"><span>Total Trips:</span>        <strong><?= (int) $row['total_trips'] ?></strong></div>
-            <div class="metric-row"><span>Time Online:</span>        <span><?= number_format($row['total_time_online'], 1) ?> hrs</span></div>
-            <div class="metric-row"><span>Additional Costs:</span>   <span>R<?= number_format($row['additional_costs'], 2) ?></span></div>
-            <div class="metric-row"><span>Total Net:</span>          <strong class="net-amount <?= $totalNet >= 0 ? 'profit' : 'loss' ?>">R<?= number_format($totalNet, 2) ?></strong></div>
-            <div class="metric-row"><span>Total Paid In:</span>      <span>R<?= number_format($row['shortfall_paid'], 2) ?></span></div>
+            <div class="metric-row"><span>Time Online:</span>        <span><?= formatNumber($row['total_time_online'], 1) ?> hrs</span></div>
+            <div class="metric-row"><span>Additional Costs:</span>   <span><?= formatMoney($row['additional_costs']) ?></span></div>
+            <div class="metric-row"><span>Total Net:</span>          <strong class="net-amount <?= $totalNet >= 0 ? 'profit' : 'loss' ?>"><?= formatMoney($totalNet) ?></strong></div>
+            <div class="metric-row"><span>Total Paid In:</span>      <span><?= formatMoney($row['shortfall_paid']) ?></span></div>
             <?php if ($monthBalance !== null): ?>
-                <div class="metric-row"><span>Balance:</span> <strong>R<?= number_format($monthBalance, 2) ?></strong></div>
+                <div class="metric-row"><span>Balance:</span> <strong><?= formatMoney($monthBalance) ?></strong></div>
             <?php endif; ?>
             <?php if ($monthHasCorrection): ?>
                 <div class="metric-row"><span></span><span class="at-balance-flag">⚠️ Balance manually corrected this month</span></div>
@@ -251,16 +250,16 @@ if ($lastOverrideId !== null) {
         const rows = [];
         exportRows.forEach(function (w) {
             const balanceText = w.balance !== null
-                ? 'R' + parseFloat(w.balance).toFixed(2) + (w.is_override ? ' (corrected)' : '')
+                ? formatMoney(w.balance) + (w.is_override ? ' (corrected)' : '')
                 : '—';
             rows.push([
                 w.week_display,
-                'R' + parseFloat(w.card_income).toFixed(2),
-                'R' + parseFloat(w.car_rental).toFixed(2),
-                'R' + parseFloat(w.fines).toFixed(2),
-                'R' + parseFloat(w.vehicle_repairs).toFixed(2),
-                'R' + parseFloat(w.net).toFixed(2),
-                'R' + parseFloat(w.shortfall_paid).toFixed(2),
+                formatMoney(w.card_income),
+                formatMoney(w.car_rental),
+                formatMoney(w.fines),
+                formatMoney(w.vehicle_repairs),
+                formatMoney(w.net),
+                formatMoney(w.shortfall_paid),
                 balanceText
             ]);
             if (w.notes) {
@@ -327,17 +326,17 @@ if ($lastOverrideId !== null) {
     function renderSinceCorrectionTable() {
         const rowsHtml = exportRows.map(function (w) {
             const balanceText = w.balance !== null
-                ? 'R' + parseFloat(w.balance).toFixed(2) + (w.is_override ? ' (corrected)' : '')
+                ? formatMoney(w.balance) + (w.is_override ? ' (corrected)' : '')
                 : '—';
             return `
                 <tr>
                     <td>${w.week_display}</td>
-                    <td>R${parseFloat(w.card_income).toFixed(2)}</td>
-                    <td>R${parseFloat(w.car_rental).toFixed(2)}</td>
-                    <td>R${parseFloat(w.fines).toFixed(2)}</td>
-                    <td>R${parseFloat(w.vehicle_repairs).toFixed(2)}</td>
-                    <td>R${parseFloat(w.net).toFixed(2)}</td>
-                    <td>R${parseFloat(w.shortfall_paid).toFixed(2)}</td>
+                    <td>${formatMoney(w.card_income)}</td>
+                    <td>${formatMoney(w.car_rental)}</td>
+                    <td>${formatMoney(w.fines)}</td>
+                    <td>${formatMoney(w.vehicle_repairs)}</td>
+                    <td>${formatMoney(w.net)}</td>
+                    <td>${formatMoney(w.shortfall_paid)}</td>
                     <td>${balanceText}</td>
                 </tr>
                 ${w.notes ? `<tr class="uber-since-correction-notes-row"><td colspan="8"><strong>Notes:</strong> ${escapeHtml(w.notes)}</td></tr>` : ''}
@@ -363,19 +362,15 @@ if ($lastOverrideId !== null) {
         `);
     }
 
-    function escapeHtml(str) {
-        return String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-    }
-
     function buildWeekBlock(log) {
         let costsHtml = '—';
         if (log.additional_costs && log.additional_costs.length > 0) {
             // A payment towards a vehicle repair also shows which repair it was for
             costsHtml = log.additional_costs.map(c =>
-                `${c.reason}${c.repair_description ? ' (' + escapeHtml(c.repair_description) + ')' : ''}: R ${parseFloat(c.amount).toFixed(2)}`
+                `${c.reason}${c.repair_description ? ' (' + escapeHtml(c.repair_description) + ')' : ''}: ${formatMoney(c.amount)}`
             ).join('<br>');
         }
-        const cardIncome = (parseFloat(log.total_income) - parseFloat(log.cash_received)).toFixed(2);
+        const cardIncome = parseFloat(log.total_income) - parseFloat(log.cash_received);
         const inProgressBadge = log.in_progress
             ? '<span class="week-in-progress">⏳ In Progress</span>'
             : '';
@@ -383,10 +378,10 @@ if ($lastOverrideId !== null) {
         let balanceRowsHtml = '';
         const bal = log.balance || { balance: null, is_override: false, override_at: null };
         if (bal.balance !== null) {
-            balanceRowsHtml = `<div class="metric-row"><span>Balance:</span><strong>R${parseFloat(bal.balance).toFixed(2)}</strong></div>`;
+            balanceRowsHtml = `<div class="metric-row"><span>Balance:</span><strong>${formatMoney(bal.balance)}</strong></div>`;
             if (bal.is_override) {
                 const d = bal.override_at ? new Date(bal.override_at.replace(' ', 'T')) : null;
-                const dateStr = d ? d.toLocaleDateString() : '';
+                const dateStr = d ? formatDate(d) : '';
                 balanceRowsHtml += `<div class="metric-row"><span></span><span class="at-balance-flag">⚠️ Balance manually corrected${dateStr ? ' on ' + dateStr : ''}</span></div>`;
             }
         }
@@ -397,20 +392,20 @@ if ($lastOverrideId !== null) {
             <div class="weekly-block${log.in_progress ? ' week-in-progress-block' : ''}">
                 <div class="week-header">
                     <strong>Week: ${log.week_display} ${inProgressBadge}</strong>
-                    <span class="net-amount profit">R${parseFloat(log.total_income || 0).toFixed(2)}</span>
+                    <span class="net-amount profit">${formatMoney(log.total_income)}</span>
                 </div>
-                <div class="metric-row"><span>Total Income:</span>    <strong>R${parseFloat(log.total_income || 0).toFixed(2)}</strong></div>
-                <div class="metric-row"><span>Cash Received:</span>   <span>R${parseFloat(log.cash_received || 0).toFixed(2)}</span></div>
-                <div class="metric-row"><span>Card Income:</span>     <span>R${cardIncome}</span></div>
+                <div class="metric-row"><span>Total Income:</span>    <strong>${formatMoney(log.total_income)}</strong></div>
+                <div class="metric-row"><span>Cash Received:</span>   <span>${formatMoney(log.cash_received)}</span></div>
+                <div class="metric-row"><span>Card Income:</span>     <span>${formatMoney(cardIncome)}</span></div>
                 <div class="metric-row"><span>Total Trips:</span>     <strong>${log.total_trips}</strong></div>
                 <div class="metric-row"><span>Time Online:</span>     <span>${parseFloat(log.total_time_online || 0).toFixed(1)} hrs</span></div>
                 <div class="metric-row"><span>Additional Costs:</span><span>${costsHtml}</span></div>
-                <div class="metric-row"><span>Car Rental:</span><span>R${parseFloat(log.financials.car_rental || 0).toFixed(2)}</span></div>
+                <div class="metric-row"><span>Car Rental:</span><span>${formatMoney(log.financials.car_rental)}</span></div>
                 ${log.financials.car_rental_is_override ? `<div class="metric-row"><span></span><span class="at-balance-flag">⚠️ Rental overridden this week${log.financials.car_rental_override_at ? ' on ' + new Date(log.financials.car_rental_override_at.replace(' ', 'T')).toLocaleDateString() : ''}</span></div>` : ''}
-                <div class="metric-row"><span>Fines:</span><span>R${parseFloat(log.financials.fines || 0).toFixed(2)}</span></div>
-                <div class="metric-row"><span>Vehicle Repairs:</span><span>R${parseFloat(log.financials.vehicle_repairs || 0).toFixed(2)}</span></div>
-                <div class="metric-row"><span>Net This Week:</span><strong class="net-amount ${parseFloat(log.financials.net || 0) >= 0 ? 'profit' : 'loss'}">R${parseFloat(log.financials.net || 0).toFixed(2)}</strong></div>
-                <div class="metric-row"><span>Paid In:</span><span>R${parseFloat(log.financials.shortfall_paid || 0).toFixed(2)}</span></div>
+                <div class="metric-row"><span>Fines:</span><span>${formatMoney(log.financials.fines)}</span></div>
+                <div class="metric-row"><span>Vehicle Repairs:</span><span>${formatMoney(log.financials.vehicle_repairs)}</span></div>
+                <div class="metric-row"><span>Net This Week:</span><strong class="net-amount ${parseFloat(log.financials.net || 0) >= 0 ? 'profit' : 'loss'}">${formatMoney(log.financials.net)}</strong></div>
+                <div class="metric-row"><span>Paid In:</span><span>${formatMoney(log.financials.shortfall_paid)}</span></div>
                 ${balanceRowsHtml}
                 ${log.notes ? `<div class="metric-row"><span>Notes:</span><span class="at-uber-notes">${escapeHtml(log.notes)}</span></div>` : ''}
                 <div class="metric-row">
@@ -477,7 +472,7 @@ if ($lastOverrideId !== null) {
 
             if (container.hasClass('hidden')) {
                 if (container.is(':empty')) {
-                    container.html('<div style="text-align:center; padding:10px;">Loading weeks…</div>');
+                    container.html('<div class="at-loading-line">Loading weeks…</div>');
                     $.ajax({
                         url: '<?= BASE_URL ?>/modules/Uber/api/index.php',
                         method: 'GET',
@@ -511,8 +506,8 @@ if ($lastOverrideId !== null) {
         });
 
         // Delete handler for Uber records inside weekly blocks
-        $(document).on('click', '.delete-btn:not(.clear-correction-btn)', function () {
-            if (!confirm('Delete this week\'s income?')) return;
+        $(document).on('click', '.delete-btn:not(.clear-correction-btn, .clear-rental-btn)', async function () {
+            if (!await askConfirm('Delete this week\'s income?', 'Delete', 'delete')) return;
             const id = $(this).data('id');
 
             $.ajax({
@@ -568,9 +563,9 @@ if ($lastOverrideId !== null) {
             saveBalanceCorrection(id, value);
         });
 
-        $(document).on('click', '.clear-correction-btn', function () {
+        $(document).on('click', '.clear-correction-btn', async function () {
             const id = $(this).data('id');
-            if (!confirm('Clear this correction? The balance will go back to being calculated normally.')) return;
+            if (!await askConfirm('Clear this correction? The balance will go back to being calculated normally.', 'Clear', 'delete')) return;
             saveBalanceCorrection(id, '');
         });
 
@@ -620,9 +615,9 @@ if ($lastOverrideId !== null) {
             saveRentalOverride(id, value);
         });
 
-        $(document).on('click', '.clear-rental-btn', function () {
+        $(document).on('click', '.clear-rental-btn', async function () {
             const id = $(this).data('id');
-            if (!confirm('Clear this override? Rental for this week will go back to the normal rate.')) return;
+            if (!await askConfirm('Clear this override? Rental for this week will go back to the normal rate.', 'Clear', 'delete')) return;
             saveRentalOverride(id, '');
         });
 
@@ -682,17 +677,6 @@ if ($lastOverrideId !== null) {
                 }
             });
         });
-
-        function showNotification(message, type) {
-            const className = type === 'success' ? 'success-message' : 'error-message';
-            const notification = $('<div class="' + className + '">' + message + '</div>');
-            $('.financial-dashboard').before(notification);
-            setTimeout(function () {
-                notification.fadeOut(function () {
-                    $(this).remove();
-                });
-            }, 5000);
-        }
     });
 </script>
 

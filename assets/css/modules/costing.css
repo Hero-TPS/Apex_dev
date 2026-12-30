@@ -34,32 +34,6 @@
     border-bottom: 0;
 }
 
-.at-cost-row-name {
-    flex: 1;
-    font-weight: 600;
-    font-size: 14px;
-    line-height: 1.2;
-}
-
-.at-cost-row-name small {
-    display: block;
-    font-weight: 400;
-    color: #777;
-    font-size: 12px;
-    margin-top: 2px;
-}
-
-.at-cost-row-nums {
-    text-align: right;
-    font-size: 13px;
-    line-height: 1.25;
-    white-space: nowrap;
-}
-
-.at-cost-row-nums b {
-    font-size: 14px;
-}
-
 .at-cost-uber { border-left-color: #c0392b; }
 .at-cost-apex { border-left-color: #1f4e9c; }
 .at-cost-sum { background: #f4f6f8; }

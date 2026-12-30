@@ -1,6 +1,6 @@
 <?php
+// modules/Clients/duplicates/index.php
 $page_title = 'Duplicate Clients';
-$page_subtitle = 'Client Management';
 $show_breadcrumb = true;
 
 require_once __DIR__ . '/../../../config.php';
@@ -76,7 +76,7 @@ $(document).ready(function () {
             success: function (res) {
                 $('#dup-loading').hide();
                 if (!res.success) {
-                    $('#dup-result').html('<div class="error-message">' + escHtml(res.message || 'Error loading data') + '</div>');
+                    $('#dup-result').html('<div class="error-message">' + escapeHtml(res.message || 'Error loading data') + '</div>');
                     return;
                 }
                 if (!res.clusters || res.clusters.length === 0) {
@@ -101,12 +101,12 @@ $(document).ready(function () {
                 var bookingBadgeClass = parseInt(c.booking_count) > 0 ? 'dup-badge-red' : 'dup-badge';
                 var linkedBadge = parseInt(c.is_linked) ? ' <span class="dup-linked-badge">🔗 Linked</span>' : '';
                 html += '<div class="dup-card" data-id="' + parseInt(c.id) + '">';
-                html += '<div class="dup-card-name">' + escHtml(c.name) + linkedBadge + '</div>';
-                html += '<div class="dup-card-detail">📱 ' + escHtml(c.phone || '—') + '</div>';
-                html += '<div class="dup-card-detail">📍 ' + escHtml(c.address || '—') + '</div>';
-                html += '<div class="dup-card-detail">✉️ ' + escHtml(c.email || '—') + '</div>';
+                html += '<div class="dup-card-name">' + escapeHtml(c.name) + linkedBadge + '</div>';
+                html += '<div class="dup-card-detail">📱 ' + escapeHtml(c.phone || '—') + '</div>';
+                html += '<div class="dup-card-detail">📍 ' + escapeHtml(c.address || '—') + '</div>';
+                html += '<div class="dup-card-detail">✉️ ' + escapeHtml(c.email || '—') + '</div>';
                 html += '<div class="dup-card-detail">📅 Bookings: <span class="' + bookingBadgeClass + '">' + parseInt(c.booking_count) + '</span></div>';
-                html += '<div class="dup-card-detail dup-card-date">Added: ' + escHtml(c.date_added || '—') + '</div>';
+                html += '<div class="dup-card-detail dup-card-date">Added: ' + escapeHtml(formatDateTime(c.date_added) || '—') + '</div>';
                 html += '</div>';
             });
             html += '</div>'; // .dup-cards-row
@@ -125,16 +125,16 @@ $(document).ready(function () {
 
                 // Delete A (only if 0 bookings)
                 if (bookingsA === 0) {
-                    html += '<button class="page-action-btn delete dup-delete-btn" data-id="' + idA + '" data-cluster="' + ci + '">🗑 Delete ' + escHtml(nameA) + '</button>';
+                    html += '<button class="page-action-btn delete dup-delete-btn" data-id="' + idA + '" data-cluster="' + ci + '">🗑 Delete ' + escapeHtml(nameA) + '</button>';
                 } else {
-                    html += '<button class="page-action-btn delete dup-reassign-btn" data-from="' + idA + '" data-to="' + idB + '" data-from-name="' + escAttr(nameA) + '" data-to-name="' + escAttr(nameB) + '" data-bookings="' + bookingsA + '">🔄 Re-assign &amp; Delete ' + escHtml(nameA) + '</button>';
+                    html += '<button class="page-action-btn delete dup-reassign-btn" data-from="' + idA + '" data-to="' + idB + '" data-from-name="' + escapeHtml(nameA) + '" data-to-name="' + escapeHtml(nameB) + '" data-bookings="' + bookingsA + '">🔄 Re-assign &amp; Delete ' + escapeHtml(nameA) + '</button>';
                 }
 
                 // Delete B (only if 0 bookings)
                 if (bookingsB === 0) {
-                    html += '<button class="page-action-btn delete dup-delete-btn" data-id="' + idB + '" data-cluster="' + ci + '">🗑 Delete ' + escHtml(nameB) + '</button>';
+                    html += '<button class="page-action-btn delete dup-delete-btn" data-id="' + idB + '" data-cluster="' + ci + '">🗑 Delete ' + escapeHtml(nameB) + '</button>';
                 } else {
-                    html += '<button class="page-action-btn delete dup-reassign-btn" data-from="' + idB + '" data-to="' + idA + '" data-from-name="' + escAttr(nameB) + '" data-to-name="' + escAttr(nameA) + '" data-bookings="' + bookingsB + '">🔄 Re-assign &amp; Delete ' + escHtml(nameB) + '</button>';
+                    html += '<button class="page-action-btn delete dup-reassign-btn" data-from="' + idB + '" data-to="' + idA + '" data-from-name="' + escapeHtml(nameB) + '" data-to-name="' + escapeHtml(nameA) + '" data-bookings="' + bookingsB + '">🔄 Re-assign &amp; Delete ' + escapeHtml(nameB) + '</button>';
                 }
 
                 html += '<button class="page-action-btn back dup-dismiss-btn" data-a="' + idA + '" data-b="' + idB + '" data-cluster="' + ci + '">🚫 Dismiss</button>';
@@ -163,22 +163,22 @@ $(document).ready(function () {
                     $('#stat-linked').text(parseInt($('#stat-linked').text()) + 1);
                 } else {
                     btn.prop('disabled', false).text('🔗 Link as Household');
-                    alert(res.message || 'Failed to link.');
+                    showAlert(res.message || 'Failed to link.');
                 }
             },
             error: function () {
                 btn.prop('disabled', false).text('🔗 Link as Household');
-                alert('Error linking contacts.');
+                showAlert('Error linking contacts.');
             }
         });
     });
 
     // Delete contact
-    $(document).on('click', '.dup-delete-btn', function () {
+    $(document).on('click', '.dup-delete-btn', async function () {
         var btn = $(this);
         var id = btn.data('id');
         var cluster = btn.data('cluster');
-        if (!confirm('Delete this contact? This cannot be undone.')) return;
+        if (!await askConfirm('Delete this contact? This cannot be undone.', 'Delete', 'delete')) return;
         btn.prop('disabled', true).text('Deleting...');
         $.ajax({
             type: 'POST',
@@ -190,12 +190,12 @@ $(document).ready(function () {
                     $('.dup-cluster[data-cluster="' + cluster + '"]').fadeOut(400, function () { $(this).remove(); });
                 } else {
                     btn.prop('disabled', false).text('🗑 Delete');
-                    alert(res.message || 'Failed to delete.');
+                    showAlert(res.message || 'Failed to delete.');
                 }
             },
             error: function () {
                 btn.prop('disabled', false).text('🗑 Delete');
-                alert('Error deleting contact.');
+                showAlert('Error deleting contact.');
             }
         });
     });
@@ -237,13 +237,13 @@ $(document).ready(function () {
                 if (res.success) {
                     clusterEl.fadeOut(400, function () { $(this).remove(); });
                 } else {
-                    alert(res.message || 'Failed to reassign.');
+                    showAlert(res.message || 'Failed to reassign.');
                 }
             },
             error: function () {
                 modal.hide();
                 $('#reassign-confirm-btn').prop('disabled', false).text('✅ Confirm & Delete');
-                alert('Error during reassign.');
+                showAlert('Error during reassign.');
             }
         });
     });
@@ -266,25 +266,15 @@ $(document).ready(function () {
                     $('#stat-dismissed').text(parseInt($('#stat-dismissed').text()) + 1);
                 } else {
                     btn.prop('disabled', false).text('🚫 Dismiss');
-                    alert(res.message || 'Failed to dismiss.');
+                    showAlert(res.message || 'Failed to dismiss.');
                 }
             },
             error: function () {
                 btn.prop('disabled', false).text('🚫 Dismiss');
-                alert('Error dismissing pair.');
+                showAlert('Error dismissing pair.');
             }
         });
     });
-
-    function escHtml(str) {
-        var d = document.createElement('div');
-        d.textContent = String(str || '');
-        return d.innerHTML;
-    }
-
-    function escAttr(str) {
-        return String(str || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    }
 });
 </script>
 

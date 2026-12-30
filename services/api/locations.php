@@ -147,7 +147,7 @@ try {
             $parts = [];
             if (!empty($bookings)) {
                 $parts[] = 'booking' . (count($bookings) === 1 ? '' : 's') . ' ' . implode(', ', array_map(
-                    fn($b) => '#' . $b['id'] . ' (' . date('d M Y', strtotime($b['trip_date'])) . ')',
+                    fn($b) => '#' . $b['id'] . ' (' . formatDate($b['trip_date']) . ')',
                     $bookings
                 )) . (count($bookings) === 10 ? ' and possibly more' : '');
             }

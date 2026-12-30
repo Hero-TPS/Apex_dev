@@ -6,7 +6,6 @@
 // stretch, the button presses and the stops, drawn from gps_log (no Google route calls, one map load per tap).
 
 $page_title = 'GPS Report';
-$page_subtitle = 'GPS Report';
 $show_breadcrumb = true;
 $hide_gps_banner = true;
 
@@ -88,13 +87,13 @@ $time = function (int $seconds): string {
     $minutes = (int) round($seconds / 60);
     return $minutes < 60 ? $minutes . ' min' : intdiv($minutes, 60) . ' h ' . str_pad((string) ($minutes % 60), 2, '0', STR_PAD_LEFT);
 };
-$km = fn(float $value): string => number_format($value, 1) . ' km';
-$money = fn(float $value): string => 'R' . number_format($value, 2);
+$km = fn(float $value): string => formatNumber($value, 1) . ' km';
+$money = fn(float $value): string => formatMoney($value);
 $fuel = function (float $kmValue) use ($rates): string {
     if ($rates['rand'] === null) {
         return '—';
     }
-    return 'R' . number_format($kmValue * $rates['rand'], 2) . ' · ' . number_format($kmValue * $rates['litres'], 1) . ' l';
+    return formatMoney($kmValue * $rates['rand']) . ' · ' . formatNumber($kmValue * $rates['litres'], 1) . ' l';
 };
 
 /** One compact row: coloured edge, name with a small line under it, and the figures on the right */
@@ -147,7 +146,7 @@ $summaryCard = function (array $totals, int $seconds, float $kmTotal, string $to
     echo '<h3>Fuel</h3><div class="at-gps-card">';
     $fuelRow = function (string $class, string $name, float $kmValue) use ($row, $km, $money, $rates): void {
         $row($class, $name, $km($kmValue) . ' driven', $rates['rand'] !== null ? $money($kmValue * $rates['rand']) : '—',
-            $rates['litres'] !== null ? number_format($kmValue * $rates['litres'], 1) . ' l' : '');
+            $rates['litres'] !== null ? formatNumber($kmValue * $rates['litres'], 1) . ' l' : '');
     };
     $fuelRow('at-gps-uber-row', 'Uber fuel', $totals['uber_to_pickup']['km'] + $totals['uber_trip']['km']);
     $fuelRow('at-gps-apex-row', 'Apex fuel', $totals['apex_to_pickup']['km'] + $totals['apex_trip']['km']);
@@ -235,7 +234,7 @@ $summaryCard = function (array $totals, int $seconds, float $kmTotal, string $to
     $timeRow('at-gps-between-row', 'Downtime', 'between jobs · ' . $share($timeOf['between']) . '% of the ' . $label,
         $bar(['between' => $timeOf['between']]),
         [$time($timeOf['between']) . ' wasted',
-            $rates['rand'] !== null ? 'fuel ' . $money($downKm * $rates['rand']) . ' · ' . number_format($downKm * $rates['litres'], 1) . ' l wasted'
+            $rates['rand'] !== null ? 'fuel ' . $money($downKm * $rates['rand']) . ' · ' . formatNumber($downKm * $rates['litres'], 1) . ' l wasted'
                 : $km($downKm) . ' driven']);
     echo '</div>';
 };
@@ -244,7 +243,6 @@ include ROOT_DIR . '/includes/header.php';
 ?>
 
 <div>
-    <h2>📊 GPS Report</h2>
 
     <?php if ($loadError): ?>
         <div class="error-message">The report could not load. Run the pending updates in Services → Database Updates.
@@ -252,15 +250,15 @@ include ROOT_DIR . '/includes/header.php';
     <?php else: ?>
 
         <p class="at-gps-weeknav">
-            <a class="page-action-btn back at-gps-nav-btn" href="<?= $link($prev, $weekView) ?>">← Previous</a>
+            <a class="page-action-btn primary at-gps-nav-btn" href="<?= $link($prev, $weekView) ?>">← Previous</a>
             <strong>
                 <?php if ($weekView): $monday = gpsReportMonday($day); ?>
-                    Week of <?= $h($monday->format('j M Y')) ?>
+                    Week of <?= $h(formatDate($monday)) ?>
                 <?php else: ?>
-                    <?= $h($day->format('D j M Y')) ?>
+                    <?= $h($day->format('D d/m/Y')) ?>
                 <?php endif; ?>
             </strong>
-            <a class="page-action-btn back at-gps-nav-btn" href="<?= $link($next, $weekView) ?>">Next →</a>
+            <a class="page-action-btn primary at-gps-nav-btn" href="<?= $link($next, $weekView) ?>">Next →</a>
         </p>
         <p class="at-gps-viewnav">
             <?php if ($weekView): ?>
@@ -283,7 +281,7 @@ include ROOT_DIR . '/includes/header.php';
                     $t = $d['totals'];
                     ?>
                     <a class="at-gps-row at-gps-day-row" href="<?= $link($d['day']->format('Y-m-d'), false) ?>">
-                        <div class="at-gps-row-name"><?= $h($d['day']->format('D j M')) ?><?php if ($d['sessions']): ?>
+                        <div class="at-gps-row-name"><?= $h($d['day']->format('D d/m')) ?><?php if ($d['sessions']): ?>
                             <small>Uber <?= $km($t['uber_to_pickup']['km'] + $t['uber_trip']['km']) ?> · Apex <?= $km($t['apex_to_pickup']['km'] + $t['apex_trip']['km']) ?> · between <?= $km($t['between']['km']) ?></small><?php endif; ?></div>
                         <div class="at-gps-row-nums"><?php if ($d['sessions']): ?><b><?= $h($time($d['seconds'])) ?> · <?= $h($km($d['km'])) ?></b><br>Fuel <?= $h($fuel($d['km'])) ?><?php
                             $dayIncome = $d['income']['uber']['income'] + $d['income']['apex']['income'];
@@ -562,14 +560,14 @@ include ROOT_DIR . '/includes/header.php';
                     panel.prepend($('<div class="error-message at-gps-panel-error">').text(text));
                 }
 
-                $('.at-gps-session-reset').on('click', function () {
-                    if (confirm('Throw away every change made to this session in the report and put the buttons back as they were logged?')) {
+                $('.at-gps-session-reset').on('click', async function () {
+                    if (await askConfirm('Throw away every change made to this session in the report and put the buttons back as they were logged?', 'Reset', 'delete')) {
                         eventAction('restore_session', { session_id: $(this).data('session') }, $(this));
                     }
                 });
 
-                $('.at-gps-session-delete').on('click', function () {
-                    if (confirm('Delete the session ' + $(this).data('label') + ' for good, with its buttons and income?')) {
+                $('.at-gps-session-delete').on('click', async function () {
+                    if (await askConfirm('Delete the session ' + $(this).data('label') + ' for good, with its buttons and income?', 'Delete', 'delete')) {
                         eventAction('delete_session', { session_id: $(this).data('session') }, $(this));
                     }
                 });
@@ -626,8 +624,8 @@ include ROOT_DIR . '/includes/header.php';
                     var cancel = $('<button type="button" class="page-action-btn back">').text('Cancel').on('click', closePanels);
                     var btns = $('<div class="at-gps-panel-btns">').append(save, cancel);
                     if (eventId && !fixed) {
-                        btns.append($('<button type="button" class="page-action-btn delete">').text('🗑️ Delete').on('click', function () {
-                            if (confirm('Delete "' + $row.find('.at-gps-row-label').text() + '"?')) {
+                        btns.append($('<button type="button" class="page-action-btn delete">').text('🗑️ Delete').on('click', async function () {
+                            if (await askConfirm('Delete "' + $row.find('.at-gps-row-label').text() + '"?', 'Delete', 'delete')) {
                                 eventAction('delete', { event_id: eventId, from: 'report' }, panel.find('button'));
                             }
                         }));
@@ -648,9 +646,9 @@ include ROOT_DIR . '/includes/header.php';
             <p>GPSLogger uploads its CSV files to the <code>gps_inbox</code> folder by FTP. New points are imported
                 whenever a GPS page is opened.</p>
             <?php if ($logStats !== null && (int) $logStats['points'] > 0): ?>
-                <p>Points in the log: <strong><?= number_format((int) $logStats['points']) ?></strong>
-                    · from <strong><?= $h(date('Y-m-d H:i', (int) $logStats['first_at'])) ?></strong>
-                    · latest <strong><?= $h(date('Y-m-d H:i', (int) $logStats['last_at'])) ?></strong>
+                <p>Points in the log: <strong><?= formatNumber((int) $logStats['points']) ?></strong>
+                    · from <strong><?= $h(formatDateTime((int) $logStats['first_at'])) ?></strong>
+                    · latest <strong><?= $h(formatDateTime((int) $logStats['last_at'])) ?></strong>
                     (<?= $h(gpsImportAge((int) $logStats['last_at'])) ?>)</p>
             <?php else: ?>
                 <p>No points in the log yet.</p>
@@ -677,8 +675,8 @@ include ROOT_DIR . '/includes/header.php';
                         ?>
                         <tr>
                             <td data-label="File"><?= $h($file['name']) ?></td>
-                            <td data-label="Size"><?= $h(number_format($file['size'] / 1024, 1)) ?> KB</td>
-                            <td data-label="Uploaded"><?= $h(date('Y-m-d H:i', $file['modified'])) ?></td>
+                            <td data-label="Size"><?= $h(formatNumber($file['size'] / 1024, 1)) ?> KB</td>
+                            <td data-label="Uploaded"><?= $h(formatDateTime($file['modified'])) ?></td>
                             <td data-label="Status"><?= $h($status) ?></td>
                         </tr>
                     <?php endforeach; ?>
@@ -707,7 +705,7 @@ include ROOT_DIR . '/includes/header.php';
                     stretches. Between-jobs fuel is not part of a trip's profit. The total profit of a day or week is all income less all fuel.
                     The percentage next to a profit is that profit as a share of the income (negative when fuel cost more than the income).</li>
                 <li>Fuel is the distance times your average use of the fuel logs of the last <?= GPS_REPORT_FUEL_WEEKS ?> weeks<?php
-                    if ($rates['rand'] !== null): ?> (R<?= number_format($rates['rand'], 2) ?> and <?= number_format($rates['litres'] * 100, 1) ?> l per 100 km)<?php endif; ?>.
+                    if ($rates['rand'] !== null): ?> (<?= formatMoney($rates['rand']) ?> and <?= formatNumber($rates['litres'] * 100, 1) ?> l per 100 km)<?php endif; ?>.
                     It is an estimate, not a reading.</li>
             </ul>
         </details>

@@ -2,7 +2,6 @@
 // modules/WhatsApp/add.php
 // Add a new WhatsApp message to the booking WhatsApp menu.
 $page_title = 'Add WhatsApp Message';
-$page_subtitle = 'Add WhatsApp Message';
 $show_breadcrumb = true;
 
 require_once __DIR__ . '/../../config.php';
@@ -19,8 +18,6 @@ $template = null;
 
 include ROOT_DIR . '/includes/header.php';
 ?>
-
-<h2>➕ Add WhatsApp Message</h2>
 
 <?php include __DIR__ . '/partials/template_form.php'; ?>
 

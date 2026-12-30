@@ -113,7 +113,7 @@
 }
 
 .bs-print-btn {
-    background: #2c3e50;
+    background: #3498db;
     color: white;
     border: none;
     padding: 8px 18px;
@@ -124,7 +124,7 @@
 }
 
 .bs-print-btn:hover {
-    background: #1a252f;
+    background: #2980b9;
 }
 
 .bs-month-block {
@@ -387,4 +387,27 @@
     .at-ly-table { font-size: 13px; }
     .at-ly-table th, .at-ly-table td { padding: 7px 4px; }
     .at-ly-weeks td small { font-size: 11px; }
+}
+
+/* Fuel module: log list under the month summary, and the add / edit forms */
+.content.at-fuel-log {
+    margin-top: 2rem;
+}
+.at-fuel-log-footer {
+    text-align: center;
+    margin-top: 0.75rem;
+}
+.at-fuel-note {
+    color: #666;
+    font-size: 14px;
+}
+.at-fuel-odo-label {
+    margin-left: 20px;
+}
+
+/* Last 12 Months block on a phone: both halves fit the screen */
+@media screen and (max-width: 768px) {
+    .bs-summary-table { width: 50%; }
+    .bs-summary-table th, .bs-summary-table td { padding: 6px; font-size: 12px; }
+    .bs-summary-table td.bs-amt { width: 76px; }
 }

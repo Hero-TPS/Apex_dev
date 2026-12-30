@@ -10,7 +10,6 @@ require_once __DIR__ . '/helpers.php';
 require_once ROOT_DIR . '/modules/WhatsApp/helpers.php'; // airport pickup snippet for the notice hint
 
 $page_title = 'Edit Booking';
-$page_subtitle = 'Edit Booking';
 $show_breadcrumb = true;
 $breadcrumb = buildBreadcrumb([
     ['label' => 'Bookings', 'url' => BASE_URL . '/modules/Bookings/'],
@@ -210,7 +209,7 @@ if (isset($_GET['id'])) {
                     foreach ($costs as $c):
                         ?>
                         <option value="<?php echo htmlspecialchars($c); ?>" <?php if ($costField !== '' && $c == $costField) echo 'selected'; ?>>
-                            R<?php echo htmlspecialchars(number_format($c, 2)); ?>
+                            <?php echo htmlspecialchars(formatMoney($c)); ?>
                         </option>
                     <?php endforeach; ?>
                     <option value="other" <?php if (!$isStandardCost) echo 'selected'; ?>>Other</option>
@@ -379,70 +378,23 @@ if (isset($_GET['id'])) {
 
 <script src="<?= assetUrl('/assets/js/booking-distance.js') ?>"></script>
 <script src="<?= assetUrl('/assets/js/same-day-fare.js') ?>"></script>
+<script src="<?= assetUrl('/assets/js/booking-form.js') ?>"></script>
 <script>
 $(document).ready(function () {
-    // After-hours surcharge check
-    var afterHoursStart  = <?= json_encode(substr((string) getSystemVariable($pdo, 'after_hours_start'), 0, 5)) ?>;
-    var afterHoursEnd    = <?= json_encode(substr((string) getSystemVariable($pdo, 'after_hours_end'), 0, 5)) ?>;
-    var afterHoursCharge = <?= json_encode((float) getSystemVariable($pdo, 'after_hours_charge')) ?>;
-
-    // Same-day round trip: two one-way fares less the discount, rounded to the nearest R10
-    var sameDayDiscountPct = <?= json_encode((float) getSystemVariable($pdo, 'round_trip_discount_pct')) ?>;
-
-    function isAfterHours(time) {
-        if (!time) return false;
-        if (afterHoursStart <= afterHoursEnd) {
-            return time >= afterHoursStart && time < afterHoursEnd;
+    // Everything Add and Edit do the same way: assets/js/booking-form.js
+    AtBookingForm.init({
+        apiUrl: '<?= BASE_URL ?>/modules/Bookings/api/index.php',
+        form: '#editBookingForm',
+        excludeId: <?= (int) $booking['id'] ?>,
+        feeNote: 'recalculated when saved.',
+        clearDriverNotes: true,
+        discountPct: <?= json_encode((float) getSystemVariable($pdo, 'round_trip_discount_pct')) ?>,
+        afterHours: {
+            start: <?= json_encode(substr((string) getSystemVariable($pdo, 'after_hours_start'), 0, 5)) ?>,
+            end: <?= json_encode(substr((string) getSystemVariable($pdo, 'after_hours_end'), 0, 5)) ?>,
+            charge: <?= json_encode((float) getSystemVariable($pdo, 'after_hours_charge')) ?>
         }
-        return time >= afterHoursStart || time < afterHoursEnd;
-    }
-
-    // ⚠️ Overlap check — soft warning only, never blocks saving; excludes this booking's own slot
-    var overlapCheckTimer = null;
-    var overlapExcludeId = <?= (int) $booking['id'] ?>;
-    function checkOverlap() {
-        var date = $('#date').val();
-        var time = $('#startTime').val();
-        var duration = $('#duration').val();
-        var warningGroup = $('#overlapWarningGroup');
-        var warningBox = $('#overlapWarningBox');
-
-        if (!date || !time || !duration) {
-            warningGroup.addClass('hidden');
-            warningBox.html('');
-            return;
-        }
-
-        clearTimeout(overlapCheckTimer);
-        overlapCheckTimer = setTimeout(function () {
-            $.ajax({
-                type: 'GET',
-                url: '<?= BASE_URL ?>/modules/Bookings/api/index.php',
-                data: { action: 'check_overlap', trip_date: date, start_time: time, duration: duration, exclude_id: overlapExcludeId },
-                dataType: 'json',
-                success: function (response) {
-                    if (response.success && response.overlaps && response.overlaps.length > 0) {
-                        var items = response.overlaps.map(function (o) {
-                            var driverText = o.driver_name ? ('Driver: ' + escapeHtml(o.driver_name)) : 'No driver assigned';
-                            return '<div class="at-overlap-item">' + o.start_time + '–' + o.end_time +
-                                ' — ' + escapeHtml(o.client_name) + ' (' + driverText + ')</div>';
-                        }).join('');
-                        warningBox.html('⚠️ Overlaps with existing booking(s):' + items);
-                        warningGroup.removeClass('hidden');
-                    } else {
-                        warningGroup.addClass('hidden');
-                        warningBox.html('');
-                    }
-                },
-                error: function () {
-                    warningGroup.addClass('hidden');
-                    warningBox.html('');
-                }
-            });
-        }, 250);
-    }
-    $('#date, #startTime, #duration').on('change', checkOverlap);
-    checkOverlap();
+    });
 
     var initialPickupValue = "<?php echo addslashes(htmlspecialchars($booking['original_pickup'], ENT_QUOTES)); ?>";
     var initialDestinationValue = "<?php echo addslashes(htmlspecialchars($booking['original_destination'], ENT_QUOTES)); ?>";
@@ -481,262 +433,22 @@ $(document).ready(function () {
     $('#contact').on('change', updatePickupOptions);
     updatePickupOptions();
 
-    // Pickup "other" option toggle
-    $('#pickup').on('change', function () {
-        if ($(this).val() === 'other') {
-            $('#otherPickupGroup').removeClass('hidden');
-            $('#otherPickup').prop('required', true);
-        } else {
-            $('#otherPickupGroup').addClass('hidden');
-            $('#otherPickup').prop('required', false);
-        }
-    });
-
-    // Destination "other" option toggle
-    $('#destination').on('change', function () {
-        if ($(this).val() === 'other') {
-            $('#otherDestinationGroup').removeClass('hidden');
-            $('#addToDestinationGroup').removeClass('hidden');
-            $('#otherDestination').prop('required', true);
-        } else {
-            $('#otherDestinationGroup').addClass('hidden');
-            $('#addToDestinationGroup').addClass('hidden');
-            $('#otherDestination').prop('required', false);
-        }
-    });
-
-    // Initialize destination on page load
+    // An own destination or cost goes in the Other field (cost: base fare, surcharge excluded, see PHP above)
     if ($('#destination').val() === 'other') {
         $('#otherDestination').val(initialDestinationValue);
-        $('#otherDestinationGroup').removeClass('hidden');
-        $('#addToDestinationGroup').removeClass('hidden');
-        $('#otherDestination').prop('required', true);
     }
-
-    // ✈️ Airport pickup notice hint (preview only — never written into #description)
-    function updateAirportNoticeHint() {
-        var swapped = $('#swapLocations').is(':checked');
-        var pickupVal = $('#pickup').val() === 'other' ? $('#otherPickup').val() : $('#pickup').val();
-        var destVal = $('#destination').val() === 'other' ? $('#otherDestination').val() : $('#destination').val();
-        var effectivePickup = swapped ? destVal : pickupVal;
-        var pickupLower = (effectivePickup || '').toLowerCase();
-        var isAirport = pickupLower.indexOf('cape town') !== -1
-            && pickupLower.indexOf('airport') !== -1
-            && pickupLower.indexOf('pickup') !== -1;
-        $('#airportNoticeHint').toggleClass('hidden', !isAirport);
-    }
-    $('#pickup, #destination, #swapLocations').on('change', updateAirportNoticeHint);
-    $('#otherPickup, #otherDestination').on('input', updateAirportNoticeHint);
-    updateAirportNoticeHint();
-
-    // Cost "other" option toggle
-    $('#cost').on('change', function () {
-        var selected = $(this).val();
-        if (selected === 'other') {
-            $('#otherCostGroup').removeClass('hidden');
-            $('#otherCost').prop('required', true);
-        } else {
-            $('#otherCostGroup').addClass('hidden');
-            $('#otherCost').prop('required', false);
-        }
-        updateBookingFee();
-    });
-
-    $('#otherCost').on('input', function () {
-        updateBookingFee();
-    });
-
-    // Allocate Driver panel: header toggles it, like Manage Driver on the booking view
-    $('.menu-toggle[data-target="manage-driver-section"]').on('click', function () {
-        $('#manage-driver-section').slideToggle(200);
-    });
-
-    $('#driver-select').on('change', function () {
-        updateBookingFee();
-        updateDriverSections();
-    });
-
-    $('#booking-fee-pct-select').on('change', function () {
-        updateBookingFee();
-    });
-
-    function updateDriverSections() {
-        var driverSelected = $('#driver-select').val() !== '';
-        $('#bookingFeePctGroup').toggleClass('hidden', !driverSelected);
-        $('#driverNotesGroup').toggleClass('hidden', !driverSelected);
-        $('#bookingFeeNote').toggleClass('hidden', !driverSelected);
-        $('#driverLegGroup').toggleClass('hidden', !(driverSelected && $('#sameDayReturn').is(':checked')));
-        var badge = $('#driverBadge');
-        if (driverSelected) {
-            badge.text($('#driver-select option:selected').text().replace(/\s*\(.*\)\s*$/, '').trim()).removeClass('hidden');
-        } else {
-            badge.addClass('hidden').text('');
-            $('#driver-notes-input').val('');
-        }
-    }
-
-    // Fee preview: cost × the chosen percentage (0% = no booking fee, full amount to driver)
-    function updateBookingFee() {
-        var pct = parseInt($('#booking-fee-pct-select').val(), 10) || 0;
-        var singleLeg = $('#sameDayReturn').is(':checked') && $('#driver-leg-select').val() !== 'whole';
-        var costVal = AtSameDayFare.total();
-        if (singleLeg) {
-            costVal = costVal / 2;
-        }
-        if (pct === 0) {
-            $('#bookingFeeDisplay').text('No booking fee — the full amount goes to the driver.');
-        } else {
-            var fee = parseFloat((costVal * pct / 100).toFixed(2));
-            $('#bookingFeeDisplay').text('Booking fee: R' + fee.toFixed(2) + ' (' + (singleLeg ? 'half the cost' : 'cost') + ' × ' + pct + '%), recalculated when saved.');
-        }
-    }
-
-    // Initialize cost on page load (base fare, surcharge excluded — see PHP above)
     if ($('#cost').val() === 'other') {
         $('#otherCost').val(<?= json_encode($booking['cost_field']) ?>);
-        $('#otherCostGroup').removeClass('hidden');
-        $('#otherCost').prop('required', true);
-    } else {
-        $('#otherCostGroup').addClass('hidden');
-        $('#otherCost').prop('required', false);
     }
 
-    // Same-day round trip: Cost is the one-way fare and the total is shown under it (assets/js/same-day-fare.js)
-    AtSameDayFare.init({ discountPct: sameDayDiscountPct, onChange: updateBookingFee });
+    AtBookingForm.start();
 
-    // Initialize driver-related sections on page load
-    updateDriverSections();
-    updateBookingFee();
-
-    // Return time check, shown as a modal warning
-    function returnTimeProblem() {
-        if (!$('#sameDayReturn').is(':checked')) return '';
-        var ret = $('#returnTime').val();
-        var start = $('#startTime').val();
-        if (ret && start && ret <= start) {
-            return 'The return pickup time (' + ret + ') must be later than the start time (' + start + '). A return on another day is a separate booking.';
-        }
-        return '';
-    }
-
-    function showReturnTimeModal(text) {
-        $('#returnTimeModalText').text(text);
-        $('#returnTimeModal').css('display', 'flex');
-    }
-
-    $('#returnTimeModalOk').on('click', function () {
-        $('#returnTimeModal').hide();
-    });
-    $('#returnTimeModal').on('click', function (e) {
-        if (e.target === this) {
-            $(this).hide();
-        }
-    });
-
-    // Duration of a same-day round trip with a return time: return time - start time + half an hour, rounded
-    // up to the next value in the Durations list (the server works it out the same way when saving)
-    function timeToMinutes(t) {
-        var parts = t.split(':');
-        return parseInt(parts[0], 10) * 60 + parseInt(parts[1], 10);
-    }
-
-    function unlockDuration() {
-        $('#duration').prop('disabled', false);
-        $('#durationAuto').remove();
-        $('#durationAutoHint').addClass('hidden').text('');
-    }
-
-    function updateAutoDuration() {
-        var ret = $('#sameDayReturn').is(':checked') ? $('#returnTime').val() : '';
-        var start = $('#startTime').val();
-        if (!ret || !start || ret <= start) {
-            unlockDuration();
-            return;
-        }
-        var needed = (timeToMinutes(ret) - timeToMinutes(start)) / 60 + 0.5;
-        var values = $('#duration option').map(function () { return parseFloat($(this).val()); }).get()
-            .filter(function (v) { return v > 0; }).sort(function (a, b) { return a - b; });
-        if (!values.length) {
-            unlockDuration();
-            return;
-        }
-        var pick = null;
-        for (var i = 0; i < values.length; i++) {
-            if (values[i] + 0.0001 >= needed) { pick = values[i]; break; }
-        }
-        var capped = (pick === null);
-        if (capped) pick = values[values.length - 1];
-
-        $('#duration option').each(function () {
-            if (parseFloat($(this).val()) === pick) {
-                $('#duration').val($(this).val());
-                return false;
-            }
-        });
-        // A disabled select is not submitted, so a hidden field carries the value
-        $('#duration').prop('disabled', true);
-        if (!$('#durationAuto').length) {
-            $('<input type="hidden" id="durationAuto" name="duration">').appendTo('#editBookingForm');
-        }
-        $('#durationAuto').val($('#duration').val());
-        $('#durationAutoHint')
-            .text('Set from the return time: ' + start + ' to ' + ret + ' plus half an hour' +
-                (capped ? '. That is longer than the longest duration in the list, so the longest (' + pick + ' hours) is used' : '') + '.')
-            .removeClass('hidden');
-        checkOverlap();
-    }
-
-    $('#startTime, #returnTime').on('change', updateAutoDuration);
-    $('#sameDayReturn').on('change', function () {
-        updateAutoDuration();
-        updateDriverSections();
-        updateBookingFee();
-    });
-    $('#returnTime, #startTime').on('change', function () {
-        var problem = returnTimeProblem();
-        if (problem) {
-            if ($(this).attr('id') === 'returnTime') {
-                $('#returnTime').val('');
-                updateAutoDuration();
-            }
-            showReturnTimeModal(problem);
-        }
-    });
-    $('#driver-leg-select').on('change', updateBookingFee);
-    updateAutoDuration();
-    updateDriverSections();
-
-
-    // Passenger Details panel: header toggles it (fields stay in the form and submit even when collapsed)
-    $('.menu-toggle[data-target="passenger-section"]').on('click', function () {
-        $('#passenger-section').slideToggle(200);
-    });
-
-    $('#editBookingForm').on('submit', function (e) {
+    $('#editBookingForm').on('submit', async function (e) {
         e.preventDefault();
 
-        var returnProblem = returnTimeProblem() || AtSameDayFare.problem();
-        if (returnProblem) {
-            showReturnTimeModal(returnProblem);
-            return;
-        }
-
-        // Every pickup that falls in after-hours is charged: the outbound pickup and, on a same-day
-        // round trip, the return pickup
-        var afterHoursConfirmed = '0';
-        var startTimeVal = $('#startTime').val();
-        var returnTimeVal = $('#sameDayReturn').is(':checked') ? $('#returnTime').val() : '';
-        var afterHoursLegs = [];
-        if (isAfterHours(startTimeVal)) afterHoursLegs.push('the pickup at ' + startTimeVal);
-        if (returnTimeVal && isAfterHours(returnTimeVal)) afterHoursLegs.push('the return pickup at ' + returnTimeVal);
-        if (afterHoursLegs.length) {
-            var afterHoursMsg = afterHoursLegs.join(' and ').replace(/^./, function (c) { return c.toUpperCase(); }) +
-            (afterHoursLegs.length > 1 ? ' fall' : ' falls') +
-                ' within after-hours (' + afterHoursStart + '–' + afterHoursEnd + '). Add the R' +
-                (afterHoursCharge * afterHoursLegs.length).toFixed(2) + ' after-hours surcharge' +
-                (afterHoursLegs.length > 1 ? ' (R' + afterHoursCharge.toFixed(2) + ' per pickup)' : '') + ' to the cost?';
-            afterHoursConfirmed = confirm(afterHoursMsg) ? '1' : '0';
-        }
+        if (AtBookingForm.hasReturnProblem()) return;
+        var afterHoursConfirmed = await AtBookingForm.askAfterHours();
+        if (afterHoursConfirmed === null) return; // closed without choosing: back to the form
 
         var submitBtn = $('#submitBtn');
         var loading = $('#loading');
@@ -773,12 +485,6 @@ $(document).ready(function () {
             }
         });
     });
-
-    function escapeHtml(str) {
-        var div = document.createElement('div');
-        div.appendChild(document.createTextNode(str || ''));
-        return div.innerHTML;
-    }
 
     // Live distance check under the destination (assets/js/booking-distance.js)
     AtBookingDistance.init({ url: '<?= BASE_URL ?>/modules/Bookings/api/index.php', note: '#distanceNote' });

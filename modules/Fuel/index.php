@@ -1,7 +1,6 @@
 <?php
 // modules/Fuel/index.php
 $page_title = 'Fuel Reports';
-$page_subtitle = 'Monthly Summary';
 $show_breadcrumb = true;
 
 require_once __DIR__ . '/../../config.php';
@@ -88,15 +87,15 @@ include ROOT_DIR . '/includes/header.php';
         <div class="financial-month-block<?= $isInProgressMonth ? ' week-in-progress-block' : '' ?>" data-year="<?= $m['year'] ?>" data-month="<?= $m['month'] ?>">
             <div class="month-header">
                 <h3>Total cost<?= $isInProgressMonth ? ' <span class="week-in-progress">⏳ In Progress</span>' : '' ?></h3>
-                <span class="net-amount loss">R<?= number_format($totalCost, 2) ?></span>
+                <span class="net-amount loss"><?= formatMoney($totalCost) ?></span>
             </div>
 
             <div class="metric-row"><span>Fill-ups:</span>    <strong><?= $fillCount ?></strong></div>
-            <div class="metric-row"><span>Total km:</span>    <strong><?= number_format($totalKm, 1) ?> km</strong></div>
-            <div class="metric-row"><span>Total Litres:</span><strong><?= number_format($totalLiters, 2) ?> l</strong></div>
-            <div class="metric-row"><span>Total Cost:</span>  <strong>R<?= number_format($totalCost, 2) ?></strong></div>
-            <div class="metric-row"><span>Cost / km:</span>   <strong>R<?= number_format($costPerKm, 2) ?></strong></div>
-            <div class="metric-row"><span>Efficiency:</span>  <strong><?= number_format($kmPerL, 2) ?> km/l (<?= number_format($lPer100Km, 2) ?> l/100km)</strong></div>
+            <div class="metric-row"><span>Total km:</span>    <strong><?= formatNumber($totalKm, 1) ?> km</strong></div>
+            <div class="metric-row"><span>Total Litres:</span><strong><?= formatNumber($totalLiters, 2) ?> l</strong></div>
+            <div class="metric-row"><span>Total Cost:</span>  <strong><?= formatMoney($totalCost) ?></strong></div>
+            <div class="metric-row"><span>Cost / km:</span>   <strong><?= formatMoney($costPerKm) ?></strong></div>
+            <div class="metric-row"><span>Efficiency:</span>  <strong><?= formatNumber($kmPerL, 2) ?> km/l (<?= formatNumber($lPer100Km, 2) ?> l/100km)</strong></div>
 
             <button class="toggle-weeks-btn" data-year="<?= $m['year'] ?>" data-month="<?= $m['month'] ?>">
                 🔽 View Weeks
@@ -109,7 +108,7 @@ include ROOT_DIR . '/includes/header.php';
 <script src="<?= assetUrl('/assets/js/month-nav.js') ?>"></script>
 
 <!-- ===== FUEL LOG ===== -->
-<div class="content" style="margin-top: 2rem;">
+<div class="content at-fuel-log">
     <h2>⛽ Fuel Log</h2>
     <table class="bookings-table">
         <thead>
@@ -125,10 +124,10 @@ include ROOT_DIR . '/includes/header.php';
             </tr>
         </thead>
         <tbody id="fuel-report-body">
-            <tr><td colspan="8" style="text-align:center;">Loading...</td></tr>
+            <tr><td colspan="8" class="at-loading-cell">Loading...</td></tr>
         </tbody>
     </table>
-    <div id="fuel-log-footer" style="text-align:center; margin-top: 0.75rem; display:none;">
+    <div id="fuel-log-footer" class="at-fuel-log-footer" style="display:none;">
         <button id="show-all-logs-btn" class="page-action-btn toggle">Show All Logs</button>
     </div>
 </div>
@@ -148,13 +147,13 @@ include ROOT_DIR . '/includes/header.php';
             <div class="weekly-block${week.in_progress ? ' week-in-progress-block' : ''}">
                 <div class="week-header">
                     <strong>Week: ${week.week_label} ${inProgressBadge}</strong>
-                    <span class="net-amount loss">R${totalCost.toFixed(2)}</span>
+                    <span class="net-amount loss">${formatMoney(totalCost)}</span>
                 </div>
                 <div class="metric-row"><span>Fill-ups:</span>   <strong>${week.fill_count}</strong></div>
                 <div class="metric-row"><span>Total km:</span>   <strong>${totalKm.toFixed(1)} km</strong></div>
                 <div class="metric-row"><span>Total Litres:</span><strong>${totalLiters.toFixed(2)} l</strong></div>
-                <div class="metric-row"><span>Total Cost:</span> <strong>R${totalCost.toFixed(2)}</strong></div>
-                <div class="metric-row"><span>Cost / km:</span>  <strong>R${costPerKm.toFixed(2)}</strong></div>
+                <div class="metric-row"><span>Total Cost:</span> <strong>${formatMoney(totalCost)}</strong></div>
+                <div class="metric-row"><span>Cost / km:</span>  <strong>${formatMoney(costPerKm)}</strong></div>
                 <div class="metric-row"><span>Efficiency:</span> <strong>${kmPerL.toFixed(2)} km/l (${lPer100Km.toFixed(2)} l/100km)</strong></div>
             </div>
         `;
@@ -179,7 +178,7 @@ include ROOT_DIR . '/includes/header.php';
 
             if (container.hasClass('hidden')) {
                 if (container.is(':empty')) {
-                    container.html('<div style="text-align:center; padding:10px;">Loading weeks…</div>');
+                    container.html('<div class="at-loading-line">Loading weeks…</div>');
                     $.ajax({
                         url: '<?= BASE_URL ?>/modules/Fuel/api/index.php',
                         method: 'GET',
@@ -247,9 +246,9 @@ include ROOT_DIR . '/includes/header.php';
                         <td data-label="Date">${log.log_datetime}${log.vehicle_changed ? ' <span title="Vehicle changed at this fill-up">🚙</span>' : ''}</td>
                         <td data-label="Odo">${parseFloat(log.odo_km).toFixed(1)}</td>
                         <td data-label="Trip">${parseFloat(log.trip_km).toFixed(1)}</td>
-                        <td data-label="Price">R ${parseFloat(log.fuel_price).toFixed(2)}</td>
+                        <td data-label="Price">${formatMoney(log.fuel_price)}</td>
                         <td data-label="Litres">${log.fuel_price > 0 ? (parseFloat(log.total_cost) / parseFloat(log.fuel_price)).toFixed(2) : '—'} l</td>
-                        <td data-label="Cost">R ${parseFloat(log.total_cost).toFixed(2)}</td>
+                        <td data-label="Cost">${formatMoney(log.total_cost)}</td>
                         <td data-label="Payment">${paymentDisplay}</td>
                         <td data-label="Actions">
                             <div class="actions-container">
@@ -262,8 +261,8 @@ include ROOT_DIR . '/includes/header.php';
             });
         }
 
-        $(document).on('click', '.delete-btn', function () {
-            if (!confirm('Delete this fuel log?')) return;
+        $(document).on('click', '.delete-btn', async function () {
+            if (!await askConfirm('Delete this fuel log?', 'Delete', 'delete')) return;
             const id = $(this).data('id');
 
             $.ajax({
@@ -291,15 +290,6 @@ include ROOT_DIR . '/includes/header.php';
                 }
             });
         });
-
-        function showNotification(message, type) {
-            const className = type === 'success' ? 'success-message' : 'error-message';
-            const notification = $('<div class="' + className + '">' + message + '</div>');
-            $('.financial-dashboard').before(notification);
-            setTimeout(function () {
-                notification.fadeOut(function () { $(this).remove(); });
-            }, 5000);
-        }
     });
 </script>
 

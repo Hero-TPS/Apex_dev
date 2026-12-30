@@ -2,7 +2,6 @@
 // modules/WhatsApp/edit.php
 // Edit a WhatsApp message (built-in or your own).
 $page_title = 'Edit WhatsApp Message';
-$page_subtitle = 'Edit WhatsApp Message';
 $show_breadcrumb = true;
 
 require_once __DIR__ . '/../../config.php';
@@ -29,8 +28,6 @@ $breadcrumb = buildBreadcrumb([
 
 include ROOT_DIR . '/includes/header.php';
 ?>
-
-<h2>✏️ Edit WhatsApp Message</h2>
 
 <?php include __DIR__ . '/partials/template_form.php'; ?>
 

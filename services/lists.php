@@ -3,7 +3,6 @@
 // Dropdown lists: costs, durations and Uber cost reasons. Destinations moved to services/destinations.php.
 
 $page_title = 'Dropdown Lists';
-$page_subtitle = 'Dropdown Lists';
 $show_breadcrumb = true;
 
 require_once __DIR__ . '/../config.php';

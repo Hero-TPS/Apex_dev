@@ -2,7 +2,6 @@
 // modules/GPS/index.php
 
 $page_title = 'GPS Log';
-$page_subtitle = 'GPS Log';
 $show_breadcrumb = true;
 $hide_gps_banner = true;
 
@@ -34,7 +33,6 @@ include ROOT_DIR . '/includes/header.php';
 ?>
 
 <div>
-    <h2>📍 GPS Log</h2>
 
     <?php if ($state === null): ?>
         <div class="error-message">The GPS Log could not load. Run the pending updates in Services → Database Updates.
@@ -321,15 +319,15 @@ include ROOT_DIR . '/includes/header.php';
                             }
                             if (ev.switchable) {
                                 var other = /_uber$/.test(ev.type) ? 'Apex' : 'Uber';
-                                tools.append($('<button type="button" class="at-gps-icon">⇄</button>').attr('title', 'Switch to ' + other).on('click', function () {
-                                    if (confirm('Change "' + ev.label + '" to ' + other + '? Its time stays the same.')) {
+                                tools.append($('<button type="button" class="at-gps-icon">⇄</button>').attr('title', 'Switch to ' + other).on('click', async function () {
+                                    if (await askConfirm('Change "' + ev.label + '" to ' + other + '? Its time stays the same.', 'Change', 'confirm')) {
                                         send('switch_job', { event_id: ev.id });
                                     }
                                 }));
                             }
                             if (ev.deletable) {
-                                tools.append($('<button type="button" class="at-gps-icon" title="Delete">🗑️</button>').on('click', function () {
-                                    if (confirm('Delete "' + ev.label + '" and the steps filled in for it?')) {
+                                tools.append($('<button type="button" class="at-gps-icon" title="Delete">🗑️</button>').on('click', async function () {
+                                    if (await askConfirm('Delete "' + ev.label + '" and the steps filled in for it?', 'Delete', 'delete')) {
                                         send('delete', { event_id: ev.id });
                                     }
                                 }));
@@ -399,11 +397,11 @@ include ROOT_DIR . '/includes/header.php';
                     });
                 }
 
-                $('[data-press]').on('click', function () {
+                $('[data-press]').on('click', async function () {
                     var type = $(this).data('press');
                     askNoticePermission();
-                    if (type === 'start' && !confirm('Is GPSLogger running?')) return;
-                    if (type === 'end' && !confirmEnd()) return;
+                    if (type === 'start' && !await askConfirm('Is GPSLogger running?', 'Yes, start', 'save', 'Not yet')) return;
+                    if (type === 'end' && !(await confirmEnd())) return;
                     if (askSwitch(type)) return;
                     send('press', { type: type });
                 });
@@ -442,22 +440,22 @@ include ROOT_DIR . '/includes/header.php';
                     $('#gpsSwitchBox').prop('hidden', true);
                 });
 
-                /** Ask before End logging closes a job that is still running. Cancel leaves everything as it is. */
+                /** Ask before End logging closes a job that is still running. Answers true when logging may end. */
                 function confirmEnd() {
                     var stage = state.stage;
                     if (stage.code === 'loaded') {
-                        return confirm(stage.job + ' passenger on board. End logging will mark the ' + stage.job
-                            + ' drop off now.\n\nOK = drop off and end. Cancel = keep logging.');
+                        return askConfirm(stage.job + ' passenger on board. End logging will mark the ' + stage.job + ' drop off now.',
+                            'Drop off and end', 'delete', 'Keep logging');
                     }
                     if (stage.code === 'to_pickup') {
-                        return confirm('Going to ' + stage.job + ' pickup. End logging will count this job as cancelled.'
-                            + '\n\nOK = cancel the job and end. Cancel = keep logging.');
+                        return askConfirm('Going to ' + stage.job + ' pickup. End logging will count this job as cancelled.',
+                            'Cancel the job and end', 'delete', 'Keep logging');
                     }
-                    return true;
+                    return Promise.resolve(true);
                 }
 
-                $('#gpsUndo').on('click', function () {
-                    if (state.session && !state.session.open && !confirm('Reopen the session that was ended?')) return;
+                $('#gpsUndo').on('click', async function () {
+                    if (state.session && !state.session.open && !await askConfirm('Reopen the session that was ended?', 'Reopen', 'confirm')) return;
                     send('undo');
                 });
 

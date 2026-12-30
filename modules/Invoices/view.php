@@ -3,7 +3,6 @@
 // Logged-in view of one invoice, with Edit / Mark paid / Print / WhatsApp / Copy link actions.
 // Uses the normal site header and footer (for the breadcrumb); the site chrome is hidden when printing.
 $page_title = 'Invoice';
-$page_subtitle = 'Invoice';
 $show_breadcrumb = true;
 
 require_once __DIR__ . '/../../config.php';
@@ -33,7 +32,7 @@ $publicUrl = buildInvoicePublicUrl($invoice['public_token']);
 $waPaidNote = $summary['status'] === 'paid' ? ' (paid in full)' : '';
 $waMessage = "Good day " . $invoice['bill_to_name'] . ",\n\n"
     . "Please find invoice " . $invoice['invoice_number']
-    . " for " . formatInvoiceMoney((float) $invoice['total']) . $waPaidNote . " here:\n"
+    . " for " . formatMoney((float) $invoice['total']) . $waPaidNote . " here:\n"
     . $publicUrl . "\n\n"
     . "Regards,\n" . BUSINESS_OWNER . "\n" . BUSINESS_NAME;
 $waPhone = formatPhoneNumberForWhatsApp($invoice['client_phone'] ?? '');
@@ -77,7 +76,7 @@ include ROOT_DIR . '/includes/header.php';
         $('#copyLinkBtn').on('click', function () {
             var url = $(this).attr('data-url');
             function done() { showMessage('success-message', '✅ Client link copied.'); }
-            function manual() { window.prompt('Copy this link:', url); }
+            function manual() { showAlert('Copy this link:', url); }
             if (navigator.clipboard && window.isSecureContext) {
                 navigator.clipboard.writeText(url).then(done).catch(function (err) {
                     if (window.logJsError) { window.logJsError('warning', 'Copy invoice link failed', { error: String(err) }); }

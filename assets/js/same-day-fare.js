@@ -32,8 +32,6 @@
         return fare() > 0 ? calculated(fare()) : 0;
     }
 
-    function money(v) { return 'R' + v.toFixed(2); }
-
     function render() {
         var on = isOn();
         $('#costLabelText').text(on ? 'One-way fare' : 'Cost');
@@ -47,11 +45,11 @@
             var a = adjusted();
             var line;
             if (a > 0) {
-                line = 'Round trip total: ' + money(a) + (f > 0
-                    ? ' (adjusted; the calculation gives ' + money(calculated(f)) + ')'
+                line = 'Round trip total: ' + formatMoney(a) + (f > 0
+                    ? ' (adjusted; the calculation gives ' + formatMoney(calculated(f)) + ')'
                     : ' (kept as saved; select the one-way fare to calculate it)');
             } else if (f > 0) {
-                line = 'Round trip total: ' + money(calculated(f)) + ' (' + money(f) + ' × 2, less ' +
+                line = 'Round trip total: ' + formatMoney(calculated(f)) + ' (' + formatMoney(f) + ' × 2, less ' +
                     opts.discountPct + '%, to the nearest R10)';
             } else {
                 line = 'Select the one-way fare to see the round-trip total.';

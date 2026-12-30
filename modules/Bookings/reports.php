@@ -1,7 +1,6 @@
 <?php
 // modules/Bookings/reports.php
 $page_title = 'Booking Reports';
-$page_subtitle = 'Monthly Summary';
 $show_breadcrumb = true;
 
 require_once __DIR__ . '/../../config.php';
@@ -57,7 +56,6 @@ $currentWeekSunday->setTime(23, 59, 59);
 <?= renderMonthsOverrideToggle($monthsBack, $defaultMonthsBack) ?>
 
 <div class="financial-dashboard">
-    <h2>📊 Booking Reports</h2>
 
     <?php foreach ($months as $m):
         $startDate = new DateTime("{$m['year']}-{$m['month']}-01");
@@ -87,21 +85,21 @@ $currentWeekSunday->setTime(23, 59, 59);
         <div class="financial-month-block<?= $isInProgressMonth ? ' week-in-progress-block' : '' ?>" data-year="<?= $m['year'] ?>" data-month="<?= $m['month'] ?>">
             <div class="month-header">
                 <h3><?= htmlspecialchars($monthLabel) ?><?= $isInProgressMonth ? ' <span class="week-in-progress">⏳ In Progress</span>' : '' ?></h3>
-                <span class="net-amount profit">R<?= number_format($row['total_income'], 2) ?></span>
+                <span class="net-amount profit"><?= formatMoney($row['total_income']) ?></span>
             </div>
 
             <div class="metric-row"><span>Total Bookings:</span> <strong><?= (int) $row['booking_count'] ?></strong></div>
-            <div class="metric-row"><span>Total Income:</span>   <strong>R<?= number_format($row['total_income'], 2) ?></strong></div>
+            <div class="metric-row"><span>Total Income:</span>   <strong><?= formatMoney($row['total_income']) ?></strong></div>
 
             <button class="toggle-weeks-btn" data-year="<?= $m['year'] ?>" data-month="<?= $m['month'] ?>">
                 🔽 View Weeks
             </button>
             <div class="weeks-container hidden"></div>
 
-            <button class="toggle-bookings-btn" data-year="<?= $m['year'] ?>" data-month="<?= $m['month'] ?>" style="margin-top:8px;">
+            <button class="toggle-bookings-btn" data-year="<?= $m['year'] ?>" data-month="<?= $m['month'] ?>">
                 📋 View Bookings
             </button>
-            <div class="bookings-detail-container hidden" style="margin-top:8px; overflow-x:auto;"></div>
+            <div class="bookings-detail-container hidden"></div>
         </div>
     <?php endforeach; ?>
 </div>
@@ -115,10 +113,10 @@ $currentWeekSunday->setTime(23, 59, 59);
             <div class="weekly-block${week.in_progress ? ' week-in-progress-block' : ''}">
                 <div class="week-header">
                     <strong>Week: ${week.week_label} ${inProgressBadge}</strong>
-                    <span class="net-amount profit">R${parseFloat(week.total_income || 0).toFixed(2)}</span>
+                    <span class="net-amount profit">${formatMoney(week.total_income)}</span>
                 </div>
                 <div class="metric-row"><span>Bookings:</span>     <strong>${week.booking_count}</strong></div>
-                <div class="metric-row"><span>Total Income:</span> <strong>R${parseFloat(week.total_income || 0).toFixed(2)}</strong></div>
+                <div class="metric-row"><span>Total Income:</span> <strong>${formatMoney(week.total_income)}</strong></div>
             </div>
         `;
     }
@@ -127,52 +125,46 @@ $currentWeekSunday->setTime(23, 59, 59);
 
     function buildBookingsTable(bookings) {
         if (!bookings || bookings.length === 0) {
-            return '<p style="color:#999; font-style:italic; padding:8px 0;">No bookings for this month.</p>';
+            return '<p class="at-report-empty">No bookings for this month.</p>';
         }
         var rows = bookings.map(function (b) {
             var driverCell = b.driver_name
-                ? '<span style="color:#27ae60;">✓ ' + escapeHtml(b.driver_name) + '</span>'
-                : '<span style="color:#aaa;">—</span>';
+                ? '<span class="at-report-driver">✓ ' + escapeHtml(b.driver_name) + '</span>'
+                : '<span class="at-none">—</span>';
             var feeCell = b.booking_fee !== null && b.booking_fee !== undefined
-                ? 'R' + parseFloat(b.booking_fee).toFixed(2)
-                : '<span style="color:#aaa;">—</span>';
+                ? formatMoney(b.booking_fee)
+                : '<span class="at-none">—</span>';
             var overlapBadge = '';
             if (b.overlaps && b.overlaps.length > 0) {
                 reportOverlapsById[b.id] = b.overlaps;
                 overlapBadge = ' <span class="at-overlap-badge" data-booking-id="' + b.id + '" title="Overlaps with another booking — tap for details">⚠️</span>';
             }
             return '<tr>' +
-                '<td><a href="<?= BASE_URL ?>/modules/Bookings/view.php?id=' + b.id + '" style="text-decoration:none;">' + escapeHtml(b.trip_date) + '</a></td>' +
+                '<td><a href="<?= BASE_URL ?>/modules/Bookings/view.php?id=' + b.id + '">' + escapeHtml(b.trip_date) + '</a></td>' +
                 '<td>' + escapeHtml(b.start_time) + overlapBadge + '</td>' +
                 '<td>' + escapeHtml(b.client_name) + '</td>' +
                 '<td>' + escapeHtml(b.pickup) + '</td>' +
                 '<td>' + escapeHtml(b.destination) + '</td>' +
-                '<td>R' + parseFloat(b.cost).toFixed(2) + '</td>' +
+                '<td>' + formatMoney(b.cost) + '</td>' +
                 '<td>' + driverCell + '</td>' +
                 '<td>' + escapeHtml(b.payment_badge) + (b.payment_received ? ' ✅' : ' ❌') + '</td>' +
                 '<td>' + feeCell + '</td>' +
                 '</tr>';
         }).join('');
-        return '<table style="width:100%; border-collapse:collapse; font-size:0.85em;">' +
-            '<thead><tr style="background:#f5f5f5;">' +
-            '<th style="text-align:left; padding:4px 8px;">Date</th>' +
-            '<th style="text-align:left; padding:4px 8px;">Time</th>' +
-            '<th style="text-align:left; padding:4px 8px;">Client</th>' +
-            '<th style="text-align:left; padding:4px 8px;">Pickup</th>' +
-            '<th style="text-align:left; padding:4px 8px;">Destination</th>' +
-            '<th style="text-align:right; padding:4px 8px;">Cost</th>' +
-            '<th style="text-align:left; padding:4px 8px;">Driver</th>' +
-            '<th style="text-align:left; padding:4px 8px;">Payment</th>' +
-            '<th style="text-align:right; padding:4px 8px;">Booking Fee</th>' +
+        return '<table class="at-report-trips">' +
+            '<thead><tr>' +
+            '<th>Date</th>' +
+            '<th>Time</th>' +
+            '<th>Client</th>' +
+            '<th>Pickup</th>' +
+            '<th>Destination</th>' +
+            '<th class="at-num">Cost</th>' +
+            '<th>Driver</th>' +
+            '<th>Payment</th>' +
+            '<th class="at-num">Booking Fee</th>' +
             '</tr></thead>' +
             '<tbody>' + rows + '</tbody>' +
             '</table>';
-    }
-
-    function escapeHtml(str) {
-        var div = document.createElement('div');
-        div.appendChild(document.createTextNode(str || ''));
-        return div.innerHTML;
     }
 
     $(document).ready(function () {
@@ -201,7 +193,7 @@ $currentWeekSunday->setTime(23, 59, 59);
 
             if (container.hasClass('hidden')) {
                 if (container.is(':empty')) {
-                    container.html('<div style="text-align:center; padding:10px;">Loading bookings…</div>');
+                    container.html('<div class="at-loading-line">Loading bookings…</div>');
                     $.ajax({
                         url: '<?= BASE_URL ?>/modules/Bookings/api/index.php',
                         method: 'GET',
@@ -260,7 +252,7 @@ $currentWeekSunday->setTime(23, 59, 59);
 
             if (container.hasClass('hidden')) {
                 if (container.is(':empty')) {
-                    container.html('<div style="text-align:center; padding:10px;">Loading weeks…</div>');
+                    container.html('<div class="at-loading-line">Loading weeks…</div>');
                     $.ajax({
                         url: '<?= BASE_URL ?>/modules/Bookings/api/index.php',
                         method: 'GET',

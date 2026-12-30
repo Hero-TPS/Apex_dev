@@ -85,6 +85,48 @@ function generateTimeOptions(): array
 }
 
 
+// --- AMOUNTS & DATES (one style for the whole site; the same functions for scripts are in assets/js/common.js) ---
+
+/**
+ * A number with a space between the thousands: 12345.6 becomes "12 345.6".
+ * The space is a non-breaking one, so an amount never splits over two lines.
+ */
+function formatNumber($value, int $decimals = 0): string
+{
+    return number_format((float) $value, $decimals, '.', "\u{00A0}");
+}
+
+/** An amount without the R: "1 500", or "1 500.50" when there are cents. */
+function formatAmount($value): string
+{
+    $value = round((float) $value, 2);
+    return formatNumber($value, fmod($value, 1.0) == 0.0 ? 0 : 2);
+}
+
+/** An amount in rand: "R1 500", "R1 500.50" or "-R200". */
+function formatMoney($value): string
+{
+    $value = round((float) $value, 2);
+    return ($value < 0 ? '-' : '') . 'R' . formatAmount(abs($value));
+}
+
+/** DD/MM/YYYY from a DateTime, a database date or a timestamp. */
+function formatDate($value): string
+{
+    return $value instanceof DateTimeInterface
+        ? $value->format('d/m/Y')
+        : date('d/m/Y', is_int($value) ? $value : strtotime((string) $value));
+}
+
+/** DD/MM/YYYY HH:MM (24-hour), same kinds of value as formatDate(). */
+function formatDateTime($value): string
+{
+    return $value instanceof DateTimeInterface
+        ? $value->format('d/m/Y H:i')
+        : date('d/m/Y H:i', is_int($value) ? $value : strtotime((string) $value));
+}
+
+
 // --- WHATSAPP & MESSAGING ---
 
 /**
@@ -347,6 +389,12 @@ const SYSTEM_VARIABLES = [
     'after_hours_start' => ['label' => 'After-Hours Start Time', 'type' => 'time', 'default' => '20:00'],
     'after_hours_end' => ['label' => 'After-Hours End Time', 'type' => 'time', 'default' => '06:00'],
     'round_trip_discount_pct' => ['label' => 'Same-Day Round Trip Discount (%)', 'type' => 'number', 'default' => 10],
+    'log_days_to_keep' => [
+        'label' => 'Keep System Logs (days)',
+        'type' => 'number',
+        'default' => 60,
+        'hint' => 'Older entries in System Logs are deleted when the Dashboard is opened. 0 keeps everything.',
+    ],
     'invoice_payment_details' => [
         'label' => 'Invoice Payment Details (bank / EFT)',
         'type' => 'textarea',
@@ -1095,13 +1143,13 @@ function distanceCheckMessage(array $result, string $from, string $to, float $li
     $status = $result['status'] ?? '';
 
     if ($status === 'ok' && $km !== null) {
-        $text = '📏 ' . number_format($km, 1) . ' km' . ($label !== '' ? ' ' . $label : '');
+        $text = '📏 ' . formatNumber($km, 1) . ' km' . ($label !== '' ? ' ' . $label : '');
         if ($roundTrip) {
-            $text .= ' · ' . number_format($km * 2, 1) . ' km return';
+            $text .= ' · ' . formatNumber($km * 2, 1) . ' km return';
         }
         if ($km > $limit) {
-            $text = '⚠️ ' . number_format($km, 1) . ' km' . ($label !== '' ? ' ' . $label : '')
-                . ' is over ' . number_format($limit, 0) . ' km. Check the address.';
+            $text = '⚠️ ' . formatNumber($km, 1) . ' km' . ($label !== '' ? ' ' . $label : '')
+                . ' is over ' . formatNumber($limit) . ' km. Check the address.';
             if (!empty($result['from_address']) || !empty($result['to_address'])) {
                 $text .= ' Google read the route as: ' . ($result['from_address'] ?: $from) . ' → ' . ($result['to_address'] ?: $to) . '.';
             }
@@ -1256,7 +1304,7 @@ function renderMonthNav(DateTime $month, DateTime $first, DateTime $last, string
 {
     $button = function (string $id, DateTime $to, string $text) use ($first, $last): string {
         $hidden = ($to < $first || $to > $last) ? ' style="display:none"' : '';
-        return '<span class="at-month-side"><a id="' . $id . '" class="page-action-btn back" href="?month=' . $to->format('Y-m') . '"'
+        return '<span class="at-month-side"><a id="' . $id . '" class="page-action-btn primary" href="?month=' . $to->format('Y-m') . '"'
             . $hidden . '>' . $text . '</a></span>';
     };
     $prev = (clone $month)->modify('-1 month');

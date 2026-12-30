@@ -387,8 +387,25 @@
 }
 
 .at-unlink-btn {
-    background: #95a5a6;
+    background: #e74c3c;
     color: #fff;
     border: none;
     cursor: pointer;
+}
+
+/* Client list: totals block */
+.at-client-stats {
+    margin-bottom: 20px;
+}
+
+/* Message History on the client's page (entries use the .msg-history-* rules in bookings.css) */
+.at-client-msgs {
+    margin-top: 20px;
+}
+.at-client-msgs-body {
+    padding: 10px 0;
+}
+.at-client-msgs-booking {
+    font-size: 0.8em;
+    color: #666;
 }

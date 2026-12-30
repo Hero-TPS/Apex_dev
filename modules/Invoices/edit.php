@@ -3,7 +3,6 @@
 // Edit an invoice: add or remove bookings, set which trips are paid, change the date and notes.
 // The client cannot be changed here: delete the invoice and create a new one instead.
 $page_title = 'Edit Invoice';
-$page_subtitle = 'Edit Invoice';
 $show_breadcrumb = true;
 
 require_once __DIR__ . '/../../config.php';
@@ -43,13 +42,12 @@ try {
     logError('INVOICE', 'Failed to load invoice edit page', ['invoice_id' => $invoiceId, 'error' => $e->getMessage()]);
 }
 
+$page_title = 'Edit Invoice ' . $invoice['invoice_number'];
 include ROOT_DIR . '/includes/header.php';
 
 // After saving or Cancel: back to the page the Edit link was on (the Invoices list), else this invoice.
 $returnTo = returnUrl(BASE_URL . '/modules/Invoices/view.php?id=' . (int) $invoice['id']);
 ?>
-
-<h2>✏️ Edit Invoice <?= htmlspecialchars($invoice['invoice_number']) ?></h2>
 
 <?php if ($loadError): ?>
     <div class="error-message">Could not load this invoice's bookings. Please try again.</div>
@@ -106,11 +104,11 @@ $returnTo = returnUrl(BASE_URL . '/modules/Invoices/view.php?id=' . (int) $invoi
                                 <?= $onOther ? 'disabled' : '' ?> <?= $onThis ? 'checked' : '' ?>>
                         </td>
                         <td data-label="Date">
-                            <?= date('d/m/Y', strtotime($b['trip_date'])) ?>
+                            <?= formatDate($b['trip_date']) ?>
                             <span class="client-subline"><?= date('H:i', strtotime($b['start_time'])) ?></span>
                         </td>
                         <td data-label="Route"><?= htmlspecialchars($pickup) ?> → <?= htmlspecialchars($destination) ?></td>
-                        <td data-label="Cost"><?= htmlspecialchars(formatInvoiceMoney($amount)) ?></td>
+                        <td data-label="Cost"><?= htmlspecialchars(formatMoney($amount)) ?></td>
                         <td data-label="Paid">
                             <?php if ($onOther): ?>
                                 <?= !empty($b['payment_received']) ? '✅ Received' : '—' ?>
@@ -157,9 +155,9 @@ $returnTo = returnUrl(BASE_URL . '/modules/Invoices/view.php?id=' . (int) $invoi
                                     value="<?= (int) $o['id'] ?>"
                                     data-amount="<?= htmlspecialchars((string) round((float) $o['amount'], 2)) ?>" checked>
                             </td>
-                            <td data-label="Date"><?= date('d/m/Y', strtotime($o['trip_date'])) ?></td>
+                            <td data-label="Date"><?= formatDate($o['trip_date']) ?></td>
                             <td data-label="Description"><?= nl2br(htmlspecialchars($o['description'])) ?></td>
-                            <td data-label="Amount"><?= htmlspecialchars(formatInvoiceMoney((float) $o['amount'])) ?></td>
+                            <td data-label="Amount"><?= htmlspecialchars(formatMoney((float) $o['amount'])) ?></td>
                         </tr>
                     <?php endforeach; ?>
                 </tbody>
@@ -192,10 +190,6 @@ $returnTo = returnUrl(BASE_URL . '/modules/Invoices/view.php?id=' . (int) $invoi
             var keeps = $('.at-inv-keep');
             var saveBtn = $('#saveInvoiceBtn');
             var notificationArea = $('#notification-area');
-
-            function formatMoney(n) {
-                return 'R ' + n.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-            }
 
             function updateSummary() {
                 var count = 0, total = 0;

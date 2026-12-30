@@ -3,7 +3,6 @@
 // List of WhatsApp messages (built-in and your own) with add, edit and delete, then the snippets
 // (texts the system adds to client messages) and a link to the bank details in System Variables.
 $page_title = 'WhatsApp Messages';
-$page_subtitle = 'WhatsApp Messages';
 $show_breadcrumb = true;
 
 require_once __DIR__ . '/../../config.php';
@@ -37,8 +36,6 @@ foreach ($templates as $tpl) {
 
 include ROOT_DIR . '/includes/header.php';
 ?>
-
-<h2>💬 WhatsApp Messages</h2>
 
 <p class="at-wa-list-intro">Built-in messages and snippets can be edited but not deleted.</p>
 

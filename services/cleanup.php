@@ -2,7 +2,6 @@
 // services/cleanup.php
 
 $page_title = 'Cleanup Tools';
-$page_subtitle = 'Cleanup Tools';
 $show_breadcrumb = true;
 
 require_once __DIR__ . '/../config.php';
@@ -46,8 +45,8 @@ $overdueCount = (int) $overdueStmt->fetchColumn();
 
 <script>
     $(document).ready(function () {
-        $('#markOverdueBtn').on('click', function () {
-            if (!confirm('Mark all past unconfirmed bookings as completed? This cannot be undone.')) return;
+        $('#markOverdueBtn').on('click', async function () {
+            if (!await askConfirm('Mark all past unconfirmed bookings as completed? This cannot be undone.', 'Mark as completed', 'confirm')) return;
 
             var btn = $(this);
             var result = $('#cleanupResult');

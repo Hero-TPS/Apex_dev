@@ -61,11 +61,11 @@ $showPaymentBlock = $summary['balance'] > 0.004 && ($hasPaymentDetails || $hasPa
             <table class="at-inv-details">
                 <tr>
                     <th>Invoice date</th>
-                    <td><?= date('d M Y', strtotime($invoice['issue_date'])) ?></td>
+                    <td><?= formatDate($invoice['issue_date']) ?></td>
                 </tr>
                 <tr>
                     <th>Amount due</th>
-                    <td class="at-inv-details-due"><?= htmlspecialchars(formatInvoiceMoney($summary['balance'])) ?></td>
+                    <td class="at-inv-details-due"><?= htmlspecialchars(formatMoney($summary['balance'])) ?></td>
                 </tr>
             </table>
         </section>
@@ -81,10 +81,10 @@ $showPaymentBlock = $summary['balance'] > 0.004 && ($hasPaymentDetails || $hasPa
             <tbody>
                 <?php foreach ($items as $item): ?>
                     <tr>
-                        <td class="at-inv-col-date"><?= date('d M Y', strtotime($item['trip_date'])) ?></td>
+                        <td class="at-inv-col-date"><?= formatDate($item['trip_date']) ?></td>
                         <td><?= nl2br(htmlspecialchars($item['description'])) ?></td>
                         <td class="at-inv-col-amount">
-                            <?= htmlspecialchars(formatInvoiceMoney((float) $item['amount'])) ?>
+                            <?= htmlspecialchars(formatMoney((float) $item['amount'])) ?>
                             <?php if (!empty($item['payment_received'])): ?>
                                 <span class="at-inv-line-paid">Paid</span>
                             <?php endif; ?>
@@ -97,17 +97,17 @@ $showPaymentBlock = $summary['balance'] > 0.004 && ($hasPaymentDetails || $hasPa
         <section class="at-inv-totals">
             <div class="at-inv-totals-row">
                 <span>Total</span>
-                <span><?= htmlspecialchars(formatInvoiceMoney($summary['total'])) ?></span>
+                <span><?= htmlspecialchars(formatMoney($summary['total'])) ?></span>
             </div>
             <?php if ($summary['paid'] > 0.004): ?>
                 <div class="at-inv-totals-row">
                     <span>Paid</span>
-                    <span>− <?= htmlspecialchars(formatInvoiceMoney($summary['paid'])) ?></span>
+                    <span>− <?= htmlspecialchars(formatMoney($summary['paid'])) ?></span>
                 </div>
             <?php endif; ?>
             <div class="at-inv-totals-row at-inv-totals-row--due">
                 <span>Balance due</span>
-                <span><?= htmlspecialchars(formatInvoiceMoney($summary['balance'])) ?></span>
+                <span><?= htmlspecialchars(formatMoney($summary['balance'])) ?></span>
             </div>
         </section>
 

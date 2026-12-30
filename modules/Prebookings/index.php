@@ -1,7 +1,6 @@
 <?php
 // modules/Prebookings/index.php
 $page_title    = 'Prebookings';
-$page_subtitle = 'Tentative Bookings';
 $show_breadcrumb = true;
 
 require_once __DIR__ . '/../../config.php';
@@ -76,7 +75,7 @@ $prebookings = $stmt->fetchAll(PDO::FETCH_ASSOC);
             ?>
             <tr class="prebooking-row<?= $isPast ? ' past-booking' : '' ?>" id="pre-row-<?= (int)$p['id'] ?>">
                 <td data-label="Client"><?= e($p['client_name']) ?></td>
-                <td data-label="Date"><?= e($dateObj->format('d/m/y')) ?></td>
+                <td data-label="Date"><?= e(formatDate($dateObj)) ?></td>
                 <td data-label="Time"><?= $p['start_time'] ? e(substr($p['start_time'], 0, 5)) : '<em>TBC</em>' ?></td>
                 <td data-label="Pickup"><?= $effPickup !== '' ? e($effPickup) : '<em>TBC</em>' ?>
                     <?php if ($flight !== ''): ?>
@@ -85,7 +84,7 @@ $prebookings = $stmt->fetchAll(PDO::FETCH_ASSOC);
                     <?php endif; ?>
                 </td>
                 <td data-label="Destination"><?= $effDest !== '' ? e($effDest) : '<em>TBC</em>' ?></td>
-                <td data-label="Cost"><?= $p['cost'] ? 'R' . e(number_format((float)$p['cost'], 2)) : '<em>TBC</em>' ?></td>
+                <td data-label="Cost"><?= $p['cost'] ? formatMoney($p['cost']) : '<em>TBC</em>' ?></td>
                 <td data-label="Notes"><?= $p['description'] ? e($p['description']) : '' ?></td>
                 <td data-label="Actions">
                     <div class="actions-container">
@@ -110,8 +109,8 @@ $prebookings = $stmt->fetchAll(PDO::FETCH_ASSOC);
     $(document).ready(function () {
 
         // Convert prebooking → full booking form
-        $(document).on('click', '.convert-btn', function () {
-            if (!confirm('This will delete the tentative calendar event and open the booking form with the details prefilled. Continue?')) {
+        $(document).on('click', '.convert-btn', async function () {
+            if (!await askConfirm('This will delete the tentative calendar event and open the booking form with the details prefilled. Continue?', 'Convert', 'confirm')) {
                 return;
             }
             var id  = $(this).data('id');
@@ -127,20 +126,20 @@ $prebookings = $stmt->fetchAll(PDO::FETCH_ASSOC);
                     if (res.success && res.redirect_url) {
                         window.location.href = res.redirect_url;
                     } else {
-                        alert('❌ ' + (res.message || 'Could not convert prebooking.'));
+                        showAlert('❌ ' + (res.message || 'Could not convert prebooking.'));
                         btn.prop('disabled', false).text('🚗 Convert');
                     }
                 },
                 error: function () {
-                    alert('❌ Request failed. Please try again.');
+                    showAlert('❌ Request failed. Please try again.');
                     btn.prop('disabled', false).text('🚗 Convert');
                 }
             });
         });
 
         // Delete prebooking
-        $(document).on('click', '.delete-btn', function () {
-            if (!confirm('Delete this prebooking and remove it from Google Calendar?')) return;
+        $(document).on('click', '.delete-btn', async function () {
+            if (!await askConfirm('Delete this prebooking and remove it from Google Calendar?', 'Delete', 'delete')) return;
             var id  = $(this).data('id');
             var btn = $(this);
             btn.prop('disabled', true).text('Deleting…');
@@ -154,12 +153,12 @@ $prebookings = $stmt->fetchAll(PDO::FETCH_ASSOC);
                     if (res.success) {
                         $('#pre-row-' + id).fadeOut(400, function () { $(this).remove(); });
                     } else {
-                        alert('❌ ' + (res.message || 'Could not delete prebooking.'));
+                        showAlert('❌ ' + (res.message || 'Could not delete prebooking.'));
                         btn.prop('disabled', false).text('🗑️ Delete');
                     }
                 },
                 error: function () {
-                    alert('❌ Request failed. Please try again.');
+                    showAlert('❌ Request failed. Please try again.');
                     btn.prop('disabled', false).text('🗑️ Delete');
                 }
             });

@@ -26,13 +26,6 @@
   min-width: 0;
   padding: 10px 6px;
 }
-.at-dash-nav-side small {
-  display: block;
-  margin-top: 3px;
-  font-size: 12px;
-  font-weight: 700;
-  color: #c0392b;
-}
 .at-dash-loading {
   opacity: 0.5;
   pointer-events: none;
@@ -50,34 +43,42 @@
   color: #fff;
   text-decoration: none;
 }
+/* The trips bar (a button) and the income bar under it, which the trips bar shows or hides */
 .at-dash-tiles {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  display: flex;
   gap: 6px;
-  margin-bottom: 12px;
-  text-decoration: none;
+  width: 100%;
+  margin: 0 0 12px;
+  padding: 0;
+  border: 0;
+  background: none;
   color: inherit;
+  font: inherit;
 }
-.at-dash-tiles-3 {
-  grid-template-columns: repeat(3, 1fr);
+.at-dash-tiles[hidden] {
+  display: none;
 }
-/* A day with drivers: the counts on the first row, income / to drivers / unpaid on the second */
-.at-dash-tiles-drivers {
-  grid-template-columns: repeat(6, 1fr);
+#at-dash-tiles {
+  position: relative;
+  cursor: pointer;
 }
-.at-dash-tiles-drivers .at-dash-tile {
-  grid-column: span 2;
+#at-dash-tiles::after {
+  content: '▾';
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: #1f4e9c;
 }
-.at-dash-tiles-drivers .at-dash-tile:nth-child(-n + 2) {
-  grid-column: span 3;
+#at-dash-tiles[aria-expanded="true"] {
+  margin-bottom: 6px;
 }
-.at-dash-tiles-one .at-dash-tile:nth-child(1) {
-  grid-column: span 6;
-}
-.at-dash-tiles-one .at-dash-tile:nth-child(2) {
-  grid-column: span 2;
+#at-dash-tiles[aria-expanded="true"]::after {
+  content: '▴';
 }
 .at-dash-tile {
+  flex: 1;
+  min-width: 0;
   background: #fff;
   border-radius: 8px;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
@@ -205,6 +206,37 @@
   color: #fff;
   text-decoration: underline;
   font-size: 1em;
+}
+
+/* To do: trips to confirm, Uber week not logged */
+.at-dash-todo {
+  margin-bottom: 12px;
+  border: 1px solid #e6e6e6;
+  border-radius: 8px;
+  overflow: hidden;
+}
+.at-dash-todo:not(:has(a:not([hidden]))) {
+  display: none !important;
+}
+.at-dash-todo a {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-bottom: 1px solid #eee;
+  color: #333;
+  text-decoration: none;
+}
+.at-dash-todo a:last-child {
+  border-bottom: 0;
+}
+.at-dash-todo a[hidden] {
+  display: none;
+}
+.at-dash-todo a span:last-child {
+  color: #1f4e9c;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 .at-dash-h {
@@ -396,9 +428,4 @@
 }
 .menu-toggle:hover {
     background: linear-gradient(135deg, #5a6fd8, #6a3f9c);
-}
-.menu-content {
-    display: none;
-    padding: 15px;
-    background: #f9f9f9;
 }

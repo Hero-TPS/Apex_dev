@@ -477,7 +477,7 @@ function createPrebookingInGoogleCalendar(array $data): ?string
         $description .= "🎯 Destination: " . $destination . "\n";
     }
     if (!empty($data['cost'])) {
-        $description .= "💰 Cost: R" . number_format((float) $data['cost'], 2) . "\n";
+        $description .= "💰 Cost: " . formatMoney((float) $data['cost']) . "\n";
     }
     if (!empty($data['description'])) {
         $description .= "\n📝 Notes: " . $data['description'] . "\n";
@@ -565,7 +565,7 @@ function createEventDescription(array $bookingData): string
                 ? substr((string) $bookingData['return_pickup_time'], 0, 5)
                 : 'time to be confirmed') . "\n";
     }
-    $description .= "💰 Cost: R" . number_format($bookingData['cost'], 2) . "\n";
+    $description .= "💰 Cost: " . formatMoney($bookingData['cost']) . "\n";
     $description .= "💳 Payment: " . paymentMethodLabel($bookingData['payment_method'] ?? '') . "\n";
 
     if (!empty($bookingData['client_phone'])) {
@@ -583,7 +583,7 @@ function createEventDescription(array $bookingData): string
         if (!empty($bookingData['no_booking_fee'])) {
             $description .= "💼 Booking Fee: None (full amount to driver)\n";
         } elseif (!empty($bookingData['booking_fee'])) {
-            $description .= "💼 Booking Fee: R" . number_format((float) $bookingData['booking_fee'], 2) . "\n";
+            $description .= "💼 Booking Fee: " . formatMoney((float) $bookingData['booking_fee']) . "\n";
         }
         if (!empty($bookingData['driver_notes'])) {
             $description .= "📝 Driver Notes: " . $bookingData['driver_notes'] . "\n";

@@ -2,7 +2,6 @@
 // modules/Invoices/index.php
 // List of all invoices with payment status and quick actions (view, edit, mark paid, copy link, delete).
 $page_title = 'Invoices';
-$page_subtitle = 'Invoices';
 $show_breadcrumb = true;
 
 require_once __DIR__ . '/../../config.php';
@@ -36,8 +35,6 @@ unset($inv);
 include ROOT_DIR . '/includes/header.php';
 ?>
 
-<h2>🧾 Invoices</h2>
-
 <a href="<?= BASE_URL ?>/modules/Invoices/create.php" class="page-action-btn save">➕ Create Invoice</a>
 
 <div id="notification-area"></div>
@@ -51,7 +48,7 @@ include ROOT_DIR . '/includes/header.php';
     </div>
 <?php else: ?>
     <div class="at-inv-summary" id="outstandingSummary">
-        <strong>Outstanding:</strong> <?= htmlspecialchars(formatInvoiceMoney($outstanding)) ?>
+        <strong>Outstanding:</strong> <?= htmlspecialchars(formatMoney($outstanding)) ?>
         across <?= (int) $outstandingCount ?> invoice<?= $outstandingCount === 1 ? '' : 's' ?>
     </div>
 
@@ -71,10 +68,10 @@ include ROOT_DIR . '/includes/header.php';
             <?php foreach ($invoices as $inv): ?>
                 <tr id="invoice-row-<?= (int) $inv['id'] ?>" data-balance="<?= htmlspecialchars((string) $inv['balance']) ?>">
                     <td data-label="Invoice"><strong><?= htmlspecialchars($inv['invoice_number']) ?></strong></td>
-                    <td data-label="Date"><?= date('d/m/Y', strtotime($inv['issue_date'])) ?></td>
+                    <td data-label="Date"><?= formatDate($inv['issue_date']) ?></td>
                     <td data-label="Client"><?= htmlspecialchars($inv['bill_to_name']) ?></td>
                     <td data-label="Trips"><?= (int) $inv['item_count'] ?></td>
-                    <td data-label="Total"><?= htmlspecialchars(formatInvoiceMoney((float) $inv['total'])) ?></td>
+                    <td data-label="Total"><?= htmlspecialchars(formatMoney((float) $inv['total'])) ?></td>
                     <td data-label="Status">
                         <span class="at-inv-status at-inv-status--<?= htmlspecialchars($inv['status']) ?>">
                             <?= htmlspecialchars(getInvoiceStatusLabel($inv['status'])) ?>
@@ -90,7 +87,7 @@ include ROOT_DIR . '/includes/header.php';
                                 <button type="button" class="action-btn convert-btn at-inv-toggle-paid"
                                     data-id="<?= (int) $inv['id'] ?>" data-paid="1">Mark unpaid</button>
                             <?php else: ?>
-                                <button type="button" class="action-btn invoice-btn at-inv-toggle-paid"
+                                <button type="button" class="action-btn save at-inv-toggle-paid"
                                     data-id="<?= (int) $inv['id'] ?>" data-paid="0">Mark paid</button>
                             <?php endif; ?>
                             <button type="button" class="action-btn edit-btn at-inv-copy-link"
@@ -126,10 +123,6 @@ include ROOT_DIR . '/includes/header.php';
 
         function showMessage(cls, text) {
             notificationArea.html($('<div>').addClass(cls).text(text));
-        }
-
-        function formatMoney(n) {
-            return 'R ' + n.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
         }
 
         // Recalculate the Outstanding line from each row's balance.
@@ -170,10 +163,10 @@ include ROOT_DIR . '/includes/header.php';
                         .text(response.status_label);
                     if (response.status === 'paid') {
                         btn.attr('data-paid', '1').text('Mark unpaid')
-                            .removeClass('invoice-btn').addClass('convert-btn');
+                            .removeClass('save').addClass('convert-btn');
                     } else {
                         btn.attr('data-paid', '0').text('Mark paid')
-                            .removeClass('convert-btn').addClass('invoice-btn');
+                            .removeClass('convert-btn').addClass('save');
                     }
                     updateOutstanding();
                     showMessage('success-message', response.message);
@@ -192,10 +185,10 @@ include ROOT_DIR . '/includes/header.php';
                     showMessage('success-message', '✅ Client link copied.');
                 }).catch(function (err) {
                     if (window.logJsError) { window.logJsError('warning', 'Copy invoice link failed', { error: String(err) }); }
-                    window.prompt('Copy this link:', url);
+                    showAlert('Copy this link:', url);
                 });
             } else {
-                window.prompt('Copy this link:', url);
+                showAlert('Copy this link:', url);
             }
         });
 

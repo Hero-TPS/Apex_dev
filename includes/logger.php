@@ -1,4 +1,5 @@
 <?php
+// includes/logger.php
 /**
  * Site-wide Database Logging System
  * Replaces error_log() with database storage
@@ -79,55 +80,29 @@ function logCritical(string $category, string $message, array $context = [])
 }
 
 /**
- * Clean up logs older than specified days
- * 
- * @param int $days Number of days to keep (default 7)
- * @return int Number of deleted records
+ * Deletes system logs older than the "Keep System Logs" number of days (Services → System Variables), once per login
+ * session and day. 0 keeps everything.
+ * Used by: dashboard/index.php
  */
-function cleanOldLogs(int $days = 7): int
+function cleanOldLogs(PDO $pdo): void
 {
-    global $pdo;
-    
-    try {
-        $stmt = $pdo->prepare("
-            DELETE FROM system_logs 
-            WHERE timestamp < DATE_SUB(NOW(), INTERVAL ? DAY)
-        ");
-        $stmt->execute([$days]);
-        
-        return $stmt->rowCount();
-    } catch (PDOException $e) {
-        error_log("Failed to clean old logs: " . $e->getMessage());
-        return 0;
+    $today = date('Y-m-d');
+    if (($_SESSION['logs_cleaned_on'] ?? '') === $today) {
+        return;
     }
-}
+    $_SESSION['logs_cleaned_on'] = $today;
 
-/**
- * Get log statistics
- * 
- * @param int $days Number of days to analyze
- * @return array Statistics
- */
-function getLogStats(int $days = 7): array
-{
-    global $pdo;
-    
+    $days = (int) getSystemVariable($pdo, 'log_days_to_keep');
+    if ($days <= 0) {
+        return;
+    }
     try {
-        $stmt = $pdo->prepare("
-            SELECT 
-                level,
-                category,
-                COUNT(*) as count
-            FROM system_logs
-            WHERE timestamp >= DATE_SUB(NOW(), INTERVAL ? DAY)
-            GROUP BY level, category
-            ORDER BY level, count DESC
-        ");
+        $stmt = $pdo->prepare('DELETE FROM system_logs WHERE timestamp < DATE_SUB(NOW(), INTERVAL ? DAY)');
         $stmt->execute([$days]);
-        
-        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+        if ($stmt->rowCount() > 0) {
+            logInfo('LOGS', 'Old system logs deleted', ['deleted' => $stmt->rowCount(), 'older_than_days' => $days]);
+        }
     } catch (PDOException $e) {
-        error_log("Failed to get log stats: " . $e->getMessage());
-        return [];
+        logError('LOGS', 'Failed to delete old system logs', ['error' => $e->getMessage()]);
     }
 }

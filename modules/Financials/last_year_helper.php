@@ -91,17 +91,16 @@ function lastYearTotals(array $weeks, string $side): array
     return $totals;
 }
 
-/** Whole rands: R1,234 or -R1,234 */
+/** Whole rands: R1 234 or -R1 234 */
 function lastYearRand(float $value): string
 {
-    $value = round($value);
-    return ($value < 0 ? '-' : '') . 'R' . number_format(abs($value));
+    return formatMoney(round($value));
 }
 
-/** "7–13 Dec" or "28 Dec–3 Jan" */
+/** "07/12–13/12" */
 function lastYearRange(DateTime $from, DateTime $to): string
 {
-    return $from->format($from->format('n') === $to->format('n') ? 'j' : 'j M') . '–' . $to->format('j M');
+    return $from->format('d/m') . '–' . $to->format('d/m');
 }
 
 /** Grouped columns per week as SVG: last year in grey, this year in $color. $bars rows: [label, note, last, now]. */
@@ -122,7 +121,7 @@ function lastYearChart(array $bars, string $color, string $title): string
     foreach ([0, $top / 2, $top] as $tick) {
         $y = round($base - $tick / $top * $height, 1);
         $svg .= '<line x1="38" x2="290" y1="' . $y . '" y2="' . $y . '"/>'
-            . '<text x="33" y="' . ($y + 4) . '" text-anchor="end">' . number_format($tick) . '</text>';
+            . '<text x="33" y="' . ($y + 4) . '" text-anchor="end">' . formatNumber($tick) . '</text>';
     }
     foreach ($bars as $i => [$label, $note, $last, $now]) {
         $middle = round(38 + $slot * ($i + 0.5), 1);

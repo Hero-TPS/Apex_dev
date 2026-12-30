@@ -34,6 +34,9 @@
 - Client-side (JS) errors: call `window.logJsError(level, message, context)` from `assets/js/error-logging.js` (loaded site-wide via `includes/header.php` and `includes/header_public.php`; it forwards to `system_logs` through `services/api/log_js_error.php`). It also auto-catches uncaught errors, unhandled promise rejections and failed `$.ajax` calls, so a page only needs it directly for its own caught exceptions or a `fetch()` `.catch()` (native `fetch()` isn't covered by the automatic hook).
 - Keep `config.php` and `config.example.php` structurally in sync when adding constants.
 - Fixed or rarely-changing values go in `system_variables` (`SYSTEM_VARIABLES` in `includes/helpers.php`), editable at Services → System Variables — not new tables.
+- Money shows as `R1 500` / `R1 500.50` (`formatMoney()`), dates as DD/MM/YYYY and DD/MM/YYYY HH:MM (`formatDate()`, `formatDateTime()`) — in PHP from `includes/helpers.php`, in JS from `assets/js/common.js`. Never format them by hand.
+- Questions and messages use `askConfirm()` / `showAlert()` from `assets/js/common.js`, never the browser's `confirm()` / `alert()`.
+- Button colours: blue = open or edit, green = save or add, red = delete, grey = back or cancel, orange = change a state.
 - Booking cancellations are hard-deleted — there is no `cancelled` status to filter on.
 
 ## CSS

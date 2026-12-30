@@ -7,7 +7,6 @@
 // Actions go to services/api/locations.php. Needs migration 20261030_1600_address_checking_columns.sql.
 
 $page_title = 'Client Addresses';
-$page_subtitle = 'Location Services';
 $show_breadcrumb = true;
 
 require_once __DIR__ . '/../config.php';

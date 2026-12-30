@@ -74,7 +74,7 @@ function handleGetAll()
             $dt->setTimezone(new DateTimeZone(TIME_ZONE));
             $data[] = [
                 'id'             => $row['id'],
-                'log_datetime'   => $dt->format('d-m-Y H:i'),
+                'log_datetime'   => formatDateTime($dt),
                 'odo_km'         => $row['odo_km'],
                 'trip_km'        => $row['trip_km'],
                 'fuel_price'     => $row['fuel_price'],
@@ -274,7 +274,7 @@ function handleWeekly()
             $wCost   = (float) $row['total_cost'];
             $wLiters = (float) ($row['total_liters'] ?? 0);
             return [
-                'week_label'   => $start->format('d M') . ' – ' . $end->format('d M Y'),
+                'week_label'   => $start->format('d/m/Y') . ' – ' . formatDate($end),
                 'fill_count'   => (int) $row['fill_count'],
                 'total_km'     => $wKm,
                 'total_cost'   => $wCost,
@@ -392,7 +392,7 @@ function handleWeeklyFuelByMonth()
             $wCost   = (float) $row['total_cost'];
             $wLiters = (float) $row['total_liters'];
             $data[] = [
-                'week_label'   => $monday->format('d M') . ' – ' . $sunday->format('d M Y'),
+                'week_label'   => $monday->format('d/m/Y') . ' – ' . formatDate($sunday),
                 'fill_count'   => (int) $row['fill_count'],
                 'total_km'     => $wKm,
                 'total_cost'   => $wCost,

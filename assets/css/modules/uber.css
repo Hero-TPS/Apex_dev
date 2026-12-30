@@ -21,8 +21,8 @@
     white-space: normal;
 }
 
-.correct-balance-btn { background-color: #7f8c8d; }
-.correct-balance-btn:hover { background-color: #6c7a7a; }
+.correct-balance-btn { background-color: #3498db; }
+.correct-balance-btn:hover { background-color: #2980b9; }
 
 .save-correction-btn { background-color: #27ae60; }
 .save-correction-btn:hover { background-color: #229954; }
@@ -31,21 +31,27 @@
 .cancel-correction-btn:hover { background-color: #7f8c8d; }
 
 .export-since-correction-btn {
-    background-color: #2980b9;
+    background-color: #3498db;
     margin-bottom: 12px;
 }
-.export-since-correction-btn:hover { background-color: #1f6391; }
+.export-since-correction-btn:hover { background-color: #2980b9; }
 
-.balance-correction-form {
+/* Small in-line forms on the Uber Reports page: balance correction, rental correction, note */
+.balance-correction-form,
+.rental-correction-form,
+.note-form {
     flex-wrap: wrap;
     align-items: center;
     gap: 8px;
     margin: 8px 0 12px;
 }
-.balance-correction-form:not(.hidden) {
+.balance-correction-form:not(.hidden),
+.rental-correction-form:not(.hidden),
+.note-form:not(.hidden) {
     display: flex;
 }
-.balance-correction-form .balance-correction-input {
+.balance-correction-form .balance-correction-input,
+.rental-correction-form .rental-correction-input {
     flex: 1 1 140px;
     min-width: 100px;
     padding: 6px;
@@ -58,7 +64,8 @@
     margin: 0 0 4px;
 }
 
-.toggle-weeks-btn {
+.toggle-weeks-btn,
+.toggle-bookings-btn {
     background: #3498db;
     color: white;
     border: none;
@@ -69,7 +76,8 @@
     margin-top: 12px;
     width: 100%;
 }
-.toggle-weeks-btn:hover {
+.toggle-weeks-btn:hover,
+.toggle-bookings-btn:hover {
     background: #2980b9;
 }
 
@@ -100,31 +108,14 @@
     white-space: normal;
 }
 
-.correct-rental-btn { background-color: #7f8c8d; }
-.correct-rental-btn:hover { background-color: #6c7a7a; }
+.correct-rental-btn { background-color: #3498db; }
+.correct-rental-btn:hover { background-color: #2980b9; }
 
 .save-rental-btn { background-color: #27ae60; }
 .save-rental-btn:hover { background-color: #229954; }
 
 .cancel-rental-btn { background-color: #95a5a6; }
 .cancel-rental-btn:hover { background-color: #7f8c8d; }
-
-.rental-correction-form {
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
-    margin: 8px 0 12px;
-}
-.rental-correction-form:not(.hidden) {
-    display: flex;
-}
-.rental-correction-form .rental-correction-input {
-    flex: 1 1 140px;
-    min-width: 100px;
-    padding: 6px;
-    border: 1px solid #ccc;
-    border-radius: 5px;
-}
 
 /* Export-since-correction table — reuses the bookings-table look
    for visual consistency, own class since this table is Uber-specific */
@@ -181,8 +172,8 @@
     white-space: normal;
 }
 
-.note-btn { background-color: #16a085; }
-.note-btn:hover { background-color: #128f77; }
+.note-btn { background-color: #3498db; }
+.note-btn:hover { background-color: #2980b9; }
 
 .save-note-btn { background-color: #27ae60; }
 .save-note-btn:hover { background-color: #229954; }
@@ -190,15 +181,6 @@
 .cancel-note-btn { background-color: #95a5a6; }
 .cancel-note-btn:hover { background-color: #7f8c8d; }
 
-.note-form {
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
-    margin: 8px 0 12px;
-}
-.note-form:not(.hidden) {
-    display: flex;
-}
 .note-form .note-input {
     flex: 1 1 100%;
     padding: 6px;
@@ -404,4 +386,43 @@
     border-left: 4px solid #e67e22;
     border-radius: 0 4px 4px 0;
     color: #7e5109;
+}
+
+/* Additional cost rows on the weekly form (Uber/add.php, edit.php) */
+.at-cost-entry {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 6px;
+    align-items: center;
+}
+.at-cost-entry--edit {
+    gap: 10px;
+    margin-bottom: 8px;
+    align-items: normal;
+}
+.at-cost-entry select[name="cost_reasons[]"] {
+    flex: 2;
+}
+.at-cost-entry input[name="cost_amounts[]"] {
+    flex: 1;
+}
+.at-cost-entry .action-btn.remove-cost-btn,
+.at-cost-entry .action-btn.remove-cost-row {
+    width: auto;
+}
+.btn.at-cost-add {
+    margin-top: 8px;
+    width: auto;
+}
+.at-uber-form-actions {
+    margin-top: 20px;
+}
+
+/* Small buttons outside a table are as wide as their text (in tables .action-btn is a fixed 95px) */
+.at-uber-form-actions .action-btn,
+.at-fleet-report-nav .action-btn,
+.at-fleet-report-actions .action-btn {
+    width: auto;
+    padding: 8px 14px;
 }

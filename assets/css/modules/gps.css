@@ -277,32 +277,6 @@
     border-bottom: 0;
 }
 
-.at-gps-row-name {
-    flex: 1;
-    font-weight: 600;
-    font-size: 14px;
-    line-height: 1.2;
-}
-
-.at-gps-row-name small {
-    display: block;
-    font-weight: 400;
-    color: #777;
-    font-size: 12px;
-    margin-top: 2px;
-}
-
-.at-gps-row-nums {
-    text-align: right;
-    font-size: 13px;
-    line-height: 1.25;
-    white-space: nowrap;
-}
-
-.at-gps-row-nums b {
-    font-size: 14px;
-}
-
 .at-gps-row-time {
     width: 42px;
     color: #777;
@@ -323,19 +297,6 @@
     background: #fafafa;
 }
 
-.at-gps-income-line {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    width: 100%;
-}
-
-.at-gps-income-label {
-    font-weight: 600;
-    font-size: 13px;
-    white-space: nowrap;
-}
-
 .at-gps-income-input {
     flex: 1;
     min-width: 0;
@@ -351,9 +312,6 @@
     color: #444;
 }
 
-.at-gps-save-btn { background-color: #27ae60; }
-.at-gps-save-btn:hover { background-color: #229954; }
-
 /* GPS Report: side bar colours, as on the GPS map (dark: trip, lighter: going to the pickup).
    Kept below .at-gps-income-row so the income row takes its trip's colour too. */
 .at-gps-uber-row { border-left-color: #c0392b; }
@@ -361,7 +319,6 @@
 .at-gps-apex-row { border-left-color: #1f4e9c; }
 .at-gps-apex-go-row { border-left-color: #7fb0ea; }
 .at-gps-between-row { border-left-color: #f39c12; }
-.at-gps-pause-row { border-left: 4px dashed #1f4e9c; background: #f6f8fc; color: #1f4e9c; }
 .at-gps-total-row { border-left-color: #27ae60; background: #f1faf4; }
 .at-gps-subtotal-row { background: #f4f6f8; border-bottom: 2px solid #ddd; }
 

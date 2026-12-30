@@ -1,7 +1,6 @@
 <?php
 // modules/Uber/add.php
 $page_title = 'Log Uber Income';
-$page_subtitle = 'Log Weekly Uber Earnings';
 $show_breadcrumb = true;
 
 require_once __DIR__ . '/../../config.php';
@@ -29,7 +28,8 @@ for ($i = 0; $i < 8; $i++) {
     }
     $mondays[] = $monday->format('Y-m-d');
 }
-$default_monday = $mondays[0];
+// ?week= (the to-do line on the Dashboard) opens the form on that week
+$default_monday = in_array($_GET['week'] ?? '', $mondays, true) ? $_GET['week'] : $mondays[0];
 
 // Get existing weeks as Y-m-d strings
 $stmt = $pdo->query("SELECT week_start FROM uber_income");
@@ -59,7 +59,7 @@ $car_rental_price = (float) getSystemVariable($pdo, 'car_rental_price');
                 <?php foreach ($mondays as $monday): ?>
                     <?php
                     $dt = new DateTime($monday);
-                    $display = $dt->format('d M Y');
+                    $display = formatDate($dt);
                     $exists = in_array($monday, $existing_weeks_ymd) ? ' (Exists)' : '';
                     $selected = ($monday == $default_monday) ? 'selected' : '';
                     ?>
@@ -93,7 +93,7 @@ $car_rental_price = (float) getSystemVariable($pdo, 'car_rental_price');
             <div id="additional-costs-container">
                 <!-- Cost rows added dynamically -->
             </div>
-            <button type="button" class="btn" id="addCostBtn" style="margin-top: 8px; width: auto;">+ Add Cost</button>
+            <button type="button" class="btn at-cost-add" id="addCostBtn">+ Add Cost</button>
             <div id="repairWarning"></div>
         </div>
 
@@ -101,11 +101,11 @@ $car_rental_price = (float) getSystemVariable($pdo, 'car_rental_price');
             <h3>🏠 Rental Shortfall</h3>
             <p class="at-help-text">Record-keeping only — never used in Financials reports.</p>
 
-            <div class="metric-row"><span>Card Income (Total Income − Cash)</span><span>R <span id="shortfallCardIncome">0.00</span></span></div>
-            <div class="metric-row"><span>Car Rental (weekly)</span><span>R <span id="shortfallCarRental"><?= number_format($car_rental_price, 2) ?></span></span></div>
-            <div class="metric-row"><span>Fines (Additional Costs)</span><span>R <span id="shortfallFines">0.00</span></span></div>
-            <div class="metric-row"><span>Repair payments (Additional Costs)</span><span>R <span id="shortfallRepairs">0.00</span></span></div>
-            <div class="metric-row"><span>Net This Week</span><strong>R <span id="shortfallNet">0.00</span></strong></div>
+            <div class="metric-row"><span>Card Income (Total Income − Cash)</span><span id="shortfallCardIncome">R0</span></div>
+            <div class="metric-row"><span>Car Rental (weekly)</span><span id="shortfallCarRental"><?= formatMoney($car_rental_price) ?></span></div>
+            <div class="metric-row"><span>Fines (Additional Costs)</span><span id="shortfallFines">R0</span></div>
+            <div class="metric-row"><span>Repair payments (Additional Costs)</span><span id="shortfallRepairs">R0</span></div>
+            <div class="metric-row"><span>Net This Week</span><strong id="shortfallNet">R0</strong></div>
 
             <div class="form-group">
                 <label for="shortfall_paid">Amount Paid In (R)</label>
@@ -124,6 +124,7 @@ $car_rental_price = (float) getSystemVariable($pdo, 'car_rental_price');
     <div id="result"></div>
 </div>
 
+<script src="<?= assetUrl('/assets/js/uber-costs.js') ?>"></script>
 <script>
     const costReasons = <?= json_encode($cost_reasons) ?>;
     const carRentalPrice = <?= json_encode($car_rental_price) ?>;
@@ -131,60 +132,17 @@ $car_rental_price = (float) getSystemVariable($pdo, 'car_rental_price');
     // Nothing is saved yet on a new week, so no payments to add back when checking what is still owing
     const savedByRepair = {};
 
-    function escapeHtml(str) {
-        return String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-    }
-
-    // Open repairs, plus the one already selected on this row (it may be paid off or closed by now)
-    function buildRepairOptions(selected = '') {
-        const usable = repairs.filter(r => r.status === 'open' || String(r.id) === String(selected));
-        if (usable.length === 0) {
-            return '<option value="">No open repairs — add it under Repairs Owed first</option>';
-        }
-        let options = '<option value="">Pays off which repair? *</option>';
-        usable.forEach(r => {
-            const label = r.status === 'open'
-                ? `${r.description} — R${r.remaining.toFixed(2)} left`
-                : `${r.description} (${r.status === 'closed' ? 'closed' : 'paid off'})`;
-            options += `<option value="${r.id}" ${String(r.id) === String(selected) ? 'selected' : ''}>${escapeHtml(label)}</option>`;
-        });
-        return options;
-    }
-
-    // Every Vehicle Repairs payment must say which repair it pays off. Marks the rows
-    // that do not and returns true when there are any, so saving can be stopped.
-    function markUnlinkedRepairRows() {
-        let missing = false;
-        $('.cost-row').each(function () {
-            const reason = $(this).find('select[name="cost_reasons[]"]').val();
-            const amount = parseFloat($(this).find('input[name="cost_amounts[]"]').val()) || 0;
-            const repairSelect = $(this).find('select[name="cost_repair_ids[]"]');
-            const isMissing = reason === 'Vehicle Repairs' && amount > 0 && !repairSelect.val();
-            repairSelect.toggleClass('at-cost-repair-missing', isMissing);
-            missing = missing || isMissing;
-        });
-        return missing;
-    }
-
-    function buildReasonOptions(selected = '') {
-        let options = '<option value="">Select reason</option>';
-        costReasons.forEach(r => {
-            options += `<option value="${r}" ${r === selected ? 'selected' : ''}>${r}</option>`;
-        });
-        return options;
-    }
-
     function addCostRow(reason = '', amount = '', repairId = '', paidOn = '') {
         // The repair select is always in the row (so the three cost_*[] lists stay
         // aligned when posted) but only shown for the "Vehicle Repairs" reason.
         const row = $(`
-            <div class="cost-row" style="display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 6px; align-items: center;">
-                <select name="cost_reasons[]" style="flex: 2;">
+            <div class="cost-row at-cost-entry">
+                <select name="cost_reasons[]">
                     ${buildReasonOptions(reason)}
                 </select>
                 <input type="number" name="cost_amounts[]" step="0.01" min="0" placeholder="Amount (R)"
-                    value="${amount}" style="flex: 1;">
-                <button type="button" class="remove-cost-btn action-btn delete-btn" style="width: auto;">✕</button>
+                    value="${amount}">
+                <button type="button" class="remove-cost-btn action-btn delete-btn">✕</button>
                 <select name="cost_repair_ids[]" class="at-cost-repair-select ${reason === 'Vehicle Repairs' ? '' : 'hidden'}">
                     ${buildRepairOptions(repairId)}
                 </select>
@@ -194,74 +152,6 @@ $car_rental_price = (float) getSystemVariable($pdo, 'car_rental_price');
             </div>
         `);
         $('#additional-costs-container').append(row);
-    }
-
-    // Show the repair select only on "Vehicle Repairs" rows, show what each chosen
-    // repair has left after this payment, and warn when it is being paid more than
-    // is still owing. Overpaying only warns; a missing repair blocks saving (see submit).
-    function updateRepairRows() {
-        const entered = {};
-        $('.cost-row').each(function () {
-            const reason = $(this).find('select[name="cost_reasons[]"]').val();
-            const repairSelect = $(this).find('select[name="cost_repair_ids[]"]');
-            const paidOnLabel = $(this).find('.at-cost-paid-on');
-            if (reason === 'Vehicle Repairs') {
-                repairSelect.removeClass('hidden');
-                paidOnLabel.removeClass('hidden');
-                const repairId = repairSelect.val();
-                if (repairId) {
-                    repairSelect.removeClass('at-cost-repair-missing');
-                    const amount = parseFloat($(this).find('input[name="cost_amounts[]"]').val()) || 0;
-                    entered[repairId] = (entered[repairId] || 0) + amount;
-                }
-            } else {
-                repairSelect.addClass('hidden').removeClass('at-cost-repair-missing').val('');
-                paidOnLabel.addClass('hidden').find('input').val('');
-            }
-        });
-
-        const notes = $('#repairWarning').empty();
-        Object.keys(entered).forEach(function (id) {
-            const repair = repairs.find(r => String(r.id) === id);
-            if (!repair) { return; }
-            const allowed = Math.max(0, repair.total - repair.paid + (savedByRepair[id] || 0));
-            if (entered[id] > allowed + 0.004) {
-                notes.append($('<p>').addClass('at-repair-warning')
-                    .text(`⚠️ ${repair.description}: R${entered[id].toFixed(2)} entered, but only R${allowed.toFixed(2)} is still owing.`));
-            } else {
-                const weekly = repair.weekly !== null ? ` (suggested weekly R${repair.weekly.toFixed(2)})` : '';
-                notes.append($('<p>').addClass('at-help-text')
-                    .text(`🔧 ${repair.description}: R${(allowed - entered[id]).toFixed(2)} left after this${weekly}`));
-            }
-        });
-    }
-
-    function recalcShortfall() {
-        const totalIncome = parseFloat($('#total_income').val()) || 0;
-        const cashReceived = parseFloat($('#cash_received').val()) || 0;
-        const cardIncome = totalIncome - cashReceived;
-
-        let fines = 0;
-        let repairs = 0;
-        $('.cost-row').each(function () {
-            const reason = $(this).find('select[name="cost_reasons[]"]').val();
-            const amount = parseFloat($(this).find('input[name="cost_amounts[]"]').val()) || 0;
-            if (reason === 'Fines') {
-                fines += amount;
-            } else if (reason === 'Vehicle Repairs') {
-                repairs += amount;
-            }
-        });
-
-        const deductions = carRentalPrice + fines + repairs;
-        const net = cardIncome - deductions;
-
-        $('#shortfallCardIncome').text(cardIncome.toFixed(2));
-        $('#shortfallFines').text(fines.toFixed(2));
-        $('#shortfallRepairs').text(repairs.toFixed(2));
-        $('#shortfallNet').text(net.toFixed(2));
-
-        updateRepairRows();
     }
 
     $(document).ready(function () {

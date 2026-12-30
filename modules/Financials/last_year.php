@@ -4,7 +4,6 @@
 // months ahead (Apex booked so far). Actual figures only, no estimates or advice. Read only; the sums are in
 // last_year_helper.php.
 $page_title      = 'Compare to Last Year';
-$page_subtitle   = 'Compare to Last Year';
 $show_breadcrumb = true;
 
 require_once __DIR__ . '/../../config.php';
@@ -55,7 +54,7 @@ $percent = $barLast > 0 ? max(0, min(100, $barNow / $barLast * 100)) : null;
 $notes = ['waiting' => 'no Uber yet', 'running' => 'running', 'done' => '', 'future' => ''];
 $bars = function (string $key) use ($weeks, $notes): array {
     return array_map(fn($w) => [
-        $w['monday']->format('j M'), $notes[$w['status']], $w['last'][$key], $w['now'][$key],
+        $w['monday']->format('d/m'), $notes[$w['status']], $w['last'][$key], $w['now'][$key],
     ], $weeks);
 };
 $changeCell = function (float $change, int $sign): string {

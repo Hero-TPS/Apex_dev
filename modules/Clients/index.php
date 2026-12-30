@@ -1,7 +1,6 @@
 <?php
 // modules/Clients/index.php
 $page_title = 'Clients';
-$page_subtitle = 'Client Management';
 $show_breadcrumb = true;
 
 require_once __DIR__ . '/../../config.php';
@@ -14,7 +13,7 @@ include ROOT_DIR . '/includes/header.php';
 $highlightClientId = $_GET['highlight'] ?? null;
 ?>
 <!-- Summary Stats -->
-<div id="client-stats" style="margin-bottom: 20px;"></div>
+<div id="client-stats" class="at-client-stats"></div>
 
 <!-- Booking Filter Buttons -->
 <div class="view-filter-group">
@@ -57,7 +56,7 @@ $highlightClientId = $_GET['highlight'] ?? null;
 <div id="no-clients-message" class="no-bookings" style="display: none;">
     <h3>📋 No clients found</h3>
     <p>
-        <a href="<?= BASE_URL ?>/modules/Clients/add.php" class="btn" style="width: auto; padding: 10px 20px;">
+        <a href="<?= BASE_URL ?>/modules/Clients/add.php" class="btn at-btn-compact">
             + Add Your First Client
         </a>
     </p>
@@ -143,7 +142,7 @@ $highlightClientId = $_GET['highlight'] ?? null;
             var html = '<span class="wa-status-badge ' + css + '">' + label + '</span>';
             if (sentDate) {
                 var d = new Date(sentDate);
-                var formatted = d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+                var formatted = formatDate(d);
                 html += '<div class="wa-sent-date">📅 ' + formatted + '</div>';
             }
             return html;
@@ -168,7 +167,7 @@ $highlightClientId = $_GET['highlight'] ?? null;
             (contact.wa_messages || []).forEach(function (m) {
                 if (!m.text) { return; }
                 items += '<a class="at-wa-menu-item" target="_blank" rel="noopener" href="' + waUrl + '?text=' + encodeURIComponent(m.text) + '"' +
-                    ' data-wa-key="' + escapeHtmlAttr(m.key) + '" data-wa-msg="' + escapeHtmlAttr(m.text) + '"' +
+                    ' data-wa-key="' + escapeHtml(m.key) + '" data-wa-msg="' + escapeHtml(m.text) + '"' +
                     ' data-contact-id="' + contact.id + '">' + escapeHtml(m.label) + '</a>';
             });
             items += '<a class="at-wa-menu-item" target="_blank" rel="noopener" href="' + waUrl + '"' +
@@ -180,7 +179,7 @@ $highlightClientId = $_GET['highlight'] ?? null;
 
         function loadContacts(highlightId = null) {
             var colspan = currentFilter === 'without_bookings' ? 7 : 6;
-            tableBody.html('<tr><td colspan="' + colspan + '" style="text-align:center;">Loading clients...</td></tr>');
+            tableBody.html('<tr><td colspan="' + colspan + '" class="at-loading-cell">Loading clients...</td></tr>');
             $.ajax({
                 type: 'GET',
                 url: '<?= BASE_URL ?>/modules/Clients/api/index.php?action=get',
@@ -279,7 +278,7 @@ $highlightClientId = $_GET['highlight'] ?? null;
                 },
                 error: function () {
                     tableBody.empty();
-                    showNotification('❌ Could not load clients', 'error');
+                    showNotification('❌ Could not load clients', 'error', notificationArea);
                 }
             });
         }
@@ -293,7 +292,7 @@ $highlightClientId = $_GET['highlight'] ?? null;
             var clientId = btn.data('id');
 
             if (!navigator.geolocation) {
-                showNotification('✗ Geolocation not supported by this browser.', 'error');
+                showNotification('✗ Geolocation not supported by this browser.', 'error', notificationArea);
                 return;
             }
 
@@ -313,7 +312,7 @@ $highlightClientId = $_GET['highlight'] ?? null;
                         dataType: 'json',
                         success: function (res) {
                             if (res.success) {
-                                showNotification('✓ GPS saved for client.', 'success');
+                                showNotification('✓ GPS saved for client.', 'success', notificationArea);
                                 btn.text('Update GPS').removeClass('save').addClass('toggle');
                                 var row = btn.closest('tr');
                                 var nameCell = row.find('td[data-label="Name"]');
@@ -323,11 +322,11 @@ $highlightClientId = $_GET['highlight'] ?? null;
                                 var c = allClients.find(function (x) { return x.id == clientId; });
                                 if (c) { c.pickup_lat = position.coords.latitude; c.pickup_lng = position.coords.longitude; }
                             } else {
-                                showNotification('✗ ' + res.message, 'error');
+                                showNotification('✗ ' + res.message, 'error', notificationArea);
                             }
                         },
                         error: function () {
-                            showNotification('✗ Failed to save GPS.', 'error');
+                            showNotification('✗ Failed to save GPS.', 'error', notificationArea);
                         },
                         complete: function () {
                             btn.prop('disabled', false);
@@ -339,7 +338,7 @@ $highlightClientId = $_GET['highlight'] ?? null;
                     if (error.code === error.PERMISSION_DENIED) msg = 'Location permission denied.';
                     else if (error.code === error.POSITION_UNAVAILABLE) msg = 'Location unavailable.';
                     else if (error.code === error.TIMEOUT) msg = 'Location request timed out.';
-                    showNotification('✗ ' + msg, 'error');
+                    showNotification('✗ ' + msg, 'error', notificationArea);
                     btn.prop('disabled', false).text(btn.hasClass('toggle') ? 'Update GPS' : 'Set GPS');
                 },
                 { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
@@ -393,23 +392,23 @@ $highlightClientId = $_GET['highlight'] ?? null;
                             if (res.wa_sent_date) { c.wa_sent_date = res.wa_sent_date; }
                         }
                     } else {
-                        showNotification('✗ ' + res.message, 'error');
+                        showNotification('✗ ' + res.message, 'error', notificationArea);
                     }
                 },
                 error: function () {
-                    showNotification('✗ Failed to update WA status.', 'error');
+                    showNotification('✗ Failed to update WA status.', 'error', notificationArea);
                 }
             });
         }
 
         // ── Archive / Unarchive ──
-        tableBody.on('click', '.archive-btn', function () {
+        tableBody.on('click', '.archive-btn', async function () {
             var btn = $(this);
             var clientId = btn.data('id');
             var isArchived = btn.data('archived') == 1;
 
             if (!isArchived) {
-                if (!confirm('Archive this client? Any future bookings for them will be deleted (past bookings are kept for records).')) {
+                if (!await askConfirm('Archive this client? Any future bookings for them will be deleted (past bookings are kept for records).', 'Archive', 'delete')) {
                     return;
                 }
             }
@@ -426,17 +425,17 @@ $highlightClientId = $_GET['highlight'] ?? null;
                 dataType: 'json',
                 success: function (res) {
                     if (res.success) {
-                        showNotification('✓ ' + res.message, 'success');
+                        showNotification('✓ ' + res.message, 'success', notificationArea);
                         // The client no longer belongs in the current filter's view either way
                         // (moved between active <-> archived), so just reload the list.
                         loadContacts();
                     } else {
-                        showNotification('✗ ' + res.message, 'error');
+                        showNotification('✗ ' + res.message, 'error', notificationArea);
                         btn.prop('disabled', false);
                     }
                 },
                 error: function () {
-                    showNotification('❌ Failed to update client.', 'error');
+                    showNotification('❌ Failed to update client.', 'error', notificationArea);
                     btn.prop('disabled', false);
                 }
             });
@@ -467,9 +466,9 @@ $highlightClientId = $_GET['highlight'] ?? null;
                                 loadContacts();
                             }
                         });
-                        showNotification('✓ ' + response.message, 'success');
+                        showNotification('✓ ' + response.message, 'success', notificationArea);
                     } else {
-                        showNotification('✗ ' + response.message, 'error');
+                        showNotification('✗ ' + response.message, 'error', notificationArea);
                     }
                 },
                 error: function (xhr) {
@@ -477,7 +476,7 @@ $highlightClientId = $_GET['highlight'] ?? null;
                     if (xhr.responseJSON && xhr.responseJSON.message) {
                         msg = '✗ ' + xhr.responseJSON.message;
                     }
-                    showNotification(msg, 'error');
+                    showNotification(msg, 'error', notificationArea);
                 },
                 complete: function () {
                     modal.hide();
@@ -530,27 +529,6 @@ $highlightClientId = $_GET['highlight'] ?? null;
             $('#search-results-count').text(visibleCount + ' result' + (visibleCount !== 1 ? 's' : ''));
 
         });
-
-        function showNotification(message, type) {
-            var className = type === 'success' ? 'success-message' : 'error-message';
-            var notification = $('<div class="' + className + '">' + message + '</div>');
-            notificationArea.html(notification);
-            setTimeout(function () {
-                notification.fadeOut(function () {
-                    $(this).remove();
-                });
-            }, 5000);
-        }
-
-        function escapeHtmlAttr(text) {
-            return (text || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-        }
-
-        function escapeHtml(text) {
-            var div = document.createElement('div');
-            div.textContent = text;
-            return div.innerHTML;
-        }
     });
 </script>
 

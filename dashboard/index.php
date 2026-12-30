@@ -1,7 +1,7 @@
 <?php
 // dashboard/index.php
 // One day at a glance, today by default, with Next / Prev like the Bookings index (?date= keeps the day in the address).
-// Today: GPS state (only while logging), the day's totals, the current or next trip with Mark as done, all of its trips.
+// Today: GPS state (only while logging), the day's trips (a tap shows the income), the current or next trip with Mark as done, all of its trips.
 // Other days: totals and a short list of trips; tomorrow's also have Confirm (bookings) and Remind / Convert (prebookings).
 // Every item links to the page it comes from (edit links carry ?return= to come back here). The pages themselves are
 // reached from the breadcrumb Home menu and the ☰ menu (includes/nav.php), so this page has no menu of its own.
@@ -11,12 +11,14 @@ require_once ROOT_DIR . '/includes/auth.php';
 require_once ROOT_DIR . '/includes/helpers.php';
 require_once ROOT_DIR . '/includes/migrations.php';
 $page_title = 'Dashboard';
+$full_header = true; // the large header, on this page only
 $show_breadcrumb = true;
 $hide_gps_banner = true; // the GPS strip below replaces the "Logging today" banner here
 $breadcrumb = buildBreadcrumb([
     ['label' => 'Dashboard'],
 ]);
 $pendingUpdates = countPendingMigrations($pdo);
+cleanOldLogs($pdo);
 
 // GPS state for the strip: same rules as the GPS Log page (gpsSessionJobs()), without its upload scan.
 // Null (no strip) when GPS is not logging, or when the GPS tables are not there yet.
@@ -46,6 +48,21 @@ if (is_file(ROOT_DIR . '/includes/gps_session.php')) {
     }
 }
 
+// To-do line: last week's Uber income is not logged yet. Only while Uber weeks are still being logged
+// (one in the last 8 weeks), so it does not keep asking after Uber stops.
+$uberWeekToLog = null;
+try {
+    $lastMonday = new DateTime('monday last week', new DateTimeZone(TIME_ZONE));
+    $stmt = $pdo->prepare('SELECT MAX(week_start) FROM uber_income WHERE week_start >= ?');
+    $stmt->execute([(clone $lastMonday)->modify('-8 weeks')->getTimestamp()]);
+    $lastLogged = $stmt->fetchColumn();
+    if ($lastLogged && (int) $lastLogged < $lastMonday->getTimestamp()) {
+        $uberWeekToLog = $lastMonday;
+    }
+} catch (PDOException $e) {
+    logError('DASHBOARD', 'Failed to check the last Uber week', ['error' => $e->getMessage()]);
+}
+
 include ROOT_DIR . '/includes/header.php';
 ?>
 
@@ -59,15 +76,14 @@ include ROOT_DIR . '/includes/header.php';
 
     <!-- Prev only shows on days after today; tapping the date opens the date picker -->
     <div class="at-day-nav at-dash-nav">
-        <span class="at-dash-nav-side"><button type="button" id="prevDayBtn" class="page-action-btn back">← Prev</button></span>
+        <span class="at-dash-nav-side"><button type="button" id="prevDayBtn" class="page-action-btn primary">← Prev</button></span>
         <label class="at-day-label" title="Pick a date">
             <strong id="dayLabel"></strong>
             <small id="dayDate"></small>
             <input type="date" id="dayPicker" class="at-day-picker" aria-label="Pick a date">
         </label>
         <span class="at-dash-nav-side">
-            <button type="button" id="nextDayBtn" class="page-action-btn back">Next →</button>
-            <small id="nextDayNote"></small>
+            <button type="button" id="nextDayBtn" class="page-action-btn primary">Next →</button>
         </span>
     </div>
 
@@ -79,8 +95,19 @@ include ROOT_DIR . '/includes/header.php';
     <?php endif; ?>
 
     <div id="at-dash-day">
-        <a class="at-dash-tiles" id="at-dash-tiles" href="<?= BASE_URL ?>/modules/Bookings/"></a>
+        <!-- The trips bar; a tap shows or hides the income bar under it (hidden each time the page opens) -->
+        <button type="button" class="at-dash-tiles" id="at-dash-tiles" aria-expanded="false" aria-controls="at-dash-income" title="Show or hide the income"></button>
+        <div class="at-dash-tiles" id="at-dash-income" hidden></div>
         <div id="at-dash-next"></div>
+        <!-- To do, on today only: trips of tomorrow to confirm (filled in once known) and an Uber week not logged -->
+        <div class="at-dash-todo at-dash-today-only">
+            <a href="#" id="at-dash-todo-confirm" hidden><span></span><span>Open ›</span></a>
+            <?php if ($uberWeekToLog !== null): ?>
+                <a href="<?= BASE_URL ?>/modules/Uber/add.php?week=<?= $uberWeekToLog->format('Y-m-d') ?>">
+                    <span>🚕 Uber week <?= $uberWeekToLog->format('d/m') ?>–<?= (clone $uberWeekToLog)->modify('+6 days')->format('d/m') ?> not logged</span><span>Log ›</span>
+                </a>
+            <?php endif; ?>
+        </div>
         <h3 class="at-dash-h at-dash-today-only">All of today</h3>
         <div class="at-dash-list" id="at-dash-list"><div class="at-dash-empty">Loading…</div></div>
     </div>
@@ -104,21 +131,15 @@ include ROOT_DIR . '/includes/header.php';
             if (h === 0) return m + ' min';
             return h + ' h' + (m > 0 ? ' ' + m + ' min' : '');
         }
-        // API costs are 'R600.00': the cents only show when there are some
-        function shortCost(cost) { return escapeHtml(String(cost || '').replace(/\.00$/, '')); }
-        function rand(n) {
-            return 'R' + Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-        }
-        function exactRand(n) { return 'R' + n.toFixed(2).replace(/\.00$/, ''); }
         // What the trip brings in: with a driver that is the profit, with the client's price after it
         function tripCost(b, ofClass) {
-            if (!b.has_driver) return shortCost(b.cost);
-            return exactRand(b.apex_value) + ' <small class="' + (ofClass || 'at-dash-of') + '">of ' + shortCost(b.cost) + '</small>';
+            if (!b.has_driver) return escapeHtml(b.cost);
+            return formatMoney(b.apex_value) + ' <small class="' + (ofClass || 'at-dash-of') + '">of ' + escapeHtml(b.cost) + '</small>';
         }
         // Flight number as a Flightradar link (opens in a new tab)
         function flightLink(b, light) {
             if (!b.flight_number || !b.flightradar_url) return '';
-            return ' <a class="at-dash-flight' + (light ? ' at-dash-flight-light' : '') + '" href="' + escapeHtmlAttr(b.flightradar_url) +
+            return ' <a class="at-dash-flight' + (light ? ' at-dash-flight-light' : '') + '" href="' + escapeHtml(b.flightradar_url) +
                 '" target="_blank" rel="noopener">✈️ ' + escapeHtml(b.flight_number) + '</a>';
         }
         function payment(b) {
@@ -159,7 +180,7 @@ include ROOT_DIR . '/includes/header.php';
             var d = parseDay(currentDay);
             var offset = dayOffset();
             var names = { '-1': 'Yesterday', '0': 'Today', '1': 'Tomorrow' };
-            var fullDate = d.toLocaleDateString('en-ZA', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+            var fullDate = d.toLocaleDateString('en-ZA', { weekday: 'short' }) + ' ' + formatDate(d);
             var now = new Date();
             $('#dayLabel').text(names[offset] || d.toLocaleDateString('en-ZA', { weekday: 'long' }));
             $('#dayDate').text(fullDate + (offset === 0 ? ' · ' + pad(now.getHours()) + ':' + pad(now.getMinutes()) : ''));
@@ -168,21 +189,22 @@ include ROOT_DIR . '/includes/header.php';
         function toConfirmCount() {
             return Object.keys(confirmations).filter(function (id) { return !confirmations[id].already_confirmed; }).length;
         }
-        // "2 to confirm" under Next, while today is on screen
-        function renderNextNote() {
-            var n = dayOffset() === 0 ? toConfirmCount() : 0;
-            $('#nextDayNote').text(n > 0 ? n + ' to confirm' : '');
+        // "2 trips to confirm for tomorrow" in the to-do list
+        function renderToConfirm() {
+            var n = toConfirmCount();
+            $('#at-dash-todo-confirm').prop('hidden', n === 0)
+                .find('span:first').text('💬 ' + n + ' trip' + (n === 1 ? '' : 's') + ' to confirm for tomorrow');
         }
 
         function showDay() {
             var offset = dayOffset();
             renderDayLabel();
-            renderNextNote();
+            renderToConfirm();
             $('#dayPicker').val(currentDay);
             $('#prevDayBtn').toggle(offset > 0);
             $('.at-dash-today-only').toggle(offset === 0);
             $('#at-dash-back').prop('hidden', offset === 0 || offset === 1);
-            $('#at-dash-tiles, #at-dash-bookings-link').attr('href', BASE + '/modules/Bookings/?date=' + currentDay);
+            $('#at-dash-bookings-link').attr('href', BASE + '/modules/Bookings/?date=' + currentDay);
             $('#at-dash-bookings-link').text('Open ' + (offset === 0 ? 'today' : offset === 1 ? 'tomorrow' : 'this day') + ' in Bookings →');
             history.replaceState(null, '', window.location.pathname + (offset === 0 ? '' : '?date=' + currentDay));
             loadDay();
@@ -267,7 +289,7 @@ include ROOT_DIR . '/includes/header.php';
             var c = dayOffset() === 1 ? confirmations[b.id] : null;
             if (!c) return '';
             return '<br><a href="#" class="at-wa-preview at-dash-confirm ' + (c.already_confirmed ? 'at-dash-confirmed' : 'at-dash-pill') + '"' +
-                ' data-id="' + b.id + '" data-wa-url="' + escapeHtmlAttr(c.whatsapp_url) + '">' +
+                ' data-id="' + b.id + '" data-wa-url="' + escapeHtml(c.whatsapp_url) + '">' +
                 (c.already_confirmed ? '✅ Confirmed 🔁' : '💬 Confirm') + '</a>';
         }
 
@@ -275,7 +297,7 @@ include ROOT_DIR . '/includes/header.php';
             var actions = '';
             if (dayOffset() === 1) {
                 if (p.whatsapp_url && p.whatsapp_url !== '#') {
-                    actions += '<a class="at-dash-pill" href="' + escapeHtmlAttr(p.whatsapp_url) + '" target="_blank" rel="noopener">💬 Remind</a> ';
+                    actions += '<a class="at-dash-pill" href="' + escapeHtml(p.whatsapp_url) + '" target="_blank" rel="noopener">💬 Remind</a> ';
                 }
                 actions = '<br>' + actions + '<button type="button" class="at-dash-pill at-dash-convert" data-id="' + p.id + '">🚗 Convert</button>';
             }
@@ -284,7 +306,7 @@ include ROOT_DIR . '/includes/header.php';
                 '<span class="at-dash-m"><div>' + escapeHtml(p.client_name) + driverTag(p.driver_name) + '</div>' +
                 '<small>' + escapeHtml(p.pickup_location || 'TBC') + ' → ' + escapeHtml(p.destination || 'TBC') + '</small>' +
                 flightLink(p) + '</span>' +
-                '<span class="at-dash-c"><span class="at-dash-tag">Tentative</span> ' + (shortCost(p.cost) || 'TBC') + actions + '</span></div>';
+                '<span class="at-dash-c"><span class="at-dash-tag">Tentative</span> ' + (escapeHtml(p.cost) || 'TBC') + actions + '</span></div>';
         }
 
         function bookingRow(b) {
@@ -337,7 +359,7 @@ include ROOT_DIR . '/includes/header.php';
         }
 
         // Income is Apex's own part (own trips in full, profit on drivers' trips), like the Financials pages.
-        // Unpaid is what clients still have to pay, so it stays the full price.
+        // Not prepaid is the full price of the trips without the Prepaid tick.
         function renderTiles() {
             var offset = dayOffset();
             var done = 0, income = 0, drivers = 0, unpaid = 0, hasDrivers = false;
@@ -351,22 +373,23 @@ include ROOT_DIR . '/includes/header.php';
             var tiles = [[bookings.length, 'trips']];
             if (offset <= 0) tiles.push([done, 'done']);
             if (offset === 1) tiles.push([toConfirmCount(), 'to confirm', toConfirmCount() > 0]);
-            var counts = tiles.length;
-            tiles.push([rand(income), 'income']);
-            if (hasDrivers) tiles.push([rand(drivers), 'to drivers']);
-            tiles.push([rand(unpaid), 'unpaid', unpaid > 0]);
-            // With drivers the three amounts get a row of their own, under the one or two counts
-            $('#at-dash-tiles').toggleClass('at-dash-tiles-3', tiles.length === 3)
-                .toggleClass('at-dash-tiles-drivers', hasDrivers).toggleClass('at-dash-tiles-one', hasDrivers && counts === 1).html(tiles.map(function (t) {
-                return '<span class="at-dash-tile' + (t[2] ? ' at-dash-tile-warn' : '') + '"><b>' + t[0] + '</b><span>' + t[1] + '</span></span>';
-            }).join(''));
+            var amounts = [[formatMoney(income), 'income']];
+            if (hasDrivers) amounts.push([formatMoney(drivers), 'to drivers']);
+            amounts.push([formatMoney(unpaid), 'not prepaid']);
+            var html = function (list) {
+                return list.map(function (t) {
+                    return '<span class="at-dash-tile' + (t[2] ? ' at-dash-tile-warn' : '') + '"><b>' + t[0] + '</b><span>' + t[1] + '</span></span>';
+                }).join('');
+            };
+            $('#at-dash-tiles').html(html(tiles));
+            $('#at-dash-income').html(html(amounts));
         }
 
         function renderDay() {
             renderTiles();
             renderNext();
             renderList();
-            renderNextNote();
+            renderToConfirm();
         }
 
         // Asks once more when the answer is not usable (the host now and then sends something other than the
@@ -389,7 +412,8 @@ include ROOT_DIR . '/includes/header.php';
                 if (dayOffset() === 1) {
                     $('#at-dash-list').after('<p class="error-message at-dash-conf-error">Could not load the confirmations.</p>');
                 } else {
-                    $('#nextDayNote').text('');
+                    confirmations = {};
+                    renderToConfirm();
                 }
             }
             getJson('/modules/Bookings/api/index.php', { action: 'tomorrows_bookings' }).done(function (res) {
@@ -397,7 +421,7 @@ include ROOT_DIR . '/includes/header.php';
                 if (!res.success) return failed();
                 confirmations = {};
                 (res.bookings || []).forEach(function (b) { confirmations[b.id] = b; });
-                renderNextNote();
+                renderToConfirm();
                 if (dayOffset() === 1) {
                     renderTiles();
                     renderList();
@@ -416,7 +440,7 @@ include ROOT_DIR . '/includes/header.php';
             bookings = [];
             prebookings = [];
             $('#at-dash-next').empty();
-            $('#at-dash-tiles b').text('–');
+            $('.at-dash-tiles b').text('–');
             $('#at-dash-list').html('<div class="at-dash-empty">Loading…</div>');
         }
 
@@ -437,7 +461,7 @@ include ROOT_DIR . '/includes/header.php';
                 shownDay = null;
                 bookings = [];
                 prebookings = [];
-                $('#at-dash-tiles, #at-dash-next').empty();
+                $('.at-dash-tiles, #at-dash-next').empty();
                 $('#at-dash-list').html('<p class="error-message">Could not load the bookings' + (message ? ': ' + escapeHtml(message) : '.') +
                     ' <button type="button" class="at-dash-pill at-dash-retry">Try again</button></p>');
             }
@@ -477,6 +501,15 @@ include ROOT_DIR . '/includes/header.php';
             });
         }
 
+        $('#at-dash-tiles').on('click', function () {
+            var open = $(this).attr('aria-expanded') !== 'true';
+            $(this).attr('aria-expanded', open ? 'true' : 'false');
+            $('#at-dash-income').prop('hidden', !open);
+        });
+        $('#at-dash-todo-confirm').on('click', function (e) {
+            e.preventDefault();
+            shiftDay(1);
+        });
         $('#prevDayBtn').on('click', function () { shiftDay(-1); });
         $('#nextDayBtn').on('click', function () { shiftDay(1); });
         $('#dayPicker').on('change', function () {
@@ -533,11 +566,11 @@ include ROOT_DIR . '/includes/header.php';
                     window.atOfferReview(res.review);
                 } else {
                     btn.prop('disabled', false).text('✅ Mark as done');
-                    alert('❌ ' + (res.message || 'Could not mark it done.'));
+                    showAlert('❌ ' + (res.message || 'Could not mark it done.'));
                 }
             }).fail(function () {
                 btn.prop('disabled', false).text('✅ Mark as done');
-                alert('❌ Request failed.');
+                showAlert('❌ Request failed.');
             });
         });
 
@@ -555,7 +588,7 @@ include ROOT_DIR . '/includes/header.php';
                 dataType: 'json'
             }).done(function (res) {
                 if (!res.success) {
-                    alert('❌ Could not save the confirmation. Check Services → Database Updates for pending updates.');
+                    showAlert('❌ Could not save the confirmation. Check Services → Database Updates for pending updates.');
                     return;
                 }
                 c.already_confirmed = true;
@@ -563,15 +596,15 @@ include ROOT_DIR . '/includes/header.php';
                     renderTiles();
                     renderList();
                 }
-                renderNextNote();
+                renderToConfirm();
             }).fail(function () {
-                alert('❌ Could not save the confirmation.');
+                showAlert('❌ Could not save the confirmation.');
             });
         });
 
         // Convert a prebooking of tomorrow
-        $('#at-dash-list').on('click', '.at-dash-convert', function () {
-            if (!confirm('Convert this tentative booking? The calendar event will be removed and the booking form will open prefilled.')) return;
+        $('#at-dash-list').on('click', '.at-dash-convert', async function () {
+            if (!await askConfirm('Convert this tentative booking? The calendar event will be removed and the booking form will open prefilled.', 'Convert', 'confirm')) return;
             var id  = $(this).data('id');
             var btn = $(this);
             btn.prop('disabled', true).text('Converting…');
@@ -585,28 +618,17 @@ include ROOT_DIR . '/includes/header.php';
                     if (res.success && res.redirect_url) {
                         window.location.href = res.redirect_url;
                     } else {
-                        alert('❌ ' + (res.message || 'Could not convert.'));
+                        showAlert('❌ ' + (res.message || 'Could not convert.'));
                         btn.prop('disabled', false).text('🚗 Convert');
                     }
                 },
                 error: function () {
-                    alert('❌ Request failed.');
+                    showAlert('❌ Request failed.');
                     btn.prop('disabled', false).text('🚗 Convert');
                 }
             });
         });
     });
-
-    function escapeHtml(text) {
-        var div = document.createElement('div');
-        div.textContent = text || '';
-        return div.innerHTML;
-    }
-
-    function escapeHtmlAttr(text) {
-        return String(text === null || text === undefined ? '' : text)
-            .replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    }
 </script>
 
 <?php include ROOT_DIR . '/includes/footer.php'; ?>

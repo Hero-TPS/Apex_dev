@@ -2,7 +2,6 @@
 // services/drivers.php
 
 $page_title = 'Drivers';
-$page_subtitle = 'Drivers';
 $show_breadcrumb = true;
 
 require_once __DIR__ . '/../config.php';
@@ -182,10 +181,10 @@ $allDrivers = $driversStmt->fetchAll(PDO::FETCH_ASSOC);
         });
 
         // Delete driver
-        $(document).on('click', '.delete-driver-btn', function () {
+        $(document).on('click', '.delete-driver-btn', async function () {
             var driverName = $(this).data('name');
             var driverId   = $(this).data('id');
-            if (!confirm('Delete driver "' + driverName + '"? This cannot be undone.')) return;
+            if (!await askConfirm('Delete driver "' + driverName + '"? This cannot be undone.', 'Delete', 'delete')) return;
 
             $.ajax({
                 type: 'POST',
@@ -196,11 +195,11 @@ $allDrivers = $driversStmt->fetchAll(PDO::FETCH_ASSOC);
                     if (response.success) {
                         $('#driver-row-' + driverId).fadeOut(300, function () { $(this).remove(); });
                     } else {
-                        alert('❌ ' + response.message);
+                        showAlert('❌ ' + response.message);
                     }
                 },
                 error: function () {
-                    alert('❌ Delete request failed.');
+                    showAlert('❌ Delete request failed.');
                 }
             });
         });

@@ -4,7 +4,6 @@
 // through the weekly Additional Costs (reason "Vehicle Repairs"). This page is only
 // the debt; the weekly payments are what count in Net, the balance and Financials.
 $page_title = 'Repairs Owed';
-$page_subtitle = 'Repair balances';
 $show_breadcrumb = true;
 
 require_once __DIR__ . '/../../config.php';
@@ -50,7 +49,6 @@ $today = (new DateTime('now', new DateTimeZone(TIME_ZONE)))->format('Y-m-d');
 include ROOT_DIR . '/includes/header.php';
 ?>
 
-<h2>🔧 Repairs Owed</h2>
 <p class="at-help-text at-repair-intro">
     Each repair here is what you owe for it. Adding one does not change any weekly figures.
     You pay it off on the weekly Uber entry: add an Additional Cost with the reason
@@ -72,7 +70,7 @@ include ROOT_DIR . '/includes/header.php';
             <?php foreach ($unlinked as $payment): ?>
                 <li>
                     <a data-return href="<?= BASE_URL ?>/modules/Uber/edit.php?id=<?= (int) $payment['uber_income_id'] ?>">Week of <?= htmlspecialchars($payment['week_display']) ?></a>
-                    <strong>R<?= number_format($payment['amount'], 2) ?></strong>
+                    <strong><?= formatMoney($payment['amount']) ?></strong>
                 </li>
             <?php endforeach; ?>
         </ul>
@@ -88,7 +86,7 @@ include ROOT_DIR . '/includes/header.php';
     </div>
 <?php else: ?>
     <div class="at-repair-summary">
-        <strong>Still owing:</strong> R<?= number_format($outstanding, 2) ?>
+        <strong>Still owing:</strong> <?= formatMoney($outstanding) ?>
         across <?= (int) $openCount ?> open repair<?= $openCount === 1 ? '' : 's' ?>
     </div>
 
@@ -119,16 +117,16 @@ include ROOT_DIR . '/includes/header.php';
                     <td data-label="Repair">
                         <strong><?= htmlspecialchars($repair['description']) ?></strong>
                         <?php if ($repair['weekly_amount'] !== null): ?>
-                            <p class="at-help-text">Suggested weekly: R<?= number_format($repair['weekly_amount'], 2) ?></p>
+                            <p class="at-help-text">Suggested weekly: <?= formatMoney($repair['weekly_amount']) ?></p>
                         <?php endif; ?>
                         <?php if (!empty($repair['notes'])): ?>
                             <p class="at-help-text"><?= nl2br(htmlspecialchars($repair['notes'])) ?></p>
                         <?php endif; ?>
                     </td>
-                    <td data-label="Date"><?= date('d/m/Y', strtotime($repair['repair_date'])) ?></td>
-                    <td data-label="Total">R<?= number_format($repair['total_amount'], 2) ?></td>
-                    <td data-label="Paid">R<?= number_format($repair['paid_amount'], 2) ?></td>
-                    <td data-label="Remaining"><strong>R<?= number_format($repair['remaining'], 2) ?></strong></td>
+                    <td data-label="Date"><?= formatDate($repair['repair_date']) ?></td>
+                    <td data-label="Total"><?= formatMoney($repair['total_amount']) ?></td>
+                    <td data-label="Paid"><?= formatMoney($repair['paid_amount']) ?></td>
+                    <td data-label="Remaining"><strong><?= formatMoney($repair['remaining']) ?></strong></td>
                     <td data-label="Status">
                         <span class="at-repair-status at-repair-status--<?= htmlspecialchars($repair['status']) ?>">
                             <?= htmlspecialchars($statusLabels[$repair['status']] ?? $repair['status']) ?>
@@ -143,7 +141,7 @@ include ROOT_DIR . '/includes/header.php';
                                 <button type="button" class="action-btn convert-btn at-repair-close"
                                     data-id="<?= $repairId ?>" data-closed="1">Close</button>
                             <?php elseif ($repair['status'] === 'closed'): ?>
-                                <button type="button" class="action-btn invoice-btn at-repair-close"
+                                <button type="button" class="action-btn convert-btn at-repair-close"
                                     data-id="<?= $repairId ?>" data-closed="0">Reopen</button>
                             <?php endif; ?>
                             <button type="button" class="action-btn delete-btn at-repair-delete"
@@ -162,7 +160,7 @@ include ROOT_DIR . '/includes/header.php';
                                     <li>
                                         <a data-return href="<?= BASE_URL ?>/modules/Uber/edit.php?id=<?= (int) $payment['uber_income_id'] ?>"
                                             title="Week of <?= htmlspecialchars($payment['week_display']) ?>"><?= htmlspecialchars($payment['date_display']) ?></a>
-                                        <strong>R<?= number_format($payment['amount'], 2) ?></strong>
+                                        <strong><?= formatMoney($payment['amount']) ?></strong>
                                     </li>
                                 <?php endforeach; ?>
                             </ul>

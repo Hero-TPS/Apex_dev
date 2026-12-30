@@ -1,7 +1,6 @@
 <?php
 // modules/Clients/edit.php
 $page_title = 'Edit Client';
-$page_subtitle = 'Client Management';
 $show_breadcrumb = true;
 
 require_once __DIR__ . '/../../config.php';
@@ -114,7 +113,7 @@ $(document).ready(function() {
             $('#gps-status').html('<span class="at-pin-status"><span class="success-message">✅ GPS Marked</span>'
                 + '<button type="button" id="deleteGpsBtn" class="page-action-btn delete">🗑️ Delete pin</button></span>');
         } else {
-            $('#gps-status').html('<span style="color:#888;">— Not set</span>');
+            $('#gps-status').html('<span class="at-muted">— Not set</span>');
         }
         $('#deleteGpsConfirm').prop('hidden', true);
     }
@@ -200,9 +199,9 @@ $(document).ready(function() {
         }
     });
 
-    archiveBtn.on('click', function () {
+    archiveBtn.on('click', async function () {
         if (!isArchived) {
-            if (!confirm('Archive this client? Any future bookings for them will be deleted (past bookings are kept for records).')) {
+            if (!await askConfirm('Archive this client? Any future bookings for them will be deleted (past bookings are kept for records).', 'Archive', 'delete')) {
                 return;
             }
         }
@@ -276,7 +275,7 @@ $(document).ready(function() {
                     var html = '⚠️ Similar client(s) found: ';
                     var parts = [];
                     $.each(res.matches, function (i, m) {
-                        parts.push('<strong>' + escHtml(m.name) + '</strong> — ' + escHtml(m.phone || '') + ' — ' + escHtml(m.address || '') +
+                        parts.push('<strong>' + escapeHtml(m.name) + '</strong> — ' + escapeHtml(m.phone || '') + ' — ' + escapeHtml(m.address || '') +
                             ' <a href="<?= BASE_URL ?>/modules/Clients/bookings.php?id=' + parseInt(m.id) + '" target="_blank">[View]</a>');
                     });
                     html += parts.join(' &nbsp;|&nbsp; ');
@@ -289,12 +288,6 @@ $(document).ready(function() {
     }
 
     $('#name, #phone').on('blur', checkDuplicates);
-
-    function escHtml(str) {
-        var d = document.createElement('div');
-        d.textContent = String(str || '');
-        return d.innerHTML;
-    }
 });
 </script>
 

@@ -1,7 +1,6 @@
 <?php
 // modules/Financials/balance_sheet.php
 $page_title      = 'Balance Sheet';
-$page_subtitle   = 'Last 12 months, monthly summaries and details';
 $show_breadcrumb = true;
 
 require_once __DIR__ . '/../../config.php';
@@ -81,7 +80,7 @@ $carRentalWeeksForMonth = function (int $year, int $month) use ($pdo, $tz): arra
         $override = $overrideStmt->fetchColumn();
 
         $weeks[] = [
-            'date'   => $monday->format('d M Y'),
+            'date'   => formatDate($monday),
             'label'  => 'Car Rental – Week ' . $weekNum,
             'amount' => resolveCarRentalForWeek(
                 $pdo,
@@ -344,7 +343,6 @@ include ROOT_DIR . '/includes/header.php';
 <div class="balance-sheet-page">
 
     <div class="bs-top-bar no-print">
-        <h2>📊 Balance Sheet</h2>
         <button onclick="window.print()" class="bs-print-btn">🖨️ Print / Save as PDF</button>
     </div>
 
@@ -357,7 +355,7 @@ include ROOT_DIR . '/includes/header.php';
                 Total <span class="bs-year-range"><?= htmlspecialchars($ys['range']) ?></span>
             </div>
             <div class="bs-net <?= $ys['net'] >= 0 ? 'profit' : 'loss' ?>">
-                Net: R <?= number_format(abs($ys['net']), 2) ?> <?= $ys['net'] >= 0 ? '(Credit)' : '(Debit)' ?>
+                Net: <?= formatMoney(abs($ys['net'])) ?> <?= $ys['net'] >= 0 ? '(Credit)' : '(Debit)' ?>
             </div>
         </div>
 
@@ -373,19 +371,19 @@ include ROOT_DIR . '/includes/header.php';
                     <?php foreach ($ys['bookings'] as $yMethod => $yTotal): ?>
                     <tr>
                         <td>Bookings (<?= htmlspecialchars($yMethod) ?>)</td>
-                        <td class="bs-amt"><?= number_format($yTotal, 2) ?></td>
+                        <td class="bs-amt"><?= formatAmount($yTotal) ?></td>
                     </tr>
                     <?php endforeach; ?>
                     <?php if (round($ys['uberEft'], 2) > 0): ?>
                     <tr>
                         <td>Uber Payouts (EFT)</td>
-                        <td class="bs-amt"><?= number_format($ys['uberEft'], 2) ?></td>
+                        <td class="bs-amt"><?= formatAmount($ys['uberEft']) ?></td>
                     </tr>
                     <?php endif; ?>
                     <?php if (round($ys['uberCash'], 2) > 0): ?>
                     <tr>
                         <td>Uber Cash</td>
-                        <td class="bs-amt"><?= number_format($ys['uberCash'], 2) ?></td>
+                        <td class="bs-amt"><?= formatAmount($ys['uberCash']) ?></td>
                     </tr>
                     <?php endif; ?>
                     <?php if (empty($ys['bookings']) && round($ys['uberEft'], 2) <= 0 && round($ys['uberCash'], 2) <= 0): ?>
@@ -397,7 +395,7 @@ include ROOT_DIR . '/includes/header.php';
                 <tfoot>
                     <tr class="bs-total-row">
                         <td class="bs-total-label">TOTAL INCOME</td>
-                        <td class="bs-amt bs-total-amt"><?= number_format($ys['income'], 2) ?></td>
+                        <td class="bs-amt bs-total-amt"><?= formatAmount($ys['income']) ?></td>
                     </tr>
                 </tfoot>
             </table>
@@ -412,19 +410,19 @@ include ROOT_DIR . '/includes/header.php';
                     <?php if (round($ys['fuel'], 2) > 0): ?>
                     <tr>
                         <td>Fuel Fill-ups</td>
-                        <td class="bs-amt"><?= number_format($ys['fuel'], 2) ?></td>
+                        <td class="bs-amt"><?= formatAmount($ys['fuel']) ?></td>
                     </tr>
                     <?php endif; ?>
                     <?php foreach ($ys['uberCosts'] as $yReason => $yCostTotal): ?>
                     <tr>
                         <td>Vehicle Cost – <?= htmlspecialchars($yReason) ?></td>
-                        <td class="bs-amt"><?= number_format($yCostTotal, 2) ?></td>
+                        <td class="bs-amt"><?= formatAmount($yCostTotal) ?></td>
                     </tr>
                     <?php endforeach; ?>
                     <?php if (round($ys['carRental'], 2) > 0): ?>
                     <tr>
                         <td>Car Rental</td>
-                        <td class="bs-amt"><?= number_format($ys['carRental'], 2) ?></td>
+                        <td class="bs-amt"><?= formatAmount($ys['carRental']) ?></td>
                     </tr>
                     <?php endif; ?>
                     <?php if (round($ys['fuel'], 2) <= 0 && empty($ys['uberCosts']) && round($ys['carRental'], 2) <= 0): ?>
@@ -436,7 +434,7 @@ include ROOT_DIR . '/includes/header.php';
                 <tfoot>
                     <tr class="bs-total-row">
                         <td class="bs-total-label">TOTAL EXPENSES</td>
-                        <td class="bs-amt bs-total-amt"><?= number_format($ys['expenses'], 2) ?></td>
+                        <td class="bs-amt bs-total-amt"><?= formatAmount($ys['expenses']) ?></td>
                     </tr>
                 </tfoot>
             </table>
@@ -446,7 +444,7 @@ include ROOT_DIR . '/includes/header.php';
         <div class="bs-net-summary <?= $ys['net'] >= 0 ? 'profit' : 'loss' ?>">
             <span class="bs-net-label">NET BALANCE · 12 MONTHS</span>
             <span class="bs-net-value">
-                R <?= number_format(abs($ys['net']), 2) ?>
+                <?= formatMoney(abs($ys['net'])) ?>
                 <?= $ys['net'] >= 0 ? 'CREDIT' : 'DEBIT' ?>
             </span>
         </div>
@@ -468,7 +466,7 @@ include ROOT_DIR . '/includes/header.php';
         <div class="bs-month-title">
             <div class="bs-month-name"><?= htmlspecialchars($monthLabel) ?></div>
             <div class="bs-net <?= $netBalance >= 0 ? 'profit' : 'loss' ?>">
-                Net: R <?= number_format(abs($netBalance), 2) ?> <?= $netBalance >= 0 ? '(Credit)' : '(Debit)' ?>
+                Net: <?= formatMoney(abs($netBalance)) ?> <?= $netBalance >= 0 ? '(Credit)' : '(Debit)' ?>
             </div>
         </div>
 
@@ -487,19 +485,19 @@ include ROOT_DIR . '/includes/header.php';
                     <?php foreach ($mSummaryBookings as $mMethod => $mTotal): ?>
                     <tr>
                         <td>Bookings (<?= htmlspecialchars($mMethod) ?>)</td>
-                        <td class="bs-amt"><?= number_format($mTotal, 2) ?></td>
+                        <td class="bs-amt"><?= formatAmount($mTotal) ?></td>
                     </tr>
                     <?php endforeach; ?>
                     <?php if (round($mSummaryUberEft, 2) > 0): ?>
                     <tr>
                         <td>Uber Payouts (EFT)</td>
-                        <td class="bs-amt"><?= number_format($mSummaryUberEft, 2) ?></td>
+                        <td class="bs-amt"><?= formatAmount($mSummaryUberEft) ?></td>
                     </tr>
                     <?php endif; ?>
                     <?php if (round($mSummaryUberCash, 2) > 0): ?>
                     <tr>
                         <td>Uber Cash</td>
-                        <td class="bs-amt"><?= number_format($mSummaryUberCash, 2) ?></td>
+                        <td class="bs-amt"><?= formatAmount($mSummaryUberCash) ?></td>
                     </tr>
                     <?php endif; ?>
                     <?php if (empty($mSummaryBookings) && round($mSummaryUberEft, 2) <= 0 && round($mSummaryUberCash, 2) <= 0): ?>
@@ -511,7 +509,7 @@ include ROOT_DIR . '/includes/header.php';
                 <tfoot>
                     <tr class="bs-total-row">
                         <td class="bs-total-label">TOTAL INCOME</td>
-                        <td class="bs-amt bs-total-amt"><?= number_format($mSummaryTotalIncome, 2) ?></td>
+                        <td class="bs-amt bs-total-amt"><?= formatAmount($mSummaryTotalIncome) ?></td>
                     </tr>
                 </tfoot>
             </table>
@@ -527,19 +525,19 @@ include ROOT_DIR . '/includes/header.php';
                     <?php if (round($mSummaryFuel, 2) > 0): ?>
                     <tr>
                         <td>Fuel Fill-ups</td>
-                        <td class="bs-amt"><?= number_format($mSummaryFuel, 2) ?></td>
+                        <td class="bs-amt"><?= formatAmount($mSummaryFuel) ?></td>
                     </tr>
                     <?php endif; ?>
                     <?php foreach ($mSummaryUberCosts as $mReason => $mCostTotal): ?>
                     <tr>
                         <td>Vehicle Cost – <?= htmlspecialchars($mReason) ?></td>
-                        <td class="bs-amt"><?= number_format($mCostTotal, 2) ?></td>
+                        <td class="bs-amt"><?= formatAmount($mCostTotal) ?></td>
                     </tr>
                     <?php endforeach; ?>
                     <?php if (round($mSummaryCarRental, 2) > 0): ?>
                     <tr>
                         <td>Car Rental</td>
-                        <td class="bs-amt"><?= number_format($mSummaryCarRental, 2) ?></td>
+                        <td class="bs-amt"><?= formatAmount($mSummaryCarRental) ?></td>
                     </tr>
                     <?php endif; ?>
                     <?php if (round($mSummaryFuel, 2) <= 0 && empty($mSummaryUberCosts) && round($mSummaryCarRental, 2) <= 0): ?>
@@ -551,7 +549,7 @@ include ROOT_DIR . '/includes/header.php';
                 <tfoot>
                     <tr class="bs-total-row">
                         <td class="bs-total-label">TOTAL EXPENSES</td>
-                        <td class="bs-amt bs-total-amt"><?= number_format($mSummaryTotalExpenses, 2) ?></td>
+                        <td class="bs-amt bs-total-amt"><?= formatAmount($mSummaryTotalExpenses) ?></td>
                     </tr>
                 </tfoot>
             </table>
@@ -572,7 +570,7 @@ include ROOT_DIR . '/includes/header.php';
         <div class="bs-month-title">
             <div class="bs-month-name"><?= htmlspecialchars($monthLabel) ?></div>
             <div class="bs-net <?= $netBalance >= 0 ? 'profit' : 'loss' ?>">
-                Net: R <?= number_format(abs($netBalance), 2) ?> <?= $netBalance >= 0 ? '(Credit)' : '(Debit)' ?>
+                Net: <?= formatMoney(abs($netBalance)) ?> <?= $netBalance >= 0 ? '(Credit)' : '(Debit)' ?>
             </div>
         </div>
 
@@ -596,10 +594,10 @@ include ROOT_DIR . '/includes/header.php';
                     $amount  = $b['income'];
                 ?>
                 <tr>
-                    <td><?= htmlspecialchars(date('d M Y', strtotime($b['trip_date']))) ?></td>
+                    <td><?= htmlspecialchars(formatDate($b['trip_date'])) ?></td>
                     <td><?= htmlspecialchars($desc) ?> <a href="<?= BASE_URL ?>/modules/Bookings/view.php?id=<?= (int) $b['id'] ?>">#<?= (int) $b['id'] ?></a></td>
                     <td class="bs-method <?= ['EFT' => 'bs-eft', 'CARD' => 'bs-card'][$method] ?? 'bs-cash' ?>"><?= $method ?></td>
-                    <td class="bs-amt"><?= number_format($amount, 2) ?></td>
+                    <td class="bs-amt"><?= formatAmount($amount) ?></td>
                 </tr>
                 <?php endforeach; ?>
 
@@ -608,24 +606,24 @@ include ROOT_DIR . '/includes/header.php';
                     $wStart->setTimezone($tz);
                     $wEnd    = new DateTime('@' . $u['week_end']);
                     $wEnd->setTimezone($tz);
-                    $wLabel  = $wStart->format('d M') . ' – ' . $wEnd->format('d M Y');
+                    $wLabel  = $wStart->format('d/m/Y') . ' – ' . formatDate($wEnd);
                     $eftAmt  = (float) $u['total_income'] - (float) $u['cash_received'];
                     $cashAmt = (float) $u['cash_received'];
                 ?>
                 <?php if ($eftAmt > 0.001): ?>
                 <tr>
-                    <td><?= htmlspecialchars($wStart->format('d M Y')) ?></td>
+                    <td><?= htmlspecialchars(formatDate($wStart)) ?></td>
                     <td>Uber Payout – <?= htmlspecialchars($wLabel) ?></td>
                     <td class="bs-method bs-eft">EFT</td>
-                    <td class="bs-amt"><?= number_format($eftAmt, 2) ?></td>
+                    <td class="bs-amt"><?= formatAmount($eftAmt) ?></td>
                 </tr>
                 <?php endif; ?>
                 <?php if ($cashAmt > 0.001): ?>
                 <tr>
-                    <td><?= htmlspecialchars($wStart->format('d M Y')) ?></td>
+                    <td><?= htmlspecialchars(formatDate($wStart)) ?></td>
                     <td>Uber Cash – <?= htmlspecialchars($wLabel) ?></td>
                     <td class="bs-method bs-cash">CASH</td>
-                    <td class="bs-amt"><?= number_format($cashAmt, 2) ?></td>
+                    <td class="bs-amt"><?= formatAmount($cashAmt) ?></td>
                 </tr>
                 <?php endif; ?>
                 <?php endforeach; ?>
@@ -639,7 +637,7 @@ include ROOT_DIR . '/includes/header.php';
             <tfoot>
                 <tr class="bs-total-row">
                     <td colspan="3" class="bs-total-label">TOTAL CREDITS</td>
-                    <td class="bs-amt bs-total-amt"><?= number_format($totalCredits, 2) ?></td>
+                    <td class="bs-amt bs-total-amt"><?= formatAmount($totalCredits) ?></td>
                 </tr>
             </tfoot>
         </table>
@@ -665,10 +663,10 @@ include ROOT_DIR . '/includes/header.php';
                     $fMethod = strtoupper($f['payment_method'] ?? 'cash');
                 ?>
                 <tr>
-                    <td><?= htmlspecialchars($fDate->format('d M Y')) ?></td>
+                    <td><?= htmlspecialchars(formatDate($fDate)) ?></td>
                     <td>Fuel Fill-up</td>
                     <td class="bs-method <?= $fMethod === 'EFT' ? 'bs-eft' : 'bs-cash' ?>"><?= $fMethod ?></td>
-                    <td class="bs-amt"><?= number_format((float) $f['total_cost'], 2) ?></td>
+                    <td class="bs-amt"><?= formatAmount((float) $f['total_cost']) ?></td>
                 </tr>
                 <?php endforeach; ?>
 
@@ -677,10 +675,10 @@ include ROOT_DIR . '/includes/header.php';
                     $cDate->setTimezone($tz);
                 ?>
                 <tr>
-                    <td><?= htmlspecialchars($cDate->format('d M Y')) ?></td>
+                    <td><?= htmlspecialchars(formatDate($cDate)) ?></td>
                     <td>Vehicle Cost – <?= htmlspecialchars($uc['reason'] ?? '') ?></td>
                     <td class="bs-method">—</td>
-                    <td class="bs-amt"><?= number_format((float) $uc['amount'], 2) ?></td>
+                    <td class="bs-amt"><?= formatAmount((float) $uc['amount']) ?></td>
                 </tr>
                 <?php endforeach; ?>
 
@@ -689,7 +687,7 @@ include ROOT_DIR . '/includes/header.php';
                     <td><?= htmlspecialchars($cr['date']) ?></td>
                     <td><?= htmlspecialchars($cr['label']) ?></td>
                     <td class="bs-method">—</td>
-                    <td class="bs-amt"><?= number_format($cr['amount'], 2) ?></td>
+                    <td class="bs-amt"><?= formatAmount($cr['amount']) ?></td>
                 </tr>
                 <?php endforeach; ?>
 
@@ -702,7 +700,7 @@ include ROOT_DIR . '/includes/header.php';
             <tfoot>
                 <tr class="bs-total-row">
                     <td colspan="3" class="bs-total-label">TOTAL DEBITS</td>
-                    <td class="bs-amt bs-total-amt"><?= number_format($totalDebits, 2) ?></td>
+                    <td class="bs-amt bs-total-amt"><?= formatAmount($totalDebits) ?></td>
                 </tr>
             </tfoot>
         </table>
@@ -712,7 +710,7 @@ include ROOT_DIR . '/includes/header.php';
         <div class="bs-net-summary <?= $netBalance >= 0 ? 'profit' : 'loss' ?>">
             <span class="bs-net-label">NET BALANCE</span>
             <span class="bs-net-value">
-                R <?= number_format(abs($netBalance), 2) ?>
+                <?= formatMoney(abs($netBalance)) ?>
                 <?= $netBalance >= 0 ? 'CREDIT' : 'DEBIT' ?>
             </span>
         </div>

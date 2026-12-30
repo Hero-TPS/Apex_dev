@@ -2,7 +2,6 @@
 // services/logs.php
 
 $page_title = 'System Logs';
-$page_subtitle = 'Activity & Error Logs';
 $show_breadcrumb = true;
 
 require_once __DIR__ . '/../config.php';
@@ -84,8 +83,8 @@ $categories = $categoriesStmt->fetchAll(PDO::FETCH_COLUMN);
         </select>
     </div>
 
-    <div class="action-buttons" style="margin-left: auto;">
-        <button id="clearAllBtn" class="btn" style="background: #e74c3c; width: auto;">
+    <div class="action-buttons at-log-actions">
+        <button id="clearAllBtn" class="btn at-log-clear">
             🗑️ Clear All Logs
         </button>
     </div>
@@ -95,18 +94,18 @@ $categories = $categoriesStmt->fetchAll(PDO::FETCH_COLUMN);
 <table class="log-table">
     <thead>
         <tr>
-            <th style="width: 50px;">Copy</th>
-            <th style="width: 140px;">Date & Time</th>
-            <th style="width: 80px;">Level</th>
-            <th style="width: 100px;">Category</th>
+            <th class="at-log-col-copy">Copy</th>
+            <th class="at-log-col-time">Date & Time</th>
+            <th class="at-log-col-level">Level</th>
+            <th class="at-log-col-category">Category</th>
             <th>Message</th>
-            <th style="width: 200px;">Context</th>
+            <th class="at-log-col-context">Context</th>
         </tr>
     </thead>
     <tbody>
         <?php if (empty($logs)): ?>
             <tr>
-                <td colspan="6" style="text-align: center; padding: 40px; color: #999;">
+                <td colspan="6" class="at-log-empty">
                     No logs found
                 </td>
             </tr>
@@ -138,7 +137,7 @@ $categories = $categoriesStmt->fetchAll(PDO::FETCH_COLUMN);
                                 <?= htmlspecialchars($log['context']) ?>
                             </div>
                         <?php else: ?>
-                            <span style="color: #ccc;">—</span>
+                            <span class="at-log-none">—</span>
                         <?php endif; ?>
                     </td>
                 </tr>
@@ -147,7 +146,7 @@ $categories = $categoriesStmt->fetchAll(PDO::FETCH_COLUMN);
     </tbody>
 </table>
 
-<div style="margin-top: 20px; text-align: center; color: #666;">
+<div class="at-log-footer">
     Showing <?= count($logs) ?> log entries
 </div>
 
@@ -191,7 +190,7 @@ $(document).ready(function() {
         if (navigator.clipboard && navigator.clipboard.writeText) {
             navigator.clipboard.writeText(text).then(showCopied).catch(function(err) {
                 window.logJsError('warning', 'Log entry clipboard write failed', { error: String(err) });
-                alert('Could not copy — please copy manually.');
+                showAlert('Could not copy — please copy manually.');
             });
         } else {
             // Fallback for browsers without the Clipboard API
@@ -201,15 +200,15 @@ $(document).ready(function() {
                 showCopied();
             } catch (err) {
                 window.logJsError('warning', 'Log entry clipboard fallback failed', { error: String(err) });
-                alert('Could not copy — please copy manually.');
+                showAlert('Could not copy — please copy manually.');
             }
             temp.remove();
         }
     });
 
     // Clear all logs
-    $('#clearAllBtn').on('click', function() {
-        if (!confirm('⚠️ This will permanently delete ALL system logs. Are you sure?')) {
+    $('#clearAllBtn').on('click', async function() {
+        if (!await askConfirm('⚠️ This will permanently delete ALL system logs. Are you sure?', 'Delete all', 'delete')) {
             return;
         }
 
@@ -222,15 +221,14 @@ $(document).ready(function() {
             dataType: 'json',
             success: function(response) {
                 if (response.success) {
-                    alert('✓ All logs cleared successfully');
-                    window.location.reload();
+                    showAlert('✓ All logs cleared successfully').then(function () { window.location.reload(); });
                 } else {
-                    alert('✗ ' + response.message);
+                    showAlert('✗ ' + response.message);
                     btn.prop('disabled', false).text('🗑️ Clear All Logs');
                 }
             },
             error: function() {
-                alert('❌ Failed to clear logs');
+                showAlert('❌ Failed to clear logs');
                 btn.prop('disabled', false).text('🗑️ Clear All Logs');
             }
         });

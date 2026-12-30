@@ -6,28 +6,6 @@ if (!defined('ROOT_DIR')) {
 }
 
 /**
- * Count number of billing weeks (Mon–Sun) that start within a given month.
- */
-function getWeeksInMonth(int $year, int $month): int
-{
-    $tz = new DateTimeZone(TIME_ZONE);
-    $start = new DateTime("$year-$month-01", $tz);
-    $end   = new DateTime("$year-$month-01", $tz);
-    $end->modify('last day of this month');
-
-    $mondays = 0;
-    $current = clone $start;
-    if ($current->format('N') !== '1') {
-        $current->modify('next monday');
-    }
-    while ($current <= $end) {
-        $mondays++;
-        $current->modify('+1 week');
-    }
-    return $mondays;
-}
-
-/**
  * First day of the first month with any figures (Uber, fuel or a booking), or null when there are none.
  * Used by: modules/Financials/index.php
  */

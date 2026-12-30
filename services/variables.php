@@ -2,7 +2,6 @@
 // services/variables.php
 
 $page_title = 'System Variables';
-$page_subtitle = 'System Variables';
 $show_breadcrumb = true;
 
 require_once __DIR__ . '/../config.php';
@@ -29,14 +28,14 @@ include ROOT_DIR . '/includes/header.php';
                 <?php if ($def['type'] === 'number'): ?>
                     <input type="number" name="variables[<?= htmlspecialchars($name) ?>]"
                         value="<?= htmlspecialchars($value) ?>" step="0.01" min="0" required>
-                    <small>Default: <?= htmlspecialchars($def['default']) ?></small>
+                    <small><?= !empty($def['hint']) ? htmlspecialchars($def['hint']) . ' ' : '' ?>Default: <?= htmlspecialchars($def['default']) ?></small>
                 <?php elseif ($def['type'] === 'time'): ?>
                     <input type="time" name="variables[<?= htmlspecialchars($name) ?>]"
                         value="<?= htmlspecialchars($value) ?>" required>
                     <small>Default: <?= htmlspecialchars($def['default']) ?></small>
                 <?php elseif ($def['type'] === 'textarea'): ?>
                     <textarea name="variables[<?= htmlspecialchars($name) ?>]" rows="12"
-                        style="width: 100%; font-family: monospace;" required><?= htmlspecialchars($value) ?></textarea>
+                        class="at-mono" required><?= htmlspecialchars($value) ?></textarea>
                     <small>Default: <?= htmlspecialchars($def['default']) ?></small>
                 <?php elseif ($def['type'] === 'select'): ?>
                     <select name="variables[<?= htmlspecialchars($name) ?>]">

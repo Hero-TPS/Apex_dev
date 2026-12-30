@@ -1,7 +1,6 @@
 <?php
 // modules/Prebookings/add.php
 $page_title    = 'Add Prebooking';
-$page_subtitle = 'Add Prebooking';
 $show_breadcrumb = true;
 
 require_once __DIR__ . '/../../config.php';
@@ -120,7 +119,7 @@ $passengerOpen = $savedPassengerName !== '' || $savedPassengerPhone !== '';
             <select id="cost" name="cost">
                 <option value="">— Not known yet —</option>
                 <?php foreach ($costs as $c): ?>
-                    <option value="<?= htmlspecialchars($c['amount']) ?>">R<?= htmlspecialchars(number_format($c['amount'], 2)) ?></option>
+                    <option value="<?= htmlspecialchars($c['amount']) ?>"><?= htmlspecialchars(formatMoney($c['amount'])) ?></option>
                 <?php endforeach; ?>
                 <option value="other">Other (specify below)</option>
             </select>
@@ -366,7 +365,7 @@ $(document).ready(function () {
             $('#bookingFeeDisplay').text('Booking fee: ' + pct + '% of the cost, worked out when the booking is created.');
         } else {
             var fee = parseFloat((costVal * pct / 100).toFixed(2));
-            $('#bookingFeeDisplay').text('Booking fee: R' + fee.toFixed(2) + ' (cost × ' + pct + '%), stored when the booking is created.');
+            $('#bookingFeeDisplay').text('Booking fee: ' + formatMoney(fee) + ' (cost × ' + pct + '%), stored when the booking is created.');
         }
     }
 
@@ -473,12 +472,6 @@ $(document).ready(function () {
             }
         });
     });
-
-    function escapeHtml(str) {
-        var div = document.createElement('div');
-        div.appendChild(document.createTextNode(str || ''));
-        return div.innerHTML;
-    }
 });
 </script>
 
