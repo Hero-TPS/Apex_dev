@@ -240,6 +240,7 @@ function handleGetBookings()
                 'flightradar_url' => trim((string) ($row['flight_number'] ?? '')) !== ''
                     ? buildFlightradarUrl($row['flight_number'])
                     : '',
+                'gate_code' => trim((string) ($row['gate_code'] ?? '')),
                 'cost' => formatMoney((float) $row['cost']),
                 'cost_value' => (float) $row['cost'],
                 // Apex's own part (profit on a driver's trip) and the driver's part

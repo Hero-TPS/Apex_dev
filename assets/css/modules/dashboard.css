@@ -150,6 +150,13 @@
   opacity: 0.9;
   margin-top: 2px;
 }
+/* Gate code of the current / next trip: easy to read at the gate (typed line breaks are kept) */
+.at-dash-next-gate {
+  margin-top: 6px;
+  font-size: 1.1em;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
 .at-dash-next-meta {
   font-size: 0.85em;
   margin-top: 4px;

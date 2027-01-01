@@ -340,6 +340,13 @@
     margin-left: 6px;
 }
 
+/* Bookings index: gate code under the pickup (typed line breaks are kept) */
+.at-gate-line {
+    margin-top: 4px;
+    font-size: 0.9em;
+    white-space: pre-line;
+}
+
 /* Bookings index: passenger name under the client (only when it is someone other than the client) */
 .at-passenger-line {
     margin-top: 4px;

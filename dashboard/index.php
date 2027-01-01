@@ -274,6 +274,7 @@ include ROOT_DIR . '/includes/header.php';
                 '<div class="at-dash-next-who">' + escapeHtml(trip.client_name) + passenger + '</div>' +
                 '<div class="at-dash-next-route">' + escapeHtml(trip.pickup_location) + ' → ' + escapeHtml(trip.destination) + '</div>' +
                 '</a>' +
+                (trip.gate_code ? '<div class="at-dash-next-gate">🔑 Gate code: <strong>' + escapeHtml(trip.gate_code) + '</strong></div>' : '') +
                 (meta.length ? '<div class="at-dash-next-meta">' + meta.join(' · ') + '</div>' : '') +
                 '<div class="at-dash-next-acts">' +
                 '<a class="at-dash-btn" href="' + viewUrl(trip.id) + '">📋 View</a>' +

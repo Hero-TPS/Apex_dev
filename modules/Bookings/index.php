@@ -123,6 +123,12 @@ include ROOT_DIR . '/includes/header.php';
                 ' <a href="' + escapeHtml(booking.flightradar_url) + '" target="_blank" rel="noopener" class="map-link">Track Flight</a></div>';
         }
 
+        // Gate code under the flight, only when one is filled in on the booking page
+        function renderGateCode(booking) {
+            if (!booking.gate_code) return '';
+            return '<div class="at-gate-line">🔑 Gate code: <strong>' + escapeHtml(booking.gate_code) + '</strong></div>';
+        }
+
         // Passenger name under the client (only when it is someone other than the client; the API sends '' otherwise)
         function renderPassenger(booking) {
             if (!booking.passenger_name) return '';
@@ -170,7 +176,7 @@ include ROOT_DIR . '/includes/header.php';
                                 '<td data-label="Date">' + escapeHtml(booking.trip_date) + '</td>' +
                                 '<td data-label="Time">' + escapeHtml(booking.start_time) + renderOverlapBadge(booking) + '</td>' +
                                 '<td data-label="Client">' + escapeHtml(booking.client_name) + renderPassenger(booking) + '</td>' +
-                                '<td data-label="Pickup">' + escapeHtml(booking.pickup_location) + renderFlight(booking) + '</td>' +
+                                '<td data-label="Pickup">' + escapeHtml(booking.pickup_location) + renderFlight(booking) + renderGateCode(booking) + '</td>' +
                                 '<td data-label="Destination">' + escapeHtml(booking.destination) + '</td>' +
                                 '<td data-label="Cost">' +
                                 '<label class="at-paid-toggle" title="Tick when the client has prepaid">' +
